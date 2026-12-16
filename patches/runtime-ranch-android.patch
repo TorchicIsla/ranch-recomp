@@ -44,6 +44,47 @@ index 0a952a0..b232a28 100644
              }
          }
      }
+diff --git a/Source/Android/app/src/main/AndroidManifest.xml b/Source/Android/app/src/main/AndroidManifest.xml
+index 3218ed3..a7075e6 100644
+--- a/Source/Android/app/src/main/AndroidManifest.xml
++++ b/Source/Android/app/src/main/AndroidManifest.xml
+@@ -34,7 +34,7 @@
+     <application
+         android:name=".DolphinApplication"
+         android:label="@string/app_name_suffixed"
+-        android:icon="@mipmap/ic_launcher"
++        android:icon="@mipmap/ic_ranch"
+         android:requestLegacyExternalStorage="true"
+         android:preserveLegacyExternalStorage="true"
+         android:enableOnBackInvokedCallback="false"
+@@ -52,12 +52,12 @@
+             android:shell="true"
+             tools:targetApi="29" />
+ 
++        <!-- The front door: sets up the game files once, then opens the game. -->
+         <activity
+-            android:name=".ui.main.MainActivity"
++            android:name=".ui.main.RanchActivity"
+             android:exported="true"
+-            android:theme="@style/Theme.Dolphin.Splash.Main">
++            android:theme="@style/Theme.Ranch.Splash">
+ 
+-            <!-- This intentfilter marks this Activity as the one that gets launched from Home screen. -->
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+ 
+@@ -65,6 +65,11 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity
++            android:name=".ui.main.MainActivity"
++            android:exported="true"
++            android:theme="@style/Theme.Dolphin.Splash.Main"/>
++
+         <activity
+             android:name=".ui.main.TvMainActivity"
+             android:exported="true"
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 index 2ead4b5..207d530 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
@@ -130,6 +171,228 @@ index 893d6a1..bbf1aaa 100644
          R.id.menu_import_wii_save -> {
              AfterDirectoryInitializationRunner().runWithLifecycle(
                  activity
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/RanchActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/RanchActivity.kt
+new file mode 100644
+index 0000000..5fd4ac1
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/RanchActivity.kt
+@@ -0,0 +1,216 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ui.main
++
++import android.content.Intent
++import android.net.Uri
++import android.os.Bundle
++import android.view.View
++import androidx.activity.enableEdgeToEdge
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.annotation.StringRes
++import androidx.appcompat.app.AppCompatActivity
++import androidx.core.content.edit
++import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
++import androidx.core.view.ViewCompat
++import androidx.core.view.WindowCompat
++import androidx.core.view.WindowInsetsCompat
++import androidx.core.view.WindowInsetsControllerCompat
++import androidx.core.view.isVisible
++import androidx.core.view.updatePadding
++import androidx.preference.PreferenceManager
++import com.google.android.material.dialog.MaterialAlertDialogBuilder
++import org.dolphinemu.dolphinemu.R
++import org.dolphinemu.dolphinemu.activities.EmulationActivity
++import org.dolphinemu.dolphinemu.databinding.ActivityRanchBinding
++import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
++import org.dolphinemu.dolphinemu.features.settings.ui.SettingsActivity
++import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
++import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
++import org.dolphinemu.dolphinemu.utils.RanchGame
++import org.dolphinemu.dolphinemu.utils.RecompModule
++import java.io.IOException
++import kotlin.concurrent.thread
++
++/**
++ * The app's front door. The first time, it asks for the game files. After that it opens the game
++ * straight away, and is the screen the player comes back to when they leave the game.
++ */
++class RanchActivity : AppCompatActivity() {
++    private lateinit var binding: ActivityRanchBinding
++
++    private var isCopying = false
++    private var isEditingFiles = false
++    private var stoppedEarly = false
++
++    private val requestGame =
++        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
++            if (uri != null)
++                copyInBackground { RanchGame.importGame(applicationContext, uri) }
++        }
++
++    private val requestModule =
++        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
++            if (uri != null)
++                copyInBackground { RecompModule.importModule(applicationContext, uri) }
++        }
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        installSplashScreen().setKeepOnScreenCondition {
++            !DirectoryInitialization.areDolphinDirectoriesReady()
++        }
++        enableEdgeToEdge()
++        super.onCreate(savedInstanceState)
++
++        binding = ActivityRanchBinding.inflate(layoutInflater)
++        setContentView(binding.root)
++        fillScreen()
++
++        binding.ranchAddGame.setOnClickListener { requestGame.launch("*/*") }
++        binding.ranchAddModule.setOnClickListener { requestModule.launch("*/*") }
++        binding.ranchPlay.setOnClickListener { play() }
++        binding.ranchFiles.setOnClickListener {
++            isEditingFiles = !isEditingFiles
++            refresh()
++        }
++        binding.ranchSettings.setOnClickListener {
++            AfterDirectoryInitializationRunner().runWithLifecycle(this) {
++                SettingsActivity.launch(this, MenuTag.SETTINGS)
++            }
++        }
++        binding.ranchLibrary.setOnClickListener {
++            startActivity(Intent(this, MainActivity::class.java))
++        }
++
++        if (savedInstanceState != null) {
++            isEditingFiles = savedInstanceState.getBoolean(STATE_EDITING_FILES)
++        } else if (isSetUp()) {
++            // If the game stopped moments after it last opened, something is wrong. Opening it
++            // again by itself would leave no way to reach the settings.
++            stoppedEarly = didGameStopEarly()
++            if (!stoppedEarly)
++                play()
++        }
++    }
++
++    override fun onResume() {
++        super.onResume()
++        if (DirectoryInitialization.shouldStart(this))
++            DirectoryInitialization.start(this)
++        refresh()
++        if (!binding.root.hasFocus())
++            (if (binding.ranchPlay.isEnabled) binding.ranchPlay else binding.ranchAddGame).requestFocus()
++    }
++
++    override fun onRestart() {
++        super.onRestart()
++        // Coming back here means the app survived, so the next start can open the game again.
++        preferences().edit { remove(LAST_LAUNCH) }
++    }
++
++    override fun onSaveInstanceState(outState: Bundle) {
++        super.onSaveInstanceState(outState)
++        outState.putBoolean(STATE_EDITING_FILES, isEditingFiles)
++    }
++
++    private fun play() {
++        stoppedEarly = false
++        // Written immediately, because a crash would lose a delayed write.
++        preferences().edit(commit = true) { putLong(LAST_LAUNCH, System.currentTimeMillis()) }
++        EmulationActivity.launch(this, RanchGame.getFile(this).path, false)
++    }
++
++    private fun isSetUp(): Boolean = RanchGame.isAdded(this) && RanchGame.hasModule(this)
++
++    private fun didGameStopEarly(): Boolean {
++        val sinceLaunch = System.currentTimeMillis() - preferences().getLong(LAST_LAUNCH, 0)
++        return sinceLaunch in 0 until EARLY_STOP_MS
++    }
++
++    private fun preferences() = PreferenceManager.getDefaultSharedPreferences(this)
++
++    private fun refresh() {
++        val hasGame = RanchGame.isAdded(this)
++        val hasModule = hasGame && RanchGame.hasModule(this)
++        val isSetUp = hasGame && hasModule
++
++        binding.ranchMessage.setText(
++            when {
++                isCopying -> R.string.ranch_copying
++                stoppedEarly -> R.string.ranch_stopped_early
++                isSetUp -> R.string.ranch_tagline
++                hasGame -> R.string.ranch_no_module
++                else -> R.string.ranch_setup_intro
++            }
++        )
++        binding.ranchSetup.isVisible = !isSetUp || isEditingFiles
++        binding.ranchAddGame.setText(
++            if (hasGame) R.string.ranch_game_added else R.string.ranch_add_game
++        )
++        binding.ranchAddModule.setText(
++            if (hasModule) R.string.ranch_module_added else R.string.ranch_add_module
++        )
++        binding.ranchFiles.isVisible = isSetUp
++        binding.ranchFiles.setText(if (isEditingFiles) R.string.ranch_done else R.string.ranch_files)
++
++        binding.ranchAddGame.isEnabled = !isCopying
++        binding.ranchAddModule.isEnabled = !isCopying
++        binding.ranchPlay.isEnabled = hasGame && !isCopying
++    }
++
++    private fun copyInBackground(copy: () -> Unit) {
++        isCopying = true
++        refresh()
++        thread {
++            val error = try {
++                copy()
++                null
++            } catch (e: IOException) {
++                describe(e)
++            } catch (_: SecurityException) {
++                R.string.ranch_copy_failed
++            }
++            runOnUiThread {
++                isCopying = false
++                if (!isDestroyed) {
++                    refresh()
++                    if (error != null) {
++                        MaterialAlertDialogBuilder(this)
++                            .setMessage(error)
++                            .setPositiveButton(R.string.ok, null)
++                            .show()
++                    }
++                }
++            }
++        }
++    }
++
++    @StringRes
++    private fun describe(error: IOException): Int = when (error) {
++        is RanchGame.NotWadException -> R.string.ranch_bad_wad
++        is RanchGame.WrongGameException -> R.string.ranch_wrong_game
++        is RecompModule.BadNameException -> R.string.recomp_module_bad_name
++        is RecompModule.BadFileException -> R.string.recomp_module_bad_file
++        else -> R.string.ranch_copy_failed
++    }
++
++    private fun fillScreen() {
++        WindowCompat.getInsetsController(window, binding.root).apply {
++            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
++            hide(WindowInsetsCompat.Type.systemBars())
++        }
++        ViewCompat.setOnApplyWindowInsetsListener(binding.ranchScroll) { view, windowInsets ->
++            val insets = windowInsets.getInsets(
++                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
++            )
++            view.updatePadding(insets.left, insets.top, insets.right, insets.bottom)
++            windowInsets
++        }
++    }
++
++    companion object {
++        private const val STATE_EDITING_FILES = "editing_files"
++        private const val LAST_LAUNCH = "ranch_last_launch"
++        private const val EARLY_STOP_MS = 30_000L
++    }
++}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt
 index 6d83254..fafa110 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt
@@ -142,6 +405,100 @@ index 6d83254..fafa110 100644
  
          return true
      }
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RanchGame.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RanchGame.kt
+new file mode 100644
+index 0000000..fcd3ea0
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RanchGame.kt
+@@ -0,0 +1,88 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.utils
++
++import android.content.Context
++import android.net.Uri
++import java.io.DataInputStream
++import java.io.File
++import java.io.IOException
++
++/**
++ * The player's own copy of My Pokémon Ranch. It's copied into private app storage so the game
++ * still opens if the original file is moved or deleted.
++ */
++object RanchGame {
++    private const val HEADER_SIZE = 0x20
++    private const val TICKET_TITLE_ID = 0x1DC
++    private const val TITLE_PREFIX = "WBM"
++    private const val MAKER = "01"
++
++    class NotWadException : IOException()
++    class WrongGameException : IOException()
++
++    fun getFile(context: Context): File = File(context.filesDir, "ranch/ranch.wad")
++
++    fun isAdded(context: Context): Boolean = getFile(context).isFile
++
++    /** Whether a recompiled module has been imported for the region of the added game. */
++    fun hasModule(context: Context): Boolean {
++        val gameId = try {
++            readGameId(getFile(context))
++        } catch (_: IOException) {
++            return false
++        }
++        return File(RecompModule.getDirectory(context), "libg${gameId}_recomp.so").isFile
++    }
++
++    @Throws(IOException::class)
++    fun importGame(context: Context, uri: Uri) {
++        val target = getFile(context)
++        val directory = target.parentFile!!
++        if (!directory.isDirectory && !directory.mkdirs())
++            throw IOException("Cannot create $directory")
++
++        val temporary = File(directory, "${target.name}.tmp")
++        try {
++            val input = context.contentResolver.openInputStream(uri)
++                ?: throw IOException("Cannot open $uri")
++            input.use { source -> temporary.outputStream().use { source.copyTo(it) } }
++
++            if (!readGameId(temporary).startsWith(TITLE_PREFIX))
++                throw WrongGameException()
++            if (!temporary.renameTo(target))
++                throw IOException("Cannot write $target")
++        } finally {
++            temporary.delete()
++        }
++    }
++
++    /** Reads the six-character game ID from the WAD's ticket. */
++    @Throws(IOException::class)
++    private fun readGameId(file: File): String {
++        DataInputStream(file.inputStream().buffered()).use { input ->
++            if (file.length() < HEADER_SIZE || input.readInt() != HEADER_SIZE)
++                throw NotWadException()
++            val isInstallable = input.readUnsignedShort() == 0x4973 // "Is"
++            input.readUnsignedShort()
++            val certificatesSize = input.readInt()
++            if (!isInstallable || certificatesSize !in 0..0x10000)
++                throw NotWadException()
++
++            // Sections are padded to 64 bytes. The game code is the second half of the title ID.
++            val ticket = align(HEADER_SIZE) + align(certificatesSize)
++            val bytesRead = 12
++            val toSkip = ticket + TICKET_TITLE_ID + 4 - bytesRead
++            val code = ByteArray(4)
++            try {
++                input.readFully(ByteArray(toSkip))
++                input.readFully(code)
++            } catch (_: IOException) {
++                throw NotWadException()
++            }
++            return String(code, Charsets.US_ASCII) + MAKER
++        }
++    }
++
++    private fun align(size: Int): Int = (size + 63) and 63.inv()
++}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RecompModule.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RecompModule.kt
 new file mode 100644
 index 0000000..5b57af3
@@ -210,6 +567,342 @@ index 0000000..5b57af3
 +            (header[18].toInt() and 0xFF) == ELF_MACHINE_AARCH64
 +    }
 +}
+diff --git a/Source/Android/app/src/main/res/color/ranch_button_outline.xml b/Source/Android/app/src/main/res/color/ranch_button_outline.xml
+new file mode 100644
+index 0000000..ee17b03
+--- /dev/null
++++ b/Source/Android/app/src/main/res/color/ranch_button_outline.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- A bright outline shows which button a gamepad has selected. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_focused="true" android:color="#FFD98A"/>
++    <item android:color="@android:color/transparent"/>
++</selector>
+diff --git a/Source/Android/app/src/main/res/color/ranch_button_text.xml b/Source/Android/app/src/main/res/color/ranch_button_text.xml
+new file mode 100644
+index 0000000..5f9ce83
+--- /dev/null
++++ b/Source/Android/app/src/main/res/color/ranch_button_text.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_enabled="false" android:alpha="0.45" android:color="@color/ranch_cream"/>
++    <item android:color="@color/ranch_cream"/>
++</selector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml
+new file mode 100644
+index 0000000..40e4567
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Generated by art/make_art.py -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:aapt="http://schemas.android.com/aapt"
++    android:width="108dp"
++    android:height="108dp"
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <path android:pathData="M0.0,0.0 L108.0,0.0 L108.0,108.0 L0.0,108.0 Z">
++        <aapt:attr name="android:fillColor">
++            <gradient android:type="linear" android:startX="0" android:endX="0" android:startY="0" android:endY="84">
++                <item android:offset="0.000" android:color="#123A4A"/>
++                <item android:offset="0.333" android:color="#2F6F78"/>
++                <item android:offset="0.667" android:color="#F2A65A"/>
++                <item android:offset="1.000" android:color="#FFE1A8"/>
++            </gradient>
++        </aapt:attr>
++    </path>
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_foreground.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_foreground.xml
+new file mode 100644
+index 0000000..e792ac8
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_foreground.xml
+@@ -0,0 +1,33 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Generated by art/make_art.py -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:aapt="http://schemas.android.com/aapt"
++    android:width="108dp"
++    android:height="108dp"
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <path android:fillColor="#FFD98A" android:fillAlpha="0.502" android:pathData="M24.0,50.0 A30.0,30.0 0 1 1 84.0,50.0 A30.0,30.0 0 1 1 24.0,50.0 Z"/>
++    <path android:fillColor="#FFF3CF" android:pathData="M30.0,50.0 A24.0,24.0 0 1 1 78.0,50.0 A24.0,24.0 0 1 1 30.0,50.0 Z"/>
++    <path android:fillColor="#2E6B5E" android:pathData="M0,74 C24,64 60,68 108,62 L108,108 L0,108 Z"/>
++    <path android:fillColor="#B5482F" android:pathData="M35.5,77.0 L35.5,56.6 L40.7,45.9 L54.0,38.5 L67.3,45.9 L72.5,56.6 L72.5,77.0 Z"/>
++    <path android:fillColor="#4A2A27" android:pathData="M32.5,58.5 L38.8,44.4 L54.0,35.6 L69.2,44.4 L75.5,58.5 L72.1,58.5 L67.0,47.0 L54.0,39.6 L41.0,47.0 L35.9,58.5 Z"/>
++    <path android:fillColor="#FBE9C8" android:pathData="M45.1,60.0 L62.9,60.0 L62.9,77.0 L45.1,77.0 Z"/>
++    <path android:fillColor="#5E2419" android:pathData="M46.6,61.5 L61.4,61.5 L61.4,77.0 L46.6,77.0 Z"/>
++    <path android:fillColor="#FBE9C8" android:pathData="M53.4,61.5 L54.6,61.5 L54.6,77.0 L53.4,77.0 Z"/>
++    <path android:fillColor="#FBE9C8" android:pathData="M50.3,47.4 L57.7,47.4 L57.7,54.1 L50.3,54.1 Z"/>
++    <path android:fillColor="#5E2419" android:pathData="M51.4,48.5 L56.6,48.5 L56.6,53.0 L51.4,53.0 Z"/>
++    <path android:fillColor="#1F5348" android:pathData="M0,78 C30,71 74,72 108,75 L108,108 L0,108 Z"/>
++    <path android:fillColor="#C9A877" android:pathData="M0.0,76.4 L108.0,76.4 L108.0,78.5 L0.0,78.5 Z"/>
++    <path android:fillColor="#C9A877" android:pathData="M0.0,82.2 L108.0,82.2 L108.0,84.3 L0.0,84.3 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M-1.4,88.0 L-1.4,73.0 L0.0,71.3 L1.4,73.0 L1.4,88.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M10.6,88.0 L10.6,73.0 L12.0,71.3 L13.4,73.0 L13.4,88.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M22.6,88.0 L22.6,73.0 L24.0,71.3 L25.4,73.0 L25.4,88.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M34.6,88.0 L34.6,73.0 L36.0,71.3 L37.4,73.0 L37.4,88.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M46.6,88.0 L46.6,73.0 L48.0,71.3 L49.4,73.0 L49.4,88.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M58.6,88.0 L58.6,73.0 L60.0,71.3 L61.4,73.0 L61.4,88.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M70.6,88.0 L70.6,73.0 L72.0,71.3 L73.4,73.0 L73.4,88.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M82.6,88.0 L82.6,73.0 L84.0,71.3 L85.4,73.0 L85.4,88.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M94.6,88.0 L94.6,73.0 L96.0,71.3 L97.4,73.0 L97.4,88.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M106.6,88.0 L106.6,73.0 L108.0,71.3 L109.4,73.0 L109.4,88.0 Z"/>
++    <path android:fillColor="#153D37" android:pathData="M0,87 C36,83 72,88 108,84 L108,108 L0,108 Z"/>
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_mono.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_mono.xml
+new file mode 100644
+index 0000000..e7e1d5c
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_mono.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Generated by art/make_art.py -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:aapt="http://schemas.android.com/aapt"
++    android:width="108dp"
++    android:height="108dp"
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <path android:fillColor="#FFFFFF" android:pathData="M33.0,76.0 L29.6,55.0 L36.8,39.0 L54.0,29.0 L71.2,39.0 L78.4,55.0 L75.0,76.0 Z M45.6,58.4 L45.6,76.0 L62.4,76.0 L62.4,58.4 Z M50.2,43.2 L50.2,50.0 L57.8,50.0 L57.8,43.2 Z"/>
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ranch_scene.xml b/Source/Android/app/src/main/res/drawable/ranch_scene.xml
+new file mode 100644
+index 0000000..20ead04
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ranch_scene.xml
+@@ -0,0 +1,73 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Generated by art/make_art.py -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:aapt="http://schemas.android.com/aapt"
++    android:width="1600dp"
++    android:height="900dp"
++    android:viewportWidth="1600"
++    android:viewportHeight="900">
++    <path android:pathData="M0.0,0.0 L1600.0,0.0 L1600.0,900.0 L0.0,900.0 Z">
++        <aapt:attr name="android:fillColor">
++            <gradient android:type="linear" android:startX="0" android:endX="0" android:startY="0" android:endY="700">
++                <item android:offset="0.000" android:color="#123A4A"/>
++                <item android:offset="0.333" android:color="#2F6F78"/>
++                <item android:offset="0.667" android:color="#F2A65A"/>
++                <item android:offset="1.000" android:color="#FFE1A8"/>
++            </gradient>
++        </aapt:attr>
++    </path>
++    <path android:fillColor="#FFD98A" android:fillAlpha="0.400" android:pathData="M880.0,560.0 A210.0,210.0 0 1 1 1300.0,560.0 A210.0,210.0 0 1 1 880.0,560.0 Z"/>
++    <path android:fillColor="#FFF3CF" android:pathData="M955.0,560.0 A135.0,135.0 0 1 1 1225.0,560.0 A135.0,135.0 0 1 1 955.0,560.0 Z"/>
++    <path android:fillColor="#FFF3CF" android:fillAlpha="0.302" android:pathData="M204.0,198.0 A26.0,26.0 0 1 1 256.0,198.0 A26.0,26.0 0 1 1 204.0,198.0 Z M232.0,180.0 A38.0,38.0 0 1 1 308.0,180.0 A38.0,38.0 0 1 1 232.0,180.0 Z M288.0,186.0 A32.0,32.0 0 1 1 352.0,186.0 A32.0,32.0 0 1 1 288.0,186.0 Z M340.0,200.0 A22.0,22.0 0 1 1 384.0,200.0 A22.0,22.0 0 1 1 340.0,200.0 Z"/>
++    <path android:fillColor="#FFF3CF" android:fillAlpha="0.302" android:pathData="M692.8,125.6 A18.2,18.2 0 1 1 729.2,125.6 A18.2,18.2 0 1 1 692.8,125.6 Z M712.4,113.0 A26.6,26.6 0 1 1 765.6,113.0 A26.6,26.6 0 1 1 712.4,113.0 Z M751.6,117.2 A22.4,22.4 0 1 1 796.4,117.2 A22.4,22.4 0 1 1 751.6,117.2 Z M788.0,127.0 A15.4,15.4 0 1 1 818.8,127.0 A15.4,15.4 0 1 1 788.0,127.0 Z"/>
++    <path android:fillColor="#FFF3CF" android:fillAlpha="0.302" android:pathData="M1313.6,227.2 A23.4,23.4 0 1 1 1360.4,227.2 A23.4,23.4 0 1 1 1313.6,227.2 Z M1338.8,211.0 A34.2,34.2 0 1 1 1407.2,211.0 A34.2,34.2 0 1 1 1338.8,211.0 Z M1389.2,216.4 A28.8,28.8 0 1 1 1446.8,216.4 A28.8,28.8 0 1 1 1389.2,216.4 Z M1436.0,229.0 A19.8,19.8 0 1 1 1475.6,229.0 A19.8,19.8 0 1 1 1436.0,229.0 Z"/>
++    <path android:fillColor="#3F7F78" android:pathData="M0,600 C220,500 420,540 640,570 C860,600 1080,540 1300,560 C1420,571 1520,540 1600,560 L1600,900 L0,900 Z"/>
++    <path android:fillColor="#2E6B5E" android:pathData="M0,680 C300,590 620,640 900,650 C1180,660 1400,620 1600,670 L1600,900 L0,900 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M1408.0,730.0 L1414.4,730.0 L1438.4,522.0 L1433.6,522.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M1472.0,730.0 L1465.6,730.0 L1441.6,522.0 L1446.4,522.0 Z"/>
++    <path android:fillColor="#C9A877" android:pathData="M1414.4,682.0 L1465.6,682.0 L1465.6,686.8 L1414.4,686.8 Z"/>
++    <path android:fillColor="#C9A877" android:pathData="M1420.8,630.8 L1459.2,630.8 L1459.2,635.6 L1420.8,635.6 Z"/>
++    <path android:fillColor="#C9A877" android:pathData="M1427.2,579.6 L1452.8,579.6 L1452.8,584.4 L1427.2,584.4 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1453.1,514.4 L1498.6,513.5 L1495.1,535.7 L1452.1,520.8 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1451.3,522.4 L1488.6,548.4 L1472.8,564.2 L1446.8,526.9 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1445.2,527.7 L1460.1,570.7 L1437.9,574.2 L1438.8,528.7 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1437.0,528.5 L1423.8,572.0 L1403.9,561.8 L1431.3,525.6 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1430.0,524.3 L1393.8,551.7 L1383.6,531.8 L1427.1,518.6 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1426.9,516.8 L1381.4,517.7 L1384.9,495.5 L1427.9,510.4 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1428.7,508.8 L1391.4,482.8 L1407.2,467.0 L1433.2,504.3 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1434.8,503.5 L1419.9,460.5 L1442.1,457.0 L1441.2,502.5 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1443.0,502.7 L1456.2,459.2 L1476.1,469.4 L1448.7,505.6 Z"/>
++    <path android:fillColor="#E9F0EA" android:pathData="M1450.0,506.9 L1486.2,479.5 L1496.4,499.4 L1452.9,512.6 Z"/>
++    <path android:fillColor="#C9A877" android:pathData="M1449.6,512.4 L1513.6,496.4 L1513.6,534.8 L1449.6,518.8 Z"/>
++    <path android:fillColor="#B5482F" android:pathData="M1430.4,515.6 A9.6,9.6 0 1 1 1449.6,515.6 A9.6,9.6 0 1 1 1430.4,515.6 Z"/>
++    <path android:fillColor="#8F3724" android:pathData="M1250.0,724.0 L1250.0,614.0 L1394.0,614.0 L1394.0,724.0 Z"/>
++    <path android:fillColor="#4A2A27" android:pathData="M1266.0,624.0 L1232.0,548.0 L1150.0,500.0 L1310.0,500.0 L1374.0,548.0 L1410.0,624.0 Z"/>
++    <path android:fillColor="#B5482F" android:pathData="M1050.0,724.0 L1050.0,614.0 L1078.0,556.0 L1150.0,516.0 L1222.0,556.0 L1250.0,614.0 L1250.0,724.0 Z"/>
++    <path android:fillColor="#FBE9C8" android:pathData="M1034.0,624.0 L1068.0,548.0 L1150.0,500.0 L1232.0,548.0 L1266.0,624.0 L1248.0,624.0 L1220.0,562.0 L1150.0,522.0 L1080.0,562.0 L1052.0,624.0 Z"/>
++    <path android:fillColor="#FBE9C8" android:pathData="M1102.0,632.0 L1198.0,632.0 L1198.0,724.0 L1102.0,724.0 Z"/>
++    <path android:fillColor="#5E2419" android:pathData="M1110.0,640.0 L1190.0,640.0 L1190.0,724.0 L1110.0,724.0 Z"/>
++    <path android:fillColor="#FBE9C8" android:pathData="M1147.0,640.0 L1153.0,640.0 L1153.0,724.0 L1147.0,724.0 Z"/>
++    <path android:fillColor="#FBE9C8" android:pathData="M1130.0,564.0 L1170.0,564.0 L1170.0,600.0 L1130.0,600.0 Z"/>
++    <path android:fillColor="#5E2419" android:pathData="M1136.0,570.0 L1164.0,570.0 L1164.0,594.0 L1136.0,594.0 Z"/>
++    <path android:fillColor="#FBE9C8" android:pathData="M1294.0,652.0 L1322.0,652.0 L1322.0,680.0 L1294.0,680.0 Z"/>
++    <path android:fillColor="#FBE9C8" android:pathData="M1346.0,652.0 L1374.0,652.0 L1374.0,680.0 L1346.0,680.0 Z"/>
++    <path android:fillColor="#1F5348" android:pathData="M0,760 C340,690 760,690 1080,712 C1320,700 1480,716 1600,740 L1600,900 L0,900 Z"/>
++    <path android:fillColor="#C9A877" android:pathData="M-20.0,772.2 L1640.0,772.2 L1640.0,782.4 L-20.0,782.4 Z"/>
++    <path android:fillColor="#C9A877" android:pathData="M-20.0,801.1 L1640.0,801.1 L1640.0,811.3 L-20.0,811.3 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M-26.8,830.0 L-26.8,755.2 L-20.0,746.7 L-13.2,755.2 L-13.2,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M91.2,830.0 L91.2,755.2 L98.0,746.7 L104.8,755.2 L104.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M209.2,830.0 L209.2,755.2 L216.0,746.7 L222.8,755.2 L222.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M327.2,830.0 L327.2,755.2 L334.0,746.7 L340.8,755.2 L340.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M445.2,830.0 L445.2,755.2 L452.0,746.7 L458.8,755.2 L458.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M563.2,830.0 L563.2,755.2 L570.0,746.7 L576.8,755.2 L576.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M681.2,830.0 L681.2,755.2 L688.0,746.7 L694.8,755.2 L694.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M799.2,830.0 L799.2,755.2 L806.0,746.7 L812.8,755.2 L812.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M917.2,830.0 L917.2,755.2 L924.0,746.7 L930.8,755.2 L930.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M1035.2,830.0 L1035.2,755.2 L1042.0,746.7 L1048.8,755.2 L1048.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M1153.2,830.0 L1153.2,755.2 L1160.0,746.7 L1166.8,755.2 L1166.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M1271.2,830.0 L1271.2,755.2 L1278.0,746.7 L1284.8,755.2 L1284.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M1389.2,830.0 L1389.2,755.2 L1396.0,746.7 L1402.8,755.2 L1402.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M1507.2,830.0 L1507.2,755.2 L1514.0,746.7 L1520.8,755.2 L1520.8,830.0 Z"/>
++    <path android:fillColor="#F3DDB3" android:pathData="M1625.2,830.0 L1625.2,755.2 L1632.0,746.7 L1638.8,755.2 L1638.8,830.0 Z"/>
++    <path android:fillColor="#153D37" android:pathData="M0,826 C400,800 900,836 1600,806 L1600,900 L0,900 Z"/>
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ranch_shade.xml b/Source/Android/app/src/main/res/drawable/ranch_shade.xml
+new file mode 100644
+index 0000000..b8b2e89
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ranch_shade.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Darkens the left of the scene so text stays readable over the sunrise. -->
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <gradient android:angle="0" android:startColor="#E6123A4A" android:centerColor="#40123A4A"
++        android:centerX="0.55"
++        android:endColor="#00123A4A"/>
++</shape>
+diff --git a/Source/Android/app/src/main/res/layout/activity_ranch.xml b/Source/Android/app/src/main/res/layout/activity_ranch.xml
+new file mode 100644
+index 0000000..9bec60e
+--- /dev/null
++++ b/Source/Android/app/src/main/res/layout/activity_ranch.xml
+@@ -0,0 +1,135 @@
++<?xml version="1.0" encoding="utf-8"?>
++<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:tools="http://schemas.android.com/tools"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:background="@color/ranch_night">
++
++    <ImageView
++        android:layout_width="match_parent"
++        android:layout_height="match_parent"
++        android:importantForAccessibility="no"
++        android:scaleType="centerCrop"
++        android:src="@drawable/ranch_scene"/>
++
++    <View
++        android:layout_width="match_parent"
++        android:layout_height="match_parent"
++        android:background="@drawable/ranch_shade"/>
++
++    <ScrollView
++        android:id="@+id/ranch_scroll"
++        android:layout_width="match_parent"
++        android:layout_height="match_parent"
++        android:clipToPadding="false"
++        android:fillViewport="true">
++
++        <LinearLayout
++            android:layout_width="380dp"
++            android:layout_height="wrap_content"
++            android:gravity="center_vertical"
++            android:orientation="vertical"
++            android:paddingStart="32dp"
++            android:paddingTop="16dp"
++            android:paddingBottom="16dp"
++            tools:ignore="RtlSymmetry">
++
++            <TextView
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_title"
++                android:textColor="@color/ranch_cream"
++                android:textSize="38sp"
++                android:textStyle="bold"/>
++
++            <TextView
++                android:id="@+id/ranch_message"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginBottom="12dp"
++                android:textColor="@color/ranch_cream"
++                android:textSize="16sp"
++                tools:text="@string/ranch_tagline"/>
++
++            <LinearLayout
++                android:id="@+id/ranch_setup"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:orientation="vertical">
++
++                <com.google.android.material.button.MaterialButton
++                    android:id="@+id/ranch_add_game"
++                    style="@style/Widget.Ranch.Button"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="8dp"
++                    android:text="@string/ranch_add_game"/>
++
++                <com.google.android.material.button.MaterialButton
++                    android:id="@+id/ranch_add_module"
++                    style="@style/Widget.Ranch.Button"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="8dp"
++                    android:text="@string/ranch_add_module"/>
++            </LinearLayout>
++
++            <com.google.android.material.button.MaterialButton
++                android:id="@+id/ranch_play"
++                style="@style/Widget.Ranch.Button.Play"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="8dp"
++                android:text="@string/ranch_play"/>
++
++            <LinearLayout
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:baselineAligned="false"
++                android:orientation="horizontal">
++
++                <com.google.android.material.button.MaterialButton
++                    android:id="@+id/ranch_files"
++                    style="@style/Widget.Ranch.Button"
++                    android:layout_width="0dp"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="8dp"
++                    android:layout_marginEnd="8dp"
++                    android:layout_weight="1"
++                    android:maxLines="1"
++                    android:text="@string/ranch_files"/>
++
++                <com.google.android.material.button.MaterialButton
++                    android:id="@+id/ranch_settings"
++                    style="@style/Widget.Ranch.Button"
++                    android:layout_width="0dp"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="8dp"
++                    android:layout_marginEnd="8dp"
++                    android:layout_weight="1"
++                    android:maxLines="1"
++                    android:text="@string/settings"/>
++
++                <com.google.android.material.button.MaterialButton
++                    android:id="@+id/ranch_library"
++                    style="@style/Widget.Ranch.Button"
++                    android:layout_width="0dp"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="8dp"
++                    android:layout_marginEnd="0dp"
++                    android:layout_weight="1"
++                    android:maxLines="1"
++                    android:text="@string/ranch_library"/>
++            </LinearLayout>
++
++            <TextView
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="12dp"
++                android:alpha="0.75"
++                android:text="@string/ranch_credit"
++                android:textColor="@color/ranch_cream"
++                android:textSize="12sp"/>
++        </LinearLayout>
++    </ScrollView>
++</FrameLayout>
 diff --git a/Source/Android/app/src/main/res/menu/menu_game_grid.xml b/Source/Android/app/src/main/res/menu/menu_game_grid.xml
 index 2a28219..d26a764 100644
 --- a/Source/Android/app/src/main/res/menu/menu_game_grid.xml
@@ -226,6 +919,85 @@ index 2a28219..d26a764 100644
      <item
          android:id="@+id/menu_load_wii_system_menu"
          android:title="@string/grid_menu_load_wii_system_menu"
+diff --git a/Source/Android/app/src/main/res/mipmap-anydpi-v26/ic_ranch.xml b/Source/Android/app/src/main/res/mipmap-anydpi-v26/ic_ranch.xml
+new file mode 100644
+index 0000000..5711423
+--- /dev/null
++++ b/Source/Android/app/src/main/res/mipmap-anydpi-v26/ic_ranch.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@drawable/ic_ranch_background"/>
++    <foreground android:drawable="@drawable/ic_ranch_foreground"/>
++    <monochrome android:drawable="@drawable/ic_ranch_mono"/>
++</adaptive-icon>
+diff --git a/Source/Android/app/src/main/res/mipmap-anydpi/ic_ranch.xml b/Source/Android/app/src/main/res/mipmap-anydpi/ic_ranch.xml
+new file mode 100644
+index 0000000..8b2cb6e
+--- /dev/null
++++ b/Source/Android/app/src/main/res/mipmap-anydpi/ic_ranch.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- For Android versions without adaptive icons -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:drawable="@drawable/ic_ranch_background"/>
++    <item android:drawable="@drawable/ic_ranch_foreground"/>
++</layer-list>
+diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
+new file mode 100644
+index 0000000..9e8488a
+--- /dev/null
++++ b/Source/Android/app/src/main/res/values/ranch.xml
+@@ -0,0 +1,49 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="ranch_title" translatable="false">Ranch Recomp</string>
++    <string name="ranch_setup_intro">Add your two files once, and the ranch opens by itself from then on.</string>
++    <string name="ranch_add_game">1.  Choose your WAD</string>
++    <string name="ranch_game_added">✓  WAD added</string>
++    <string name="ranch_add_module">2.  Choose your recompiled game file</string>
++    <string name="ranch_module_added">✓  Recompiled game file added</string>
++    <string name="ranch_copying">Copying…</string>
++    <string name="ranch_play">Play</string>
++    <string name="ranch_files">Game files</string>
++    <string name="ranch_done">Done</string>
++    <string name="ranch_library">Library</string>
++    <string name="ranch_tagline">Your ranch is ready.</string>
++    <string name="ranch_no_module">Without the recompiled game file, the game runs on the emulated CPU.</string>
++    <string name="ranch_stopped_early">The game closed right after starting last time, so it didn\'t open by itself.</string>
++    <string name="ranch_bad_wad">That file isn\'t a WAD.</string>
++    <string name="ranch_wrong_game">That WAD isn\'t My Pokémon Ranch.</string>
++    <string name="ranch_copy_failed">The file couldn\'t be copied. Check that there\'s enough free space.</string>
++    <string name="ranch_credit">Built on Dolphin and DolRecomp</string>
++
++    <color name="ranch_night">#123A4A</color>
++    <color name="ranch_cream">#FBE9C8</color>
++    <color name="ranch_barn">#B5482F</color>
++    <color name="ranch_panel">#CC1F5348</color>
++
++    <style name="Theme.Ranch.Splash" parent="Theme.SplashScreen">
++        <item name="windowSplashScreenBackground">@color/ranch_night</item>
++        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_ranch_foreground</item>
++        <item name="postSplashScreenTheme">@style/Theme.Dolphin.Main</item>
++    </style>
++
++    <style name="Widget.Ranch.Button" parent="Widget.Material3.Button">
++        <item name="android:textColor">@color/ranch_button_text</item>
++        <item name="backgroundTint">@color/ranch_panel</item>
++        <item name="strokeColor">@color/ranch_button_outline</item>
++        <item name="strokeWidth">3dp</item>
++        <item name="cornerRadius">14dp</item>
++        <item name="android:minHeight">52dp</item>
++        <item name="android:textSize">16sp</item>
++    </style>
++
++    <style name="Widget.Ranch.Button.Play">
++        <item name="backgroundTint">@color/ranch_barn</item>
++        <item name="android:minHeight">64dp</item>
++        <item name="android:textSize">22sp</item>
++        <item name="android:textStyle">bold</item>
++    </style>
++</resources>
 diff --git a/Source/Android/app/src/main/res/values/strings.xml b/Source/Android/app/src/main/res/values/strings.xml
 index 4e618c9..80f27f2 100644
 --- a/Source/Android/app/src/main/res/values/strings.xml

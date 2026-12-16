@@ -28,8 +28,15 @@ No game data is included. Do not share the generated code or module: both contai
 GitHub Actions builds the app (`.github/workflows/android.yml`) without any game data.
 
 1. Install `ranch-recomp.apk` from the workflow's artifact.
-2. In the app's menu, choose **Import recompiled module** and pick `gWBME01_recomp.so`.
-3. Choose **Open File** and pick your WAD.
+2. Open the app and choose your WAD, then `gWBME01_recomp.so`.
+3. Press **Play**. From then on, the app opens the game by itself.
+
+The app keeps its own copy of both files. Leaving the game returns to the home screen, where
+**Game files** replaces either one, for example after rebuilding the module for a new WAD.
+**Library** opens the full Dolphin interface.
+
+The icon and home screen art are drawn by `art/make_art.py`:
+`python3 art/make_art.py <preview folder> RUNTIME/Source/Android/app/src/main/res/drawable`
 
 "Recompiled code active" appears on screen when the module is in use. If the module is missing or
 was built from a different WAD, the app uses the normal emulated CPU. A starter Mii is created when
