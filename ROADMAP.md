@@ -11,3 +11,9 @@
 6. **Import Pokémon from DS saves.** Stands in for the DS wireless transfer.
 
 Steps 4 to 6 all need the game's Pokémon data mapped out in memory first.
+
+## Also planned
+- **Gen 5 on or off from an original dump.** Written and tested on desktop. Still to check on the AYN Thor.
+- **Transfer Pokémon** from DS saves, inside the app.
+- **Second screen**, from the `bottom-screen` branch.
+- Building the Gen 5 files in the app from the player's own dumps, instead of from an already patched WAD.

@@ -66,6 +66,12 @@ The mapping can be changed in the app's Wii Remote settings.
 The game is drawn at three times its original resolution unless you pick another one. **Settings > Graphics > 60 FPS ranch**
 draws the ranch twice as often at the same game speed. It's off by default because it needs about twice the processing power.
 
+### Original game and Gen 5
+The app can run an unmodified US dump and add the Gen 5 mod while the game runs. Add both WADs on the home screen, in any
+order, and it works out which is which. **Gen 5 Pokémon: On/Off** then switches between them. The original stays unmodified,
+and one recompiled game file covers both. Both versions share one save, and a copy goes to `RanchBackups` in the app's user
+folder each time you switch. Keep Gen 5 on if Gen 5 Pokémon live in your ranch, because the original game doesn't know them.
+
 `ci/debug.keystore` is a throwaway test key with the standard public password. Don't use it for a
 real release.
 
