@@ -63,6 +63,9 @@ An existing Wii Remote mapping is never replaced.
 Touch keeps working, and the stick carries on from wherever you last touched.
 The mapping can be changed in the app's Wii Remote settings.
 
+The game is drawn at three times its original resolution unless you pick another one. **Settings > Graphics > 60 FPS ranch**
+draws the ranch twice as often at the same game speed. It's off by default because it needs about twice the processing power.
+
 `ci/debug.keystore` is a throwaway test key with the standard public password. Don't use it for a
 real release.
 

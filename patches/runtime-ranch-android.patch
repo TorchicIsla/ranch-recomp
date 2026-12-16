@@ -102,6 +102,38 @@ index 2ead4b5..207d530 100644
      @JvmStatic
      external fun GetCacheDirectory(): String
  
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
+index 8edd5bd..35770e7 100644
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
+@@ -96,6 +96,7 @@ enum class BooleanSetting(
+     ),
+     MAIN_SYNC_GPU(Settings.FILE_DOLPHIN, Settings.SECTION_INI_CORE, "SyncGPU", false),
+     MAIN_FAST_DISC_SPEED(Settings.FILE_DOLPHIN, Settings.SECTION_INI_CORE, "FastDiscSpeed", false),
++    MAIN_RANCH_60FPS(Settings.FILE_DOLPHIN, Settings.SECTION_INI_CORE, "Ranch60FPS", false),
+     MAIN_OVERCLOCK_ENABLE(
+         Settings.FILE_DOLPHIN,
+         Settings.SECTION_INI_CORE,
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/ui/SettingsFragmentPresenter.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/ui/SettingsFragmentPresenter.kt
+index 78e36f7..e997b7e 100644
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/ui/SettingsFragmentPresenter.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/ui/SettingsFragmentPresenter.kt
+@@ -1475,6 +1475,15 @@ class SettingsFragmentPresenter(
+     }
+ 
+     private fun addGraphicsSettings(sl: ArrayList<SettingsItem>) {
++        sl.add(HeaderSetting(context, R.string.ranch_title, 0))
++        sl.add(
++            SwitchSetting(
++                context,
++                BooleanSetting.MAIN_RANCH_60FPS,
++                R.string.ranch_60fps,
++                R.string.ranch_60fps_description
++            )
++        )
+         sl.add(HeaderSetting(context, R.string.graphics_general, 0))
+         sl.add(
+             StringSingleChoiceSetting(
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
 index 893d6a1..bbf1aaa 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
@@ -945,10 +977,10 @@ index 0000000..8b2cb6e
 +</layer-list>
 diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
 new file mode 100644
-index 0000000..9e8488a
+index 0000000..de94b7a
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/values/ranch.xml
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,51 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ranch_title" translatable="false">Ranch Recomp</string>
@@ -968,6 +1000,8 @@ index 0000000..9e8488a
 +    <string name="ranch_bad_wad">That file isn\'t a WAD.</string>
 +    <string name="ranch_wrong_game">That WAD isn\'t My Pokémon Ranch.</string>
 +    <string name="ranch_copy_failed">The file couldn\'t be copied. Check that there\'s enough free space.</string>
++    <string name="ranch_60fps">60 FPS ranch</string>
++    <string name="ranch_60fps_description">Draws the ranch twice as often, at the same game speed. It needs about twice the processing power. If the game slows down, turn this off.</string>
 +    <string name="ranch_credit">Built on Dolphin and DolRecomp</string>
 +
 +    <color name="ranch_night">#123A4A</color>
@@ -1015,7 +1049,7 @@ index 4e618c9..80f27f2 100644
      <string name="grid_menu_import_nand_backup">Import BootMii NAND Backup</string>
      <string name="grid_menu_online_system_update">Perform Online System Update</string>
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..656c0e5 100644
+index a5048e0..13be003 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -1027,10 +1061,11 @@ index a5048e0..656c0e5 100644
  #include <condition_variable>
  #include <cstdio>
  #include <cstdlib>
-@@ -39,10 +41,13 @@
+@@ -39,10 +41,14 @@
  #include "Core/CommonTitles.h"
  #include "Core/ConfigLoaders/GameConfigLoader.h"
  #include "Core/Config/ConfigManager.h"
++#include "Core/Config/GraphicsSettings.h"
 +#include "Core/Config/MainSettings.h"
  #include "Core/Core.h"
  #include "Core/DolphinAnalytics.h"
@@ -1041,7 +1076,7 @@ index a5048e0..656c0e5 100644
  #include "Core/HW/WiimoteReal/WiimoteReal.h"
  #include "Core/Host.h"
  #include "Core/PowerPC/JitInterface.h"
-@@ -55,6 +60,9 @@
+@@ -55,6 +61,9 @@
  #include "DiscIO/RiivolutionParser.h"
  #include "DiscIO/ScrubbedBlob.h"
  #include "DiscIO/Volume.h"
@@ -1051,7 +1086,7 @@ index a5048e0..656c0e5 100644
  
  #include "UICommon/GameFile.h"
  #include "UICommon/UICommon.h"
-@@ -72,6 +80,8 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
+@@ -72,6 +81,8 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
  
  ANativeWindow* s_surf;
  
@@ -1060,7 +1095,7 @@ index a5048e0..656c0e5 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +372,12 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +373,12 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -1073,7 +1108,7 @@ index a5048e0..656c0e5 100644
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +562,101 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +563,111 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -1148,6 +1183,15 @@ index a5048e0..656c0e5 100644
 +  }
 +}
 +
++// Draws at three times the original resolution, which fills a 1080p screen. This is only the
++// starting point: a resolution picked in the settings is always kept.
++static void ApplyResolutionPreset()
++{
++  static constexpr int SCALE = 3;
++  if (!Config::GetLayer(Config::LayerType::Base)->Exists(Config::GFX_EFB_SCALE.GetLocation()))
++    Config::SetBase(Config::GFX_EFB_SCALE, SCALE);
++}
++
 +// Uses the imported module libg<GAMEID>_recomp.so, when there is one. Code is only run natively
 +// where guest memory matches what the module was built from, so a different build of the same
 +// game falls back to the regular JIT.
@@ -1168,6 +1212,7 @@ index a5048e0..656c0e5 100644
 +  {
 +    CreateStarterMii();
 +    ApplyGamepadPreset();
++    ApplyResolutionPreset();
 +  }
 +}
 +// END static recompilation module lookup
@@ -1175,7 +1220,7 @@ index a5048e0..656c0e5 100644
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +677,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +688,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -1186,7 +1231,7 @@ index a5048e0..656c0e5 100644
    {
      static constexpr int WAIT_STEP = 25;
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index f30654c..8a37a26 100644
+index f30654c..8b8cb52 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -392,6 +392,8 @@ add_library(core
@@ -1198,7 +1243,16 @@ index f30654c..8a37a26 100644
    HW/WiimoteEmu/WiimoteEmu.cpp
    HW/WiimoteEmu/WiimoteEmuGroup.cpp
    HW/WiimoteEmu/WiimoteEmu.h
-@@ -935,3 +937,13 @@ if(USE_RETRO_ACHIEVEMENTS)
+@@ -557,6 +559,8 @@ add_library(core
+   NetPlay/NetworkCaptureLogger.h
+   Cheats/PatchEngine.cpp
+   Cheats/PatchEngine.h
++  Cheats/RanchFrameRate.cpp
++  Cheats/RanchFrameRate.h
+   PowerPC/BreakPoints.cpp
+   PowerPC/BreakPoints.h
+   PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp
+@@ -935,3 +939,13 @@ if(USE_RETRO_ACHIEVEMENTS)
      target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
    endif()
  endif()
@@ -1212,6 +1266,99 @@ index f30654c..8a37a26 100644
 +    ${CMAKE_SOURCE_DIR}/GXRuntime/include)
 +  target_link_libraries(core PRIVATE recompcore_gxruntime_core)
 +endif()
+diff --git a/Source/Core/Core/Cheats/PatchEngine.cpp b/Source/Core/Core/Cheats/PatchEngine.cpp
+index 128301d..61cdae0 100644
+--- a/Source/Core/Core/Cheats/PatchEngine.cpp
++++ b/Source/Core/Core/Cheats/PatchEngine.cpp
+@@ -26,6 +26,7 @@
+ #include "Core/Achievements/AchievementManager.h"
+ #include "Core/Cheats/ActionReplay.h"
+ #include "Core/Cheats/CheatCodes.h"
++#include "Core/Cheats/RanchFrameRate.h"
+ #include "Core/Config/SessionSettings.h"
+ #include "Core/Config/ConfigManager.h"
+ #include "Core/Core.h"
+@@ -343,6 +344,7 @@ bool ApplyFramePatches(Core::System& system)
+     return false;
+   }
+ 
++  RanchFrameRate::Apply(guard, SConfig::GetInstance().GetGameID());
+   ApplyPatches(guard, s_on_frame);
+   ApplyMemoryPatches(guard, s_on_frame_memory);
+ 
+diff --git a/Source/Core/Core/Cheats/RanchFrameRate.cpp b/Source/Core/Core/Cheats/RanchFrameRate.cpp
+new file mode 100644
+index 0000000..ccf87b9
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchFrameRate.cpp
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "Core/Cheats/RanchFrameRate.h"
++
++#include "Common/CommonTypes.h"
++#include "Core/Core.h"
++#include "Core/PowerPC/JitInterface.h"
++#include "Core/PowerPC/MMU.h"
++#include "Core/PowerPC/PowerPC.h"
++#include "Core/System.h"
++
++namespace RanchFrameRate
++{
++const Config::Info<bool> MAIN_RANCH_60FPS{{Config::System::Main, "Core", "Ranch60FPS"}, false};
++
++// The frame limiter's budget for one picture. One refresh counts as 50.
++constexpr u32 LIMITER_ADDRESS = 0x802CD258;
++constexpr u32 TWO_REFRESHES = 0x3B5A0064;  // addi r26, r26, 100
++constexpr u32 ONE_REFRESH = 0x3B5A0032;    // addi r26, r26, 50
++
++void Apply(const Core::CPUThreadGuard& guard, std::string_view game_id)
++{
++  if (!game_id.starts_with("WBME"))
++    return;
++
++  const u32 wanted = Config::Get(MAIN_RANCH_60FPS) ? ONE_REFRESH : TWO_REFRESHES;
++  if (!PowerPC::MMU::HostIsRAMAddress(guard, LIMITER_ADDRESS))
++    return;
++  const u32 current = PowerPC::MMU::HostRead<u32>(guard, LIMITER_ADDRESS);
++  if (current == wanted || (current != TWO_REFRESHES && current != ONE_REFRESH))
++    return;
++
++  PowerPC::MMU::HostWrite<u32>(guard, wanted, LIMITER_ADDRESS);
++  auto& system = guard.GetSystem();
++  system.GetPowerPC().ScheduleInvalidateCacheThreadSafe(LIMITER_ADDRESS);
++}
++}  // namespace RanchFrameRate
+diff --git a/Source/Core/Core/Cheats/RanchFrameRate.h b/Source/Core/Core/Cheats/RanchFrameRate.h
+new file mode 100644
+index 0000000..b0380c5
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchFrameRate.h
+@@ -0,0 +1,24 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <string_view>
++
++#include "Common/Config/Config.h"
++
++namespace Core
++{
++class CPUThreadGuard;
++}
++
++namespace RanchFrameRate
++{
++extern const Config::Info<bool> MAIN_RANCH_60FPS;
++
++// My Pokemon Ranch holds every picture for two screen refreshes, which gives 30 FPS. This changes
++// the wait to one refresh when the setting is on, and back again when it's off. It does nothing
++// unless the game's own instruction is at the expected address.
++//
++// Called once per field from the CPU thread.
++void Apply(const Core::CPUThreadGuard& guard, std::string_view game_id);
++}  // namespace RanchFrameRate
 diff --git a/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp
 new file mode 100644
 index 0000000..413ce95
