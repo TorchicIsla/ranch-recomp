@@ -1520,7 +1520,7 @@ index 0000000..8b2cb6e
 +</layer-list>
 diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
 new file mode 100644
-index 0000000..a666797
+index 0000000..243401e
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/values/ranch.xml
 @@ -0,0 +1,103 @@
@@ -1622,7 +1622,7 @@ index 0000000..a666797
 +        <item name="iconTint">@color/ranch_menu_content</item>
 +    </style>
 +
-+    <style name="Ranch.Card">
++    <style name="Ranch.Card" parent="">
 +        <item name="android:background">@drawable/ranch_card</item>
 +        <item name="android:padding">10dp</item>
 +    </style>
