@@ -1,0 +1,48 @@
+# My Pokemon Ranch recompilation: starter kit
+
+Recompiles My Pokemon Ranch (North America, WBME) from your own WAD.
+No game data is included. Do not share the generated code or module: both contain the game.
+
+## Tested versions
+- Runtime: ExpansionPak/RecompCore at cf8ceb81b47d6172164cd0572f57aa7624719f33
+- Recompiler: the DolRecomp submodule pinned by that runtime, 71ce7f97419b1bb1ba9a9596c41507f6629e0fb0
+- bzip2 (if gitlab.com is unavailable): github.com/libarchive/bzip2 at 6a8690fc8d26c815e798c588f796eabe9d684cf0
+
+## Steps (RUNTIME is your RecompCore checkout)
+1. Apply the patch:
+   `git -C RUNTIME apply /path/to/patches/runtime-ranch-android.patch`
+2. Unpack the WAD and check every part against its hash:
+   `python3 tools/unpack_wad.py ranch.wad RUNTIME/Source/Core/Core/IOS/IOSC.cpp work/wad`
+3. Extract the real game. Content 10 is only a loader; content 1 is the compressed game:
+   `python3 tools/extract_game_dol.py work/wad/00000001.app work/main.dol`
+4. Recompile in 1,024-instruction pieces. The default 4,096 makes Clang extremely slow.
+   The title list keeps DolRecomp in Wii mode:
+   `DOLRECOMP_GAMETDB_TITLES=titles.txt DOLRECOMP_C_CHUNK_INSTRUCTIONS=1024 dolrecomp -j2 --runtime recompcore work/main.dol WBME01 generated/generated.c`
+5. Rename `generated/generated_chunks` to `generated/chunks` and copy `work/main.dol` into `generated/`.
+6. Build `RUNTIME/module-template` with `-DGAME_ID=WBME01 -DGENERATED_DIR=<full path to generated>`
+   and `-DRECOMPCORE_MODULE_ENABLE_IPO=OFF`. For Android, use the NDK's CMake toolchain file with
+   `-DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24`.
+   The result is `gWBME01_recomp.so`.
+
+## Android app
+GitHub Actions builds the app (`.github/workflows/android.yml`) without any game data.
+
+1. Install `ranch-recomp.apk` from the workflow's artifact.
+2. In the app's menu, choose **Import recompiled module** and pick `gWBME01_recomp.so`.
+3. Choose **Open File** and pick your WAD.
+
+"Recompiled code active" appears on screen when the module is in use. If the module is missing or
+was built from a different WAD, the app uses the normal emulated CPU. A starter Mii is created when
+the virtual console has none.
+
+`ci/debug.keystore` is a throwaway test key with the standard public password. Don't use it for a
+real release.
+
+## Linux
+`STATICRECOMP_MODULE=/path/gWBME01_recomp.so dolphin-emu-nogui -u <user dir> -e ranch.wad -C Dolphin.Core.CPUCore=6`
+
+Create the Mii first:
+`python3 tools/make_starter_mii.py <user dir>/Wii/shared2/menu/FaceLib/RFL_DB.dat`
+
+## Licence
+The patch modifies GPL-2.0-or-later code, and DolRecomp is GPL-3.0.

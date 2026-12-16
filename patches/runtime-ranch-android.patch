@@ -1,0 +1,459 @@
+diff --git a/Source/Android/app/build.gradle.kts b/Source/Android/app/build.gradle.kts
+index 0a952a0..487ea47 100644
+--- a/Source/Android/app/build.gradle.kts
++++ b/Source/Android/app/build.gradle.kts
+@@ -79,8 +79,8 @@ android {
+         // Signed by debug key disallowing distribution on Play Store.
+         // Attaches "debug" suffix to version and package name, allowing installation alongside the release build.
+         debug {
+-            resValue("string", "app_name_suffixed", "Dolphin Debug")
+-            applicationIdSuffix = ".debug"
++            resValue("string", "app_name_suffixed", "Ranch Recomp")
++            applicationIdSuffix = ".ranchrecomp"
+             versionNameSuffix = "-debug"
+             isJniDebuggable = true
+         }
+@@ -103,10 +103,10 @@ android {
+                     "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
+                     // , "-DENABLE_GENERIC=ON"
+                 )
+-                abiFilters("arm64-v8a", "x86_64") //, "armeabi-v7a", "x86"
++                abiFilters("arm64-v8a")
+ 
+-                // Uncomment the line below if you don't want to build the C++ unit tests
+-                //targets("main", "hook_impl", "main_hook", "gsl_alloc_hook", "file_redirect_hook")
++                // The C++ unit tests are not needed for the app
++                targets("main", "hook_impl", "main_hook", "gsl_alloc_hook", "file_redirect_hook")
+             }
+         }
+     }
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
+index 2ead4b5..207d530 100644
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
+@@ -282,6 +282,12 @@ object NativeLibrary {
+     @JvmStatic
+     external fun SetCacheDirectory(directory: String)
+ 
++    /**
++     * Sets the internal storage directory that recompiled game modules are loaded from.
++     */
++    @JvmStatic
++    external fun SetRecompModuleDirectory(directory: String)
++
+     @JvmStatic
+     external fun GetCacheDirectory(): String
+ 
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
+index 893d6a1..bbf1aaa 100644
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
+@@ -30,6 +30,7 @@ import org.dolphinemu.dolphinemu.utils.ContentHandler
+ import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
+ import org.dolphinemu.dolphinemu.utils.FileBrowserHelper
+ import org.dolphinemu.dolphinemu.utils.PermissionsHandler
++import org.dolphinemu.dolphinemu.utils.RecompModule
+ import org.dolphinemu.dolphinemu.utils.ThreadUtil
+ import org.dolphinemu.dolphinemu.utils.WiiUtils
+ import java.util.Arrays
+@@ -78,6 +79,16 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
+         }
+     }
+ 
++    private val requestRecompModule = activity.registerForActivityResult(
++        ActivityResultContracts.GetContent()
++    ) { uri: Uri? ->
++        if (uri != null) {
++            importRecompModule(uri)
++        } else {
++            skipRescanningLibrary()
++        }
++    }
++
+     private val requestWiiSaveFile = activity.registerForActivityResult(
+         ActivityResultContracts.GetContent()
+     ) { uri: Uri? ->
+@@ -102,6 +113,27 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
+         }
+     }
+ 
++    private fun importRecompModule(uri: Uri) {
++        ThreadUtil.runOnThreadAndShowResult(
++            activity,
++            R.string.import_in_progress,
++            0,
++            {
++                try {
++                    activity.getString(
++                        R.string.recomp_module_imported, RecompModule.importModule(activity, uri)
++                    )
++                } catch (_: RecompModule.BadNameException) {
++                    activity.getString(R.string.recomp_module_bad_name)
++                } catch (_: RecompModule.BadFileException) {
++                    activity.getString(R.string.recomp_module_bad_file)
++                } catch (_: java.io.IOException) {
++                    activity.getString(R.string.recomp_module_failed)
++                }
++            }
++        )
++    }
++
+     fun onCreate() {
+         // Ask the user to grant write permission if relevant and not already granted
+         if (DirectoryInitialization.isWaitingForWriteAccess(activity)) {
+@@ -174,6 +206,11 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
+             true
+         }
+ 
++        R.id.menu_import_recomp_module -> {
++            requestRecompModule.launch("*/*")
++            true
++        }
++
+         R.id.menu_import_wii_save -> {
+             AfterDirectoryInitializationRunner().runWithLifecycle(
+                 activity
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt
+index 6d83254..fafa110 100644
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/DirectoryInitialization.kt
+@@ -127,6 +127,7 @@ object DirectoryInitialization {
+ 
+         Log.debug("[DirectoryInitialization] Cache Dir: ${cacheDir.path}")
+         NativeLibrary.SetCacheDirectory(cacheDir.path)
++        NativeLibrary.SetRecompModuleDirectory(RecompModule.getDirectory(context).path)
+ 
+         return true
+     }
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RecompModule.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RecompModule.kt
+new file mode 100644
+index 0000000..5b57af3
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RecompModule.kt
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.utils
++
++import android.content.Context
++import android.net.Uri
++import java.io.File
++import java.io.IOException
++
++/**
++ * Copies recompiled game modules into private app storage. Android only loads native libraries
++ * from internal storage, so a module can't be used straight from Downloads.
++ */
++object RecompModule {
++    private val NAME_PATTERN = Regex("g([A-Z0-9]{6})_recomp")
++    private const val HEADER_SIZE = 20
++    private const val ELF_MACHINE_AARCH64 = 0xB7
++
++    class BadNameException : IOException()
++    class BadFileException : IOException()
++
++    @JvmStatic
++    fun getDirectory(context: Context): File = File(context.filesDir, "recomp")
++
++    /** Returns the game ID the module belongs to. */
++    @Throws(IOException::class)
++    fun importModule(context: Context, uri: Uri): String {
++        val name = ContentHandler.getDisplayName(uri) ?: uri.lastPathSegment ?: ""
++        val gameId = NAME_PATTERN.find(name)?.groupValues?.get(1) ?: throw BadNameException()
++
++        val directory = getDirectory(context)
++        if (!directory.isDirectory && !directory.mkdirs())
++            throw IOException("Cannot create $directory")
++
++        val target = File(directory, "libg${gameId}_recomp.so")
++        val temporary = File(directory, "${target.name}.tmp")
++        try {
++            val input = context.contentResolver.openInputStream(uri)
++                ?: throw IOException("Cannot open $uri")
++            input.use { source -> temporary.outputStream().use { source.copyTo(it) } }
++
++            if (!isArm64Library(temporary))
++                throw BadFileException()
++
++            temporary.setReadOnly()
++            if (!temporary.renameTo(target))
++                throw IOException("Cannot write $target")
++        } finally {
++            temporary.delete()
++        }
++        return gameId
++    }
++
++    private fun isArm64Library(file: File): Boolean {
++        val header = ByteArray(HEADER_SIZE)
++        file.inputStream().use { if (it.read(header) != HEADER_SIZE) return false }
++        val magic = byteArrayOf(0x7F, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte())
++        return header.copyOf(4).contentEquals(magic) &&
++            header[4].toInt() == 2 &&
++            (header[18].toInt() and 0xFF) == ELF_MACHINE_AARCH64
++    }
++}
+diff --git a/Source/Android/app/src/main/res/menu/menu_game_grid.xml b/Source/Android/app/src/main/res/menu/menu_game_grid.xml
+index 2a28219..d26a764 100644
+--- a/Source/Android/app/src/main/res/menu/menu_game_grid.xml
++++ b/Source/Android/app/src/main/res/menu/menu_game_grid.xml
+@@ -31,6 +31,11 @@
+         android:title="@string/grid_menu_install_wad"
+         app:showAsAction="never"/>
+ 
++    <item
++        android:id="@+id/menu_import_recomp_module"
++        android:title="@string/grid_menu_import_recomp_module"
++        app:showAsAction="never"/>
++
+     <item
+         android:id="@+id/menu_load_wii_system_menu"
+         android:title="@string/grid_menu_load_wii_system_menu"
+diff --git a/Source/Android/app/src/main/res/values/strings.xml b/Source/Android/app/src/main/res/values/strings.xml
+index 4e618c9..80f27f2 100644
+--- a/Source/Android/app/src/main/res/values/strings.xml
++++ b/Source/Android/app/src/main/res/values/strings.xml
+@@ -503,6 +503,11 @@
+     <string name="grid_menu_refresh">Refresh Library</string>
+     <string name="grid_menu_open_file">Open File</string>
+     <string name="grid_menu_install_wad">Install WAD</string>
++    <string name="grid_menu_import_recomp_module">Import recompiled module</string>
++    <string name="recomp_module_imported">Recompiled module for %1$s imported.</string>
++    <string name="recomp_module_bad_name">The file name must contain g, the six-character game ID and _recomp, for example gWBME01_recomp.so.</string>
++    <string name="recomp_module_bad_file">This file isn\'t a 64-bit ARM module.</string>
++    <string name="recomp_module_failed">The module could not be imported.</string>
+     <string name="grid_menu_import_wii_save">Import Wii Save</string>
+     <string name="grid_menu_import_nand_backup">Import BootMii NAND Backup</string>
+     <string name="grid_menu_online_system_update">Perform Online System Update</string>
+diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
+index a5048e0..12d8616 100644
+--- a/Source/Android/jni/MainAndroid.cpp
++++ b/Source/Android/jni/MainAndroid.cpp
+@@ -1,6 +1,8 @@
+ // Copyright 2003 Dolphin Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <algorithm>
++#include <array>
+ #include <condition_variable>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -39,6 +41,7 @@
+ #include "Core/CommonTitles.h"
+ #include "Core/ConfigLoaders/GameConfigLoader.h"
+ #include "Core/Config/ConfigManager.h"
++#include "Core/Config/MainSettings.h"
+ #include "Core/Core.h"
+ #include "Core/DolphinAnalytics.h"
+ #include "Core/HW/DVD/DVDInterface.h"
+@@ -55,6 +58,7 @@
+ #include "DiscIO/RiivolutionParser.h"
+ #include "DiscIO/ScrubbedBlob.h"
+ #include "DiscIO/Volume.h"
++#include "DiscIO/VolumeWad.h"
+ 
+ #include "UICommon/GameFile.h"
+ #include "UICommon/UICommon.h"
+@@ -72,6 +76,8 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
+ 
+ ANativeWindow* s_surf;
+ 
++std::string s_recomp_module_directory;
++
+ Common::Event s_update_main_frame_event;
+ 
+ // This exists to prevent surfaces from being destroyed during the boot process,
+@@ -362,6 +368,12 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+   return ToJString(env, File::GetUserPath(D_USER_IDX));
+ }
+ 
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetRecompModuleDirectory(
++    JNIEnv* env, jclass, jstring jDirectory)
++{
++  s_recomp_module_directory = GetJString(env, jDirectory);
++}
++
+ JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
+     JNIEnv* env, jclass, jstring jDirectory)
+ {
+@@ -546,6 +558,82 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+   return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
+ }
+ 
++// BEGIN static recompilation module lookup
++static std::string GetBootGameID(const BootParameters& boot)
++{
++  if (const auto* wad = std::get_if<DiscIO::VolumeWAD>(&boot.parameters))
++    return wad->GetGameID();
++  if (const auto* disc = std::get_if<BootParameters::Disc>(&boot.parameters))
++    return disc->volume->GetGameID();
++  return {};
++}
++
++// My Pokemon Ranch refuses to start on a console without any Miis, and a fresh virtual console
++// has none. Writes a database holding one plain Mii, and never touches an existing database.
++static void CreateStarterMii()
++{
++  const std::string path =
++      File::GetUserPath(D_WIIROOT_IDX) + "/shared2/menu/FaceLib/RFL_DB.dat";
++  if (File::Exists(path))
++    return;
++
++  static constexpr std::array<u8, 74> MII = {
++      0x00, 0x0B, 0x00, 0x52, 0x00, 0x61, 0x00, 0x6E, 0x00, 0x63, 0x00, 0x68,
++      0x00, 0x65, 0x00, 0x72, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x40,
++      0x8A, 0x12, 0xC3, 0xB4, 0x5C, 0x21, 0xA0, 0xB7, 0x00, 0x00, 0x42, 0x40,
++      0x31, 0x80, 0x28, 0xA2, 0x08, 0x8C, 0x08, 0x40, 0x14, 0x48, 0xB8, 0x8D,
++      0x00, 0x8A, 0x00, 0x8A, 0x25, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++      0x00, 0x00};
++  static constexpr size_t DATABASE_SIZE = 0xBE6C0;
++  static constexpr size_t CRC_OFFSET = 0x1F1DE;
++
++  std::vector<u8> database(DATABASE_SIZE);
++  const auto write = [&database](size_t offset, const auto& bytes) {
++    std::copy(std::begin(bytes), std::end(bytes), database.begin() + offset);
++  };
++  write(0, std::array<u8, 4>{'R', 'N', 'O', 'D'});
++  write(4, MII);
++  database[0x1CEC] = 0x80;
++  write(0x1D00, std::array<u8, 8>{'R', 'N', 'H', 'D', 0x7F, 0xFF, 0x7F, 0xFF});
++
++  u16 crc = 0;
++  for (size_t i = 0; i < CRC_OFFSET; ++i)
++  {
++    crc ^= static_cast<u16>(database[i] << 8);
++    for (int bit = 0; bit < 8; ++bit)
++      crc = static_cast<u16>((crc & 0x8000) ? (crc << 1) ^ 0x1021 : crc << 1);
++  }
++  database[CRC_OFFSET] = static_cast<u8>(crc >> 8);
++  database[CRC_OFFSET + 1] = static_cast<u8>(crc);
++
++  File::CreateFullPath(path);
++  File::IOFile file(path, "wb");
++  if (!file.WriteBytes(database.data(), database.size()))
++    ERROR_LOG_FMT(BOOT, "Could not write the starter Mii to {}", path);
++}
++
++// Uses the imported module libg<GAMEID>_recomp.so, when there is one. Code is only run natively
++// where guest memory matches what the module was built from, so a different build of the same
++// game falls back to the regular JIT.
++static void AttachStaticRecompModule(const BootParameters& boot)
++{
++  StaticRecompModuleSource source;
++  const std::string game_id = GetBootGameID(boot);
++  const std::string path = s_recomp_module_directory + "/libg" + game_id + "_recomp.so";
++  if (!game_id.empty() && !s_recomp_module_directory.empty() && File::Exists(path))
++  {
++    source = StaticRecompModuleSource::Dynamic(path);
++    Config::SetCurrent(Config::MAIN_CPU_CORE, PowerPC::CPUCore::StaticRecomp);
++    NOTICE_LOG_FMT(BOOT, "Using recompiled module {}", path);
++  }
++  Core::System::GetInstance().GetJitInterface().SetStaticRecompModuleSource(std::move(source));
++
++  if (game_id.starts_with("WBM"))
++    CreateStarterMii();
++}
++// END static recompilation module lookup
++
+ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
+ {
+   if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
+@@ -566,6 +654,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+   WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
+   wsi.render_surface_scale = GetRenderSurfaceScale(env);
+ 
++  if (boot)
++    AttachStaticRecompModule(*boot);
++
+   if (BootManager::BootCore(Core::System::GetInstance(), std::move(boot), wsi))
+   {
+     static constexpr int WAIT_STEP = 25;
+diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
+index f30654c..0fe5f4a 100644
+--- a/Source/Core/Core/CMakeLists.txt
++++ b/Source/Core/Core/CMakeLists.txt
+@@ -935,3 +935,13 @@ if(USE_RETRO_ACHIEVEMENTS)
+     target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
+   endif()
+ endif()
++
++# The static recompiler core needs the guest exception helper. ModernGekko adds it
++# from its own top-level build; standalone and Android builds need it here.
++if(NOT TARGET moderngekko_gxruntime_core AND NOT MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
++  add_library(recompcore_gxruntime_core STATIC
++    ${CMAKE_SOURCE_DIR}/GXRuntime/src/core/cpu_exception.c)
++  target_include_directories(recompcore_gxruntime_core PUBLIC
++    ${CMAKE_SOURCE_DIR}/GXRuntime/include)
++  target_link_libraries(core PRIVATE recompcore_gxruntime_core)
++endif()
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
+index e3581cc..dba7e93 100644
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "Core/PowerPC/StaticRecomp/StaticRecompCore.h"
++#include "Core/Core.h"
+ 
+ #include <algorithm>
+ #include <cstdio>
+@@ -259,6 +260,7 @@ void StaticRecompCore::LoadModule()
+     if (path.empty() || !File::Exists(path) || !m_library.Open(path.c_str()))
+     {
+       ERROR_LOG_FMT(POWERPC, "StaticRecomp: failed to open explicit module '{}'.", path);
++      Core::DisplayMessage("Recompiled code not used: the module could not be opened", 15000);
+       return;
+     }
+     const auto get_module = reinterpret_cast<StaticRecompGetModuleFn>(
+@@ -268,6 +270,7 @@ void StaticRecompCore::LoadModule()
+ 
+   const auto reject = [&](const std::string& why) {
+     ERROR_LOG_FMT(POWERPC, "StaticRecomp: rejecting module '{}': {}. Interpreter-only.", path, why);
++    Core::DisplayMessage("Recompiled code not used: " + why, 15000);
+     m_module = nullptr;
+     if (m_library.IsOpen())
+       m_library.Close();
+@@ -339,6 +342,7 @@ void StaticRecompCore::LoadModule()
+       ChunkContainsHostCall(i);
+   }
+ 
++  Core::DisplayMessage(fmt::format("Recompiled code active ({})", desc->game_id), 5000);
+   std::fprintf(stderr, "[staticrecomp] module loaded: %s entry=0x%08X\n", path.c_str(),
+                desc->entry_point);
+   NOTICE_LOG_FMT(POWERPC,
+diff --git a/Source/Core/DolphinNoGUI/MainNoGUI.cpp b/Source/Core/DolphinNoGUI/MainNoGUI.cpp
+index 92a25d4..b31de14 100644
+--- a/Source/Core/DolphinNoGUI/MainNoGUI.cpp
++++ b/Source/Core/DolphinNoGUI/MainNoGUI.cpp
+@@ -6,6 +6,7 @@
+ #include <OptionParser.h>
+ #include <csignal>
+ #include <cstdio>
++#include <cstdlib>
+ #include <string>
+ #include <vector>
+ 
+@@ -21,6 +22,7 @@
+ #include "Core/Core.h"
+ #include "Core/DolphinAnalytics.h"
+ #include "Core/Host.h"
++#include "Core/PowerPC/JitInterface.h"
+ #include "Core/System.h"
+ 
+ #include "UICommon/CommandLineParse.h"
+@@ -327,6 +329,13 @@ int main(const int argc, char* argv[])
+ 
+   DolphinAnalytics::Instance().ReportDolphinStart("nogui");
+ 
++  // Attach a recompiled game module when one is given (requires CPUCore=6).
++  if (const char* module_path = std::getenv("STATICRECOMP_MODULE"))
++  {
++    Core::System::GetInstance().GetJitInterface().SetStaticRecompModuleSource(
++        StaticRecompModuleSource::Dynamic(module_path));
++  }
++
+   if (!BootManager::BootCore(Core::System::GetInstance(), std::move(boot), wsi))
+   {
+     fprintf(stderr, "Could not boot the specified file\n");
