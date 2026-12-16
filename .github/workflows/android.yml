@@ -27,8 +27,8 @@ jobs:
           git checkout -q FETCH_HEAD
           # Same pinned commit, from a GitHub mirror of the gitlab.com original.
           git config submodule.Externals/bzip2/bzip2.url https://github.com/libarchive/bzip2.git
-          git submodule update --init --depth 1 --jobs 4
-          git -C DolRecomp submodule update --init --depth 1
+          # cubeb and libadrenotools have submodules of their own.
+          git submodule update --init --recursive --depth 1 --jobs 4
 
       - name: Apply the Ranch patch
         run: git -C runtime apply --verbose "$GITHUB_WORKSPACE/patches/runtime-ranch-android.patch"
