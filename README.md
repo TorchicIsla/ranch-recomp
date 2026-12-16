@@ -35,6 +35,25 @@ GitHub Actions builds the app (`.github/workflows/android.yml`) without any game
 was built from a different WAD, the app uses the normal emulated CPU. A starter Mii is created when
 the virtual console has none.
 
+### Controller
+
+A connected gamepad, including a handheld's built-in one, is set up the first time Ranch starts.
+An existing Wii Remote mapping is never replaced.
+
+| Gamepad | Wii Remote |
+| --- | --- |
+| Left stick | Moves the cursor |
+| L2 (hold) | Slows the cursor down |
+| L3 (press the left stick) | Centers the cursor |
+| A / B | A / B |
+| X / Y | 1 / 2 |
+| D-pad or right stick | D-pad |
+| L1 / R1 | - / + |
+| Start / Select | + / HOME |
+
+Touch keeps working, and the stick carries on from wherever you last touched.
+The mapping can be changed in the app's Wii Remote settings.
+
 `ci/debug.keystore` is a throwaway test key with the standard public password. Don't use it for a
 real release.
 

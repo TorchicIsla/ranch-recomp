@@ -226,7 +226,7 @@ index 4e618c9..80f27f2 100644
      <string name="grid_menu_import_nand_backup">Import BootMii NAND Backup</string>
      <string name="grid_menu_online_system_update">Perform Online System Update</string>
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..12d8616 100644
+index a5048e0..656c0e5 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -238,7 +238,7 @@ index a5048e0..12d8616 100644
  #include <condition_variable>
  #include <cstdio>
  #include <cstdlib>
-@@ -39,6 +41,7 @@
+@@ -39,10 +41,13 @@
  #include "Core/CommonTitles.h"
  #include "Core/ConfigLoaders/GameConfigLoader.h"
  #include "Core/Config/ConfigManager.h"
@@ -246,15 +246,23 @@ index a5048e0..12d8616 100644
  #include "Core/Core.h"
  #include "Core/DolphinAnalytics.h"
  #include "Core/HW/DVD/DVDInterface.h"
-@@ -55,6 +58,7 @@
+ #include "Core/HW/Wiimote.h"
++#include "Core/HW/WiimoteEmu/GamepadPreset.h"
++#include "Core/HW/WiimoteEmu/WiimoteEmu.h"
+ #include "Core/HW/WiimoteReal/WiimoteReal.h"
+ #include "Core/Host.h"
+ #include "Core/PowerPC/JitInterface.h"
+@@ -55,6 +60,9 @@
  #include "DiscIO/RiivolutionParser.h"
  #include "DiscIO/ScrubbedBlob.h"
  #include "DiscIO/Volume.h"
 +#include "DiscIO/VolumeWad.h"
++#include "InputCommon/ControllerInterface/ControllerInterface.h"
++#include "InputCommon/InputConfig.h"
  
  #include "UICommon/GameFile.h"
  #include "UICommon/UICommon.h"
-@@ -72,6 +76,8 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
+@@ -72,6 +80,8 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
  
  ANativeWindow* s_surf;
  
@@ -263,7 +271,7 @@ index a5048e0..12d8616 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +368,12 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +372,12 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -276,7 +284,7 @@ index a5048e0..12d8616 100644
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +558,82 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +562,101 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -335,6 +343,22 @@ index a5048e0..12d8616 100644
 +    ERROR_LOG_FMT(BOOT, "Could not write the starter Mii to {}", path);
 +}
 +
++// Sets up a connected gamepad on first use. The mapping is saved like any other, so it can be
++// changed in the Wii Remote settings afterwards.
++static void ApplyGamepadPreset()
++{
++  InputConfig* const config = Wiimote::GetConfig();
++  if (config->ControllersNeedToBeCreated())
++    return;
++
++  auto& wiimote = *static_cast<WiimoteEmu::Wiimote*>(config->GetController(0));
++  if (WiimoteEmu::ApplyPointerGamepadPreset(wiimote, g_controller_interface))
++  {
++    config->SaveConfig();
++    Core::DisplayMessage("Controller ready: left stick moves the cursor, A selects", 6000);
++  }
++}
++
 +// Uses the imported module libg<GAMEID>_recomp.so, when there is one. Code is only run natively
 +// where guest memory matches what the module was built from, so a different build of the same
 +// game falls back to the regular JIT.
@@ -352,14 +376,17 @@ index a5048e0..12d8616 100644
 +  Core::System::GetInstance().GetJitInterface().SetStaticRecompModuleSource(std::move(source));
 +
 +  if (game_id.starts_with("WBM"))
++  {
 +    CreateStarterMii();
++    ApplyGamepadPreset();
++  }
 +}
 +// END static recompilation module lookup
 +
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +654,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +677,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -370,10 +397,19 @@ index a5048e0..12d8616 100644
    {
      static constexpr int WAIT_STEP = 25;
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index f30654c..0fe5f4a 100644
+index f30654c..8a37a26 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
-@@ -935,3 +935,13 @@ if(USE_RETRO_ACHIEVEMENTS)
+@@ -392,6 +392,8 @@ add_library(core
+   HW/WiimoteEmu/MotionPlus.h
+   HW/WiimoteEmu/Speaker.cpp
+   HW/WiimoteEmu/Speaker.h
++  HW/WiimoteEmu/GamepadPreset.cpp
++  HW/WiimoteEmu/GamepadPreset.h
+   HW/WiimoteEmu/WiimoteEmu.cpp
+   HW/WiimoteEmu/WiimoteEmuGroup.cpp
+   HW/WiimoteEmu/WiimoteEmu.h
+@@ -935,3 +937,13 @@ if(USE_RETRO_ACHIEVEMENTS)
      target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
    endif()
  endif()
@@ -387,6 +423,176 @@ index f30654c..0fe5f4a 100644
 +    ${CMAKE_SOURCE_DIR}/GXRuntime/include)
 +  target_link_libraries(core PRIVATE recompcore_gxruntime_core)
 +endif()
+diff --git a/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp
+new file mode 100644
+index 0000000..413ce95
+--- /dev/null
++++ b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp
+@@ -0,0 +1,141 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "Core/HW/WiimoteEmu/GamepadPreset.h"
++
++#include <algorithm>
++#include <memory>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include <fmt/format.h>
++#include <fmt/ranges.h>
++
++#include "Core/HW/WiimoteEmu/WiimoteEmu.h"
++#include "InputCommon/ControlReference/ControlReference.h"
++#include "InputCommon/ControllerEmu/Control/Control.h"
++#include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
++#include "InputCommon/ControllerEmu/ControlGroup/Cursor.h"
++#include "InputCommon/ControllerInterface/ControllerInterface.h"
++
++namespace WiimoteEmu
++{
++namespace
++{
++// Cursor feel. Speed 1.0 crosses the whole screen in one second.
++constexpr double STICK_DEADZONE = 0.12;
++constexpr double STICK_CURVE = 1.6;
++constexpr double NORMAL_SPEED = 0.8;
++constexpr double PRECISE_SPEED = 0.25;
++
++// Android axis numbers, as they appear in input names.
++constexpr std::string_view LEFT_STICK_X = "Axis 0";
++constexpr std::string_view LEFT_STICK_Y = "Axis 1";
++constexpr std::string_view RIGHT_STICK_X = "Axis 11";
++constexpr std::string_view RIGHT_STICK_Y = "Axis 14";
++constexpr std::string_view HAT_X = "Axis 15";
++constexpr std::string_view HAT_Y = "Axis 16";
++
++using Device = ciface::Core::Device;
++
++std::string Minus(std::string_view axis)
++{
++  return std::string(axis) + '-';
++}
++
++std::string Plus(std::string_view axis)
++{
++  return std::string(axis) + '+';
++}
++
++bool IsGamepad(const Device& device)
++{
++  return device.FindInput("Button A") && device.FindInput("Button B") &&
++         device.FindInput(Minus(LEFT_STICK_X)) && device.FindInput(Plus(LEFT_STICK_Y));
++}
++
++bool IsMapped(const ControllerEmu::ControlGroup& group, size_t count)
++{
++  return std::any_of(group.controls.begin(), group.controls.begin() + count,
++                     [](const auto& control) {
++                       return !control->control_ref->GetExpression().empty();
++                     });
++}
++
++// Joins whichever of the named inputs the device has, so any one of them works.
++std::string AnyOf(const Device& device, const std::vector<std::string>& names)
++{
++  std::vector<std::string> found;
++  for (const std::string& name : names)
++  {
++    if (device.FindInput(name))
++      found.push_back(fmt::format("`{}`", name));
++  }
++  return fmt::format("{}", fmt::join(found, " | "));
++}
++}  // namespace
++
++bool ApplyPointerGamepadPreset(Wiimote& wiimote, const ControllerInterface& ciface)
++{
++  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++
++  auto& buttons = *wiimote.GetWiimoteGroup(WiimoteGroup::Buttons);
++  auto& dpad = *wiimote.GetWiimoteGroup(WiimoteGroup::DPad);
++  auto& cursor = static_cast<ControllerEmu::Cursor&>(*wiimote.GetWiimoteGroup(WiimoteGroup::Point));
++
++  constexpr size_t DIRECTIONS = 4;
++  if (IsMapped(buttons, buttons.controls.size()) || IsMapped(cursor, DIRECTIONS))
++    return false;
++
++  std::shared_ptr<Device> gamepad;
++  for (const std::string& name : ciface.GetAllDeviceStrings())
++  {
++    ciface::Core::DeviceQualifier qualifier;
++    qualifier.FromString(name);
++    const auto device = ciface.FindDevice(qualifier);
++    if (device && IsGamepad(*device))
++    {
++      gamepad = device;
++      wiimote.SetDefaultDevice(qualifier);
++      break;
++    }
++  }
++  if (!gamepad)
++    return false;
++
++  // A, B, 1, 2, -, +, HOME
++  buttons.SetControlExpression(0, AnyOf(*gamepad, {"Button A"}));
++  buttons.SetControlExpression(1, AnyOf(*gamepad, {"Button B"}));
++  buttons.SetControlExpression(2, AnyOf(*gamepad, {"Button X"}));
++  buttons.SetControlExpression(3, AnyOf(*gamepad, {"Button Y"}));
++  buttons.SetControlExpression(4, AnyOf(*gamepad, {"Button L1"}));
++  buttons.SetControlExpression(5, AnyOf(*gamepad, {"Button R1", "Start"}));
++  buttons.SetControlExpression(6, AnyOf(*gamepad, {"Select"}));
++
++  // Up, Down, Left, Right
++  dpad.SetControlExpression(0, AnyOf(*gamepad, {"Up", Minus(HAT_Y), Minus(RIGHT_STICK_Y)}));
++  dpad.SetControlExpression(1, AnyOf(*gamepad, {"Down", Plus(HAT_Y), Plus(RIGHT_STICK_Y)}));
++  dpad.SetControlExpression(2, AnyOf(*gamepad, {"Left", Minus(HAT_X), Minus(RIGHT_STICK_X)}));
++  dpad.SetControlExpression(3, AnyOf(*gamepad, {"Right", Plus(HAT_X), Plus(RIGHT_STICK_X)}));
++
++  // The stick pushes the cursor around, and the left trigger slows it down for small targets.
++  const std::string precise = AnyOf(*gamepad, {"Button L2", "Axis 17+", "Axis 23+"});
++  const std::string speed = precise.empty() ?
++                                fmt::format("{}", NORMAL_SPEED) :
++                                fmt::format("if({}, {}, {})", precise, PRECISE_SPEED, NORMAL_SPEED);
++  const auto push = [&](const std::string& input) {
++    return fmt::format("pow(max(0, deadzone(`{}`, {})), {}) * {}", input, STICK_DEADZONE,
++                       STICK_CURVE, speed);
++  };
++  cursor.SetControlExpression(0, push(Minus(LEFT_STICK_Y)));
++  cursor.SetControlExpression(1, push(Plus(LEFT_STICK_Y)));
++  cursor.SetControlExpression(2, push(Minus(LEFT_STICK_X)));
++  cursor.SetControlExpression(3, push(Plus(LEFT_STICK_X)));
++  constexpr int RECENTER = 5;
++  cursor.SetControlExpression(RECENTER, AnyOf(*gamepad, {"Button L3"}));
++  cursor.SetRelativeInput(true);
++
++  wiimote.UpdateReferences(ciface);
++  return true;
++}
++}  // namespace WiimoteEmu
+diff --git a/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.h b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.h
+new file mode 100644
+index 0000000..21c6425
+--- /dev/null
++++ b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.h
+@@ -0,0 +1,17 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++class ControllerInterface;
++
++namespace WiimoteEmu
++{
++class Wiimote;
++
++// Maps the first connected gamepad to a Wii Remote played entirely by pointing: the left stick
++// moves the cursor and the face buttons press A and B.
++//
++// Does nothing when the Wii Remote already has buttons or pointing mapped, so a player's own
++// mapping is never replaced, or when no gamepad is connected. Returns whether it was applied.
++bool ApplyPointerGamepadPreset(Wiimote& wiimote, const ControllerInterface& ciface);
++}  // namespace WiimoteEmu
 diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
 index e3581cc..dba7e93 100644
 --- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
@@ -457,3 +663,40 @@ index 92a25d4..b31de14 100644
    if (!BootManager::BootCore(Core::System::GetInstance(), std::move(boot), wsi))
    {
      fprintf(stderr, "Could not boot the specified file\n");
+diff --git a/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp b/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp
+index 169846c..8589b83 100644
+--- a/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp
++++ b/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp
+@@ -93,11 +93,30 @@ Cursor::StateData Cursor::GetState(const bool adjusted,
+   if (!override_func)
+     return state;
+ 
+-  if (const std::optional<ControlState> x_override = override_func(name, X_INPUT_OVERRIDE, state.x))
++  const bool is_relative = m_relative_setting.GetValue() ^ controls[6]->GetState<bool>();
++
++  // Overrides end when the controller's own value changes. With relative input that has to be how
++  // far the stick is pushed and not where the cursor is, since the cursor follows the override.
++  StateData controller_state = state;
++  if (is_relative)
++  {
++    const ReshapeData input = GetReshapableState(adjusted);
++    controller_state = {input.x, input.y};
++
++    // NaN never compares equal, so recentering always ends an override.
++    if (controls[5]->GetState<bool>())
++      controller_state.x = controller_state.y = std::numeric_limits<ControlState>::quiet_NaN();
++  }
++
++  if (const auto x_override = override_func(name, X_INPUT_OVERRIDE, controller_state.x))
+     state.x = *x_override;
+-  if (const std::optional<ControlState> y_override = override_func(name, Y_INPUT_OVERRIDE, state.y))
++  if (const auto y_override = override_func(name, Y_INPUT_OVERRIDE, controller_state.y))
+     state.y = *y_override;
+ 
++  // Carry on from wherever the override, such as a touch, left the cursor.
++  if (is_relative && state.IsVisible())
++    m_state = {std::clamp(state.x, -1.0, 1.0), std::clamp(state.y, -1.0, 1.0)};
++
+   return state;
+ }
+ 
