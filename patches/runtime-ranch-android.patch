@@ -102,6 +102,155 @@ index 2ead4b5..207d530 100644
      @JvmStatic
      external fun GetCacheDirectory(): String
  
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
+index 8a1d8ad..28eec41 100644
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
+@@ -58,6 +58,7 @@ import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment
+ import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment.SaveOrLoad
+ import org.dolphinemu.dolphinemu.overlay.InputOverlay
+ import org.dolphinemu.dolphinemu.overlay.InputOverlayPointer
++import org.dolphinemu.dolphinemu.ranch.BottomScreen
+ import org.dolphinemu.dolphinemu.ui.main.MainPresenter
+ import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
+ import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
+@@ -68,6 +69,7 @@ import org.dolphinemu.dolphinemu.utils.ThemeHelper
+ import kotlin.math.roundToInt
+ 
+ class EmulationActivity : AppCompatActivity(), ThemeProvider {
++    private val bottomScreen by lazy { BottomScreen(this) }
+     private var emulationFragment: EmulationFragment? = null
+ 
+     private lateinit var settings: Settings
+@@ -314,7 +316,13 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
+         DolphinSensorEventListener.setDeviceRotation(windowManager.defaultDisplay.rotation)
+     }
+ 
++    override fun onStart() {
++        super.onStart()
++        bottomScreen.start()
++    }
++
+     override fun onStop() {
++        bottomScreen.stop()
+         super.onStop()
+         settings.saveSettings()
+     }
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
+new file mode 100644
+index 0000000..fafaccf
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
+@@ -0,0 +1,109 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.app.Activity
++import android.app.Presentation
++import android.hardware.display.DisplayManager
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.view.Display
++import android.view.KeyEvent
++import android.view.MotionEvent
++import android.view.WindowManager
++import androidx.core.view.WindowCompat
++import androidx.core.view.WindowInsetsCompat
++import androidx.core.view.WindowInsetsControllerCompat
++import org.dolphinemu.dolphinemu.R
++
++/**
++ * Shows the Ranch panel on a second display, such as the AYN Thor's bottom screen, while the
++ * game stays on the screen the activity is on. With no second display it does nothing.
++ *
++ * Call [start] from the activity's onStart and [stop] from its onStop. Displays that come and
++ * go while the activity is visible are followed.
++ */
++class BottomScreen(private val activity: Activity) : DisplayManager.DisplayListener {
++    private val displayManager = activity.getSystemService(DisplayManager::class.java)
++    private var panel: Panel? = null
++    private var started = false
++
++    fun start() {
++        if (started) return
++        started = true
++        displayManager.registerDisplayListener(this, Handler(Looper.getMainLooper()))
++        update()
++    }
++
++    fun stop() {
++        if (!started) return
++        started = false
++        displayManager.unregisterDisplayListener(this)
++        dismiss()
++    }
++
++    override fun onDisplayAdded(displayId: Int) = update()
++    override fun onDisplayRemoved(displayId: Int) = update()
++    override fun onDisplayChanged(displayId: Int) = update()
++
++    /** The display the panel belongs on: a presentation display first, then any other one. */
++    private fun findDisplay(): Display? {
++        val own = ownDisplayId()
++        fun usable(d: Display) = d.displayId != own && d.state != Display.STATE_OFF
++        return displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
++            .firstOrNull(::usable)
++            ?: displayManager.displays.firstOrNull { usable(it) && it.displayId != Display.DEFAULT_DISPLAY }
++    }
++
++    @Suppress("DEPRECATION")
++    private fun ownDisplayId(): Int =
++        if (android.os.Build.VERSION.SDK_INT >= 30) activity.display?.displayId ?: Display.DEFAULT_DISPLAY
++        else activity.windowManager.defaultDisplay.displayId
++
++    private fun update() {
++        val target = if (started) findDisplay() else null
++        val current = panel
++        if (current != null && current.isShowing && current.display.displayId == target?.displayId) return
++        dismiss()
++        if (target == null) return
++        val next = Panel(activity, target)
++        try {
++            next.show()
++            panel = next
++        } catch (_: WindowManager.InvalidDisplayException) {
++            // The display went away between finding it and showing on it.
++        }
++    }
++
++    private fun dismiss() {
++        panel?.dismiss()
++        panel = null
++    }
++
++    private class Panel(private val owner: Activity, display: Display) :
++        Presentation(owner, display, R.style.Theme_Dolphin_Main) {
++
++        override fun onCreate(savedInstanceState: Bundle?) {
++            super.onCreate(savedInstanceState)
++            setContentView(R.layout.ranch_bottom_screen)
++            window?.let {
++                // Touches still reach the panel, but keys stay with the game's window.
++                it.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
++                it.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
++                WindowCompat.setDecorFitsSystemWindows(it, false)
++                WindowInsetsControllerCompat(it, it.decorView).apply {
++                    hide(WindowInsetsCompat.Type.systemBars())
++                    systemBarsBehavior =
++                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
++                }
++            }
++        }
++
++        // If the panel ever does get focus, controller input still goes to the game.
++        override fun dispatchKeyEvent(event: KeyEvent): Boolean = owner.dispatchKeyEvent(event)
++
++        override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
++            owner.dispatchGenericMotionEvent(event)
++    }
++}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
 index 893d6a1..bbf1aaa 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
@@ -590,6 +739,39 @@ index 0000000..5f9ce83
 +    <item android:state_enabled="false" android:alpha="0.45" android:color="@color/ranch_cream"/>
 +    <item android:color="@color/ranch_cream"/>
 +</selector>
+diff --git a/Source/Android/app/src/main/res/color/ranch_menu_content.xml b/Source/Android/app/src/main/res/color/ranch_menu_content.xml
+new file mode 100644
+index 0000000..99aa78b
+--- /dev/null
++++ b/Source/Android/app/src/main/res/color/ranch_menu_content.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:color="@color/ranch_off_text" android:state_enabled="false" />
++    <item android:color="@color/ranch_wood" />
++</selector>
+diff --git a/Source/Android/app/src/main/res/color/ranch_menu_fill.xml b/Source/Android/app/src/main/res/color/ranch_menu_fill.xml
+new file mode 100644
+index 0000000..7e7f729
+--- /dev/null
++++ b/Source/Android/app/src/main/res/color/ranch_menu_fill.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:color="@color/ranch_off" android:state_enabled="false" />
++    <item android:color="@color/ranch_card" />
++</selector>
+diff --git a/Source/Android/app/src/main/res/color/ranch_menu_outline.xml b/Source/Android/app/src/main/res/color/ranch_menu_outline.xml
+new file mode 100644
+index 0000000..c9f1024
+--- /dev/null
++++ b/Source/Android/app/src/main/res/color/ranch_menu_outline.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:color="#6F7D73" android:state_enabled="false" />
++    <item android:color="@color/ranch_wood" />
++</selector>
 diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml
 new file mode 100644
 index 0000000..40e4567
@@ -654,6 +836,196 @@ index 0000000..e792ac8
 +    <path android:fillColor="#F3DDB3" android:pathData="M106.6,88.0 L106.6,73.0 L108.0,71.3 L109.4,73.0 L109.4,88.0 Z"/>
 +    <path android:fillColor="#153D37" android:pathData="M0,87 C36,83 72,88 108,84 L108,108 L0,108 Z"/>
 +</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_back.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_back.xml
+new file mode 100644
+index 0000000..0246fff
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_back.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M30,20a10,10 0,1 1,-4 -8M26,6v7h7"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_call.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_call.xml
+new file mode 100644
+index 0000000..62d8f1c
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_call.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M8,30c10,0 20,-8 24,-22M8,30c2,-5 2,-8 0,-10M30,8l3,2"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_diary.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_diary.xml
+new file mode 100644
+index 0000000..5aa5470
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_diary.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M10,6h18a2,2 0,0 1,2 2v26H12a2,2 0,0 1,-2 -2zM15,13h10v8H15z"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_help.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_help.xml
+new file mode 100644
+index 0000000..8178274
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_help.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M14,14a6,6 0,1 1,9 5c-2,1 -3,2 -3,5M20,31v1"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_home.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_home.xml
+new file mode 100644
+index 0000000..e6bbb30
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_home.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M6,19L20,7l14,12M10,16v18h20V16M17,34v-9h6v9"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_miis.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_miis.xml
+new file mode 100644
+index 0000000..3dd23ec
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_miis.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M13,15a4,4 0,1 0,0 -8a4,4 0,1 0,0 8M27,15a4,4 0,1 0,0 -8a4,4 0,1 0,0 8M6,33v-8a7,7 0,0 1,14 0v8M20,33v-8a7,7 0,0 1,14 0v8"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_mode.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_mode.xml
+new file mode 100644
+index 0000000..d95eeab
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_mode.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M8,22l14,-14 6,6 -14,14H8zM25,11l4,4"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photos.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photos.xml
+new file mode 100644
+index 0000000..4731149
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photos.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M6,13h7l3,-4h8l3,4h7v19H6zM20,28a6,6 0,1 0,0 -12a6,6 0,1 0,0 12"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_records.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_records.xml
+new file mode 100644
+index 0000000..956bcb5
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_records.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M10,6h20v28H10zM10,20h20M15,13h10M15,27h10"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_sign.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_sign.xml
+new file mode 100644
+index 0000000..4db6694
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_sign.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M7,10h26v14H7zM12,24v10M28,24v10"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
 diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_mono.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_mono.xml
 new file mode 100644
 index 0000000..e7e1d5c
@@ -670,6 +1042,18 @@ index 0000000..e7e1d5c
 +    android:viewportHeight="108">
 +    <path android:fillColor="#FFFFFF" android:pathData="M33.0,76.0 L29.6,55.0 L36.8,39.0 L54.0,29.0 L71.2,39.0 L78.4,55.0 L75.0,76.0 Z M45.6,58.4 L45.6,76.0 L62.4,76.0 L62.4,58.4 Z M50.2,43.2 L50.2,50.0 L57.8,50.0 L57.8,43.2 Z"/>
 +</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ranch_card.xml b/Source/Android/app/src/main/res/drawable/ranch_card.xml
+new file mode 100644
+index 0000000..4d71716
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ranch_card.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <solid android:color="@color/ranch_card" />
++    <stroke android:width="3dp" android:color="@color/ranch_wood" />
++    <corners android:radius="14dp" />
++</shape>
 diff --git a/Source/Android/app/src/main/res/drawable/ranch_scene.xml b/Source/Android/app/src/main/res/drawable/ranch_scene.xml
 new file mode 100644
 index 0000000..20ead04
@@ -903,6 +1287,197 @@ index 0000000..9bec60e
 +        </LinearLayout>
 +    </ScrollView>
 +</FrameLayout>
+diff --git a/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml b/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml
+new file mode 100644
+index 0000000..ebf3b16
+--- /dev/null
++++ b/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml
+@@ -0,0 +1,185 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- The Ranch panel on a second display: ranch status, the selected Pokémon, then the touch menu. -->
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:background="@color/ranch_field"
++    android:orientation="vertical"
++    android:padding="14dp">
++
++    <LinearLayout
++        style="@style/Ranch.Card"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:gravity="center_vertical"
++        android:orientation="horizontal"
++        android:paddingStart="16dp"
++        android:paddingEnd="16dp">
++
++        <LinearLayout
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:orientation="vertical">
++
++            <TextView
++                android:id="@+id/ranch_clock"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_bottom_clock_unknown"
++                android:textColor="@color/ranch_sky_text"
++                android:textSize="26sp"
++                android:textStyle="bold" />
++
++            <TextView
++                android:id="@+id/ranch_day"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_bottom_day_unknown"
++                android:textColor="@color/ranch_wood_dark"
++                android:textSize="14sp"
++                android:textStyle="bold" />
++        </LinearLayout>
++
++        <LinearLayout
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:gravity="end"
++            android:orientation="vertical">
++
++            <TextView
++                android:id="@+id/ranch_count"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_bottom_count_unknown"
++                android:textColor="#1C1C1C"
++                android:textSize="26sp"
++                android:textStyle="bold" />
++
++            <TextView
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_bottom_count_label"
++                android:textColor="@color/ranch_wood_dark"
++                android:textSize="13sp"
++                android:textStyle="bold" />
++        </LinearLayout>
++    </LinearLayout>
++
++    <LinearLayout
++        style="@style/Ranch.Card"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="12dp"
++        android:orientation="vertical"
++        android:paddingStart="16dp"
++        android:paddingEnd="16dp">
++
++        <TextView
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:letterSpacing="0.08"
++            android:text="@string/ranch_bottom_selected"
++            android:textColor="@color/ranch_wood"
++            android:textSize="12sp"
++            android:textStyle="bold" />
++
++        <TextView
++            android:id="@+id/ranch_selected_name"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:text="@string/ranch_bottom_nothing_selected"
++            android:textColor="#1C1C1C"
++            android:textSize="24sp"
++            android:textStyle="bold" />
++
++        <TextView
++            android:id="@+id/ranch_selected_details"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:text="@string/ranch_bottom_select_hint"
++            android:textColor="@color/ranch_wood_dark"
++            android:textSize="15sp" />
++    </LinearLayout>
++
++    <GridLayout
++        android:id="@+id/ranch_menu"
++        android:layout_width="match_parent"
++        android:layout_height="0dp"
++        android:layout_marginTop="7dp"
++        android:layout_weight="1"
++        android:columnCount="5"
++        android:rowCount="2">
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_back"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_back"
++            app:icon="@drawable/ic_ranch_menu_back" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_records"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_records"
++            app:icon="@drawable/ic_ranch_menu_records" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_sign"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_sign"
++            app:icon="@drawable/ic_ranch_menu_sign" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_miis"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_miis"
++            app:icon="@drawable/ic_ranch_menu_miis" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_help"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_help"
++            app:icon="@drawable/ic_ranch_menu_help" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_mode"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_mode"
++            app:icon="@drawable/ic_ranch_menu_mode" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_home"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_home"
++            app:icon="@drawable/ic_ranch_menu_home" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_diary"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_diary"
++            app:icon="@drawable/ic_ranch_menu_diary" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_photos"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_photos"
++            app:icon="@drawable/ic_ranch_menu_photos" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_call"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_call"
++            app:icon="@drawable/ic_ranch_menu_call" />
++    </GridLayout>
++
++    <TextView
++        android:id="@+id/ranch_hint"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="6dp"
++        android:gravity="center"
++        android:text="@string/ranch_bottom_hint"
++        android:textColor="@color/ranch_hint_text"
++        android:textSize="13sp" />
++</LinearLayout>
 diff --git a/Source/Android/app/src/main/res/menu/menu_game_grid.xml b/Source/Android/app/src/main/res/menu/menu_game_grid.xml
 index 2a28219..d26a764 100644
 --- a/Source/Android/app/src/main/res/menu/menu_game_grid.xml
@@ -945,10 +1520,10 @@ index 0000000..8b2cb6e
 +</layer-list>
 diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
 new file mode 100644
-index 0000000..9e8488a
+index 0000000..a666797
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/values/ranch.xml
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,103 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ranch_title" translatable="false">Ranch Recomp</string>
@@ -968,12 +1543,38 @@ index 0000000..9e8488a
 +    <string name="ranch_bad_wad">That file isn\'t a WAD.</string>
 +    <string name="ranch_wrong_game">That WAD isn\'t My Pokémon Ranch.</string>
 +    <string name="ranch_copy_failed">The file couldn\'t be copied. Check that there\'s enough free space.</string>
++    <string name="ranch_bottom_clock_unknown">--:--</string>
++    <string name="ranch_bottom_day_unknown">Ranch clock</string>
++    <string name="ranch_bottom_count_unknown">—</string>
++    <string name="ranch_bottom_count_label">on the Ranch</string>
++    <string name="ranch_bottom_selected">SELECTED</string>
++    <string name="ranch_bottom_nothing_selected">No Pokémon selected</string>
++    <string name="ranch_bottom_select_hint">Point at a Pokémon to see it here</string>
++    <string name="ranch_bottom_hint">Touch buttons work in the next build. This screen is ready for them.</string>
++    <string name="ranch_menu_back">Back</string>
++    <string name="ranch_menu_records">Records</string>
++    <string name="ranch_menu_sign">Sign</string>
++    <string name="ranch_menu_miis">Miis</string>
++    <string name="ranch_menu_help">Help</string>
++    <string name="ranch_menu_mode">Mode</string>
++    <string name="ranch_menu_home">Home</string>
++    <string name="ranch_menu_diary">Diary</string>
++    <string name="ranch_menu_photos">Photos</string>
++    <string name="ranch_menu_call">Call</string>
 +    <string name="ranch_credit">Built on Dolphin and DolRecomp</string>
 +
 +    <color name="ranch_night">#123A4A</color>
 +    <color name="ranch_cream">#FBE9C8</color>
 +    <color name="ranch_barn">#B5482F</color>
 +    <color name="ranch_panel">#CC1F5348</color>
++    <color name="ranch_field">#1F3D2C</color>
++    <color name="ranch_card">#F6ECD2</color>
++    <color name="ranch_wood">#7A4A1E</color>
++    <color name="ranch_wood_dark">#4F2E10</color>
++    <color name="ranch_sky_text">#1E5F8C</color>
++    <color name="ranch_off">#5A6B60</color>
++    <color name="ranch_off_text">#C9D1CB</color>
++    <color name="ranch_hint_text">#CFE3D5</color>
 +
 +    <style name="Theme.Ranch.Splash" parent="Theme.SplashScreen">
 +        <item name="windowSplashScreenBackground">@color/ranch_night</item>
@@ -996,6 +1597,34 @@ index 0000000..9e8488a
 +        <item name="android:minHeight">64dp</item>
 +        <item name="android:textSize">22sp</item>
 +        <item name="android:textStyle">bold</item>
++    </style>
++
++    <style name="Widget.Ranch.MenuButton" parent="Widget.Material3.Button">
++        <item name="android:layout_width">0dp</item>
++        <item name="android:layout_height">0dp</item>
++        <item name="android:layout_columnWeight">1</item>
++        <item name="android:layout_rowWeight">1</item>
++        <item name="android:layout_margin">5dp</item>
++        <item name="android:insetTop">0dp</item>
++        <item name="android:insetBottom">0dp</item>
++        <item name="android:padding">4dp</item>
++        <item name="android:textColor">@color/ranch_menu_content</item>
++        <item name="android:textSize">15sp</item>
++        <item name="android:textStyle">bold</item>
++        <item name="android:textAllCaps">false</item>
++        <item name="backgroundTint">@color/ranch_menu_fill</item>
++        <item name="strokeColor">@color/ranch_menu_outline</item>
++        <item name="strokeWidth">3dp</item>
++        <item name="cornerRadius">14dp</item>
++        <item name="iconGravity">top</item>
++        <item name="iconSize">36dp</item>
++        <item name="iconPadding">2dp</item>
++        <item name="iconTint">@color/ranch_menu_content</item>
++    </style>
++
++    <style name="Ranch.Card">
++        <item name="android:background">@drawable/ranch_card</item>
++        <item name="android:padding">10dp</item>
 +    </style>
 +</resources>
 diff --git a/Source/Android/app/src/main/res/values/strings.xml b/Source/Android/app/src/main/res/values/strings.xml
