@@ -1,8 +1,25 @@
 diff --git a/Source/Android/app/build.gradle.kts b/Source/Android/app/build.gradle.kts
-index 0a952a0..487ea47 100644
+index 0a952a0..b232a28 100644
 --- a/Source/Android/app/build.gradle.kts
 +++ b/Source/Android/app/build.gradle.kts
-@@ -79,8 +79,8 @@ android {
+@@ -57,6 +57,16 @@ android {
+                 keyPassword = project.property("keypass").toString()
+             }
+         }
++
++        // Every test build has to use the same key, or Android refuses to update the app.
++        getByName("debug") {
++            if (project.hasProperty("testKeystore")) {
++                storeFile = file(project.property("testKeystore")!!)
++                storePassword = "android"
++                keyAlias = "androiddebugkey"
++                keyPassword = "android"
++            }
++        }
+     }
+ 
+     // Define build types, which are orthogonal to product flavors.
+@@ -79,8 +89,8 @@ android {
          // Signed by debug key disallowing distribution on Play Store.
          // Attaches "debug" suffix to version and package name, allowing installation alongside the release build.
          debug {
@@ -13,7 +30,7 @@ index 0a952a0..487ea47 100644
              versionNameSuffix = "-debug"
              isJniDebuggable = true
          }
-@@ -103,10 +103,10 @@ android {
+@@ -103,10 +113,10 @@ android {
                      "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
                      // , "-DENABLE_GENERIC=ON"
                  )
