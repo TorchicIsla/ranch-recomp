@@ -19,7 +19,9 @@ No game data is included. Do not share the generated code or module: both contai
    The title list keeps DolRecomp in Wii mode:
    `DOLRECOMP_GAMETDB_TITLES=titles.txt DOLRECOMP_C_CHUNK_INSTRUCTIONS=1024 dolrecomp -j2 --runtime recompcore work/main.dol WBME01 generated/generated.c`
 5. Rename `generated/generated_chunks` to `generated/chunks` and copy `work/main.dol` into `generated/`.
-6. Build `RUNTIME/module-template` with `-DGAME_ID=WBME01 -DGENERATED_DIR=<full path to generated>`
+   Then optimize the generated code, which makes the game several times faster:
+   `python3 tools/optimize/optimize_generated.py generated optimized`
+6. Build `RUNTIME/module-template` with `-DGAME_ID=WBME01 -DGENERATED_DIR=<full path to optimized>`
    and `-DRECOMPCORE_MODULE_ENABLE_IPO=OFF`. For Android, use the NDK's CMake toolchain file with
    `-DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24`.
    The result is `gWBME01_recomp.so`.
@@ -69,6 +71,21 @@ real release.
 
 Create the Mii first:
 `python3 tools/make_starter_mii.py <user dir>/Wii/shared2/menu/FaceLib/RFL_DB.dat`
+
+## Why the optimizer exists
+DolRecomp's C lets the game enter at any instruction and returns to the runtime after every call.
+On Ranch that made the code 75 times larger than the original and slower than emulation needs to be.
+`tools/optimize` fixes that:
+
+- Only instructions the game can reach keep an entry point. Anything else is stepped one
+  instruction at a time until it reaches one.
+- Game calls are real calls, and code runs until the runtime's next scheduled event.
+- Hot memory and floating-point helpers are inlined. `test_fast.c` checks them against the
+  originals bit for bit.
+- The runtime skips the game's idle loop when no thread is ready.
+
+In ranch scenes on a desktop, this took the game from 51-67% of full speed to 131-273%.
+An optimized module needs an app built from the same version of this repo to run at full speed.
 
 ## Licence
 The patch modifies GPL-2.0-or-later code, and DolRecomp is GPL-3.0.

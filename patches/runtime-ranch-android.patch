@@ -1383,7 +1383,7 @@ index 0000000..21c6425
 +bool ApplyPointerGamepadPreset(Wiimote& wiimote, const ControllerInterface& ciface);
 +}  // namespace WiimoteEmu
 diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
-index e3581cc..dba7e93 100644
+index e3581cc..d3e2cdc 100644
 --- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
 +++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
 @@ -2,6 +2,7 @@
@@ -1394,7 +1394,33 @@ index e3581cc..dba7e93 100644
  
  #include <algorithm>
  #include <cstdio>
-@@ -259,6 +260,7 @@ void StaticRecompCore::LoadModule()
+@@ -180,11 +181,16 @@ void StaticRecompCore::Init()
+ 
+   std::fprintf(stderr, "[staticrecomp] core init\n");
+ 
+-  LoadModule();
+   m_idle_pc = Config::Get(Config::MAIN_STATICRECOMP_IDLE_PC);
++  LoadModule();
+   m_lockstep_verifier = std::make_unique<StaticRecompLockstep::StaticRecompLockstepVerifier>(*this);
+   m_lockstep_verifier->Init();
+ 
++  // Direct jumps bypass the host between chunks, so anything that has to watch or redirect
++  // execution there needs them off.
++  m_direct_jumps = !m_lockstep_verifier->IsEnabled() && !m_has_rel_modules &&
++                   m_forced_fallback_ranges.empty() && !m_guest.host_call;
++
+ #ifdef _M_ARM_64
+   m_fallback_jit = std::make_unique<JitArm64>(m_system);
+ #elif defined(_M_X86_64)
+@@ -229,6 +235,7 @@ void StaticRecompCore::Shutdown()
+   m_lockstep_verifier.reset();
+   m_block_cache.Shutdown();
+   m_module = nullptr;
++  m_chunk_ready = nullptr;
+   if (m_library.IsOpen())
+     m_library.Close();
+ 
+@@ -259,6 +266,7 @@ void StaticRecompCore::LoadModule()
      if (path.empty() || !File::Exists(path) || !m_library.Open(path.c_str()))
      {
        ERROR_LOG_FMT(POWERPC, "StaticRecomp: failed to open explicit module '{}'.", path);
@@ -1402,7 +1428,7 @@ index e3581cc..dba7e93 100644
        return;
      }
      const auto get_module = reinterpret_cast<StaticRecompGetModuleFn>(
-@@ -268,6 +270,7 @@ void StaticRecompCore::LoadModule()
+@@ -268,6 +276,7 @@ void StaticRecompCore::LoadModule()
  
    const auto reject = [&](const std::string& why) {
      ERROR_LOG_FMT(POWERPC, "StaticRecomp: rejecting module '{}': {}. Interpreter-only.", path, why);
@@ -1410,7 +1436,26 @@ index e3581cc..dba7e93 100644
      m_module = nullptr;
      if (m_library.IsOpen())
        m_library.Close();
-@@ -339,6 +342,7 @@ void StaticRecompCore::LoadModule()
+@@ -306,6 +315,18 @@ void StaticRecompCore::LoadModule()
+   m_module_active = (desc != nullptr);
+   m_has_rel_modules = desc->num_rel_modules != 0;
+   m_chunk_state.assign(desc->num_chunk_ranges, CHUNK_UNVERIFIED);
++  m_chunk_ready = nullptr;
++  if (m_library.IsOpen())
++  {
++    m_chunk_ready = static_cast<u8*>(m_library.GetSymbolAddress("staticrecomp_chunk_ready"));
++    const auto* idle_pc =
++        static_cast<const u32*>(m_library.GetSymbolAddress("staticrecomp_idle_pc"));
++    if (idle_pc && m_idle_pc == 0)
++      m_idle_pc = *idle_pc;
++  }
++  m_direct_jumps = false;
++  for (u32 i = 0; i < desc->num_chunk_ranges; ++i)
++    SetChunkState(i, CHUNK_UNVERIFIED);
+   m_chunk_host_call_state.assign(desc->num_chunk_ranges, 0);
+   m_effective_chunk_hashes.assign(desc->chunk_hashes,
+                                   desc->chunk_hashes + desc->num_chunk_ranges);
+@@ -339,6 +360,7 @@ void StaticRecompCore::LoadModule()
        ChunkContainsHostCall(i);
    }
  
@@ -1418,6 +1463,316 @@ index e3581cc..dba7e93 100644
    std::fprintf(stderr, "[staticrecomp] module loaded: %s entry=0x%08X\n", path.c_str(),
                 desc->entry_point);
    NOTICE_LOG_FMT(POWERPC,
+@@ -355,7 +377,8 @@ void StaticRecompCore::ClearCache()
+ 
+   if (!m_module)
+     return;
+-  std::fill(m_chunk_state.begin(), m_chunk_state.end(), u8{CHUNK_UNVERIFIED});
++  for (u32 i = 0; i < m_chunk_state.size(); ++i)
++    SetChunkState(i, CHUNK_UNVERIFIED);
+   m_failed_chunks = 0;
+   ++m_reverify_events;
+ }
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h
+index d084fea..6b0ae94 100644
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h
+@@ -180,6 +180,14 @@ private:
+ 
+   // D4 guard state: parallel to m_module->chunk_ranges.
+   std::vector<u8> m_chunk_state;
++  // Optional module exports. The module jumps straight into a chunk while its flag is set, so a
++  // flag is only ever set for a chunk that's verified and may run without the host's checks.
++  u8* m_chunk_ready = nullptr;
++  bool m_direct_jumps = false;
++  void SetChunkState(u32 index, u8 state);
++  void SkipIdleLoop();
++  void ChargeGuestCycles();
++  void UpdateCycleBudget();
+   mutable std::vector<u8> m_chunk_host_call_state;
+   std::vector<StaticRecompRange> m_forced_fallback_ranges;
+   struct ActiveRelSection
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
+index 7b3d845..083b37c 100644
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
+@@ -11,6 +11,7 @@
+ #include "Core/HW/GPFifo.h"
+ #include "Core/HW/SystemTimers.h"
+ #include "Common/Logging/Log.h"
++#include "Common/ScopeGuard.h"
+ 
+ #include <cstdio>
+ 
+@@ -29,6 +30,7 @@ bool StaticRecompCore::HookHostCall(CPUState* cpu, u32 address)
+ u64 StaticRecompCore::HookExternalRead(CPUState* cpu, u32 ea, u8 size)
+ {
+   auto* core = static_cast<StaticRecompCore*>(cpu->external_user_data);
++  core->ChargeGuestCycles();
+   ea = core->TranslateRelAddress(ea);
+   if (ea == 0)
+     std::fprintf(stderr, "[zero-access] read size=%u guest_pc=%08x ppc_pc=%08x lr=%08x\n", size,
+@@ -54,6 +56,7 @@ u64 StaticRecompCore::HookExternalRead(CPUState* cpu, u32 ea, u8 size)
+     ERROR_LOG_FMT(POWERPC, "StaticRecomp: external read of bad size {} at 0x{:08X}", size, ea);
+     return 0;
+   }
++  core->UpdateCycleBudget();
+   if (core->m_lockstep_verifier->m_ls_journaling &&
+       StaticRecompLockstep::LsHwAccessInScope(mmu, ea))
+   {
+@@ -65,6 +68,7 @@ u64 StaticRecompCore::HookExternalRead(CPUState* cpu, u32 ea, u8 size)
+ void StaticRecompCore::HookExternalWrite(CPUState* cpu, u32 ea, u64 value, u8 size)
+ {
+   auto* core = static_cast<StaticRecompCore*>(cpu->external_user_data);
++  core->ChargeGuestCycles();
+   ea = core->TranslateRelAddress(ea);
+   if (ea == 0)
+     std::fprintf(stderr, "[zero-access] write size=%u guest_pc=%08x ppc_pc=%08x lr=%08x\n", size,
+@@ -84,21 +88,23 @@ void StaticRecompCore::HookExternalWrite(CPUState* cpu, u32 ea, u64 value, u8 si
+     {
+     case 1:
+       gpfifo.Write8(static_cast<u8>(value));
+-      return;
++      break;
+     case 2:
+       gpfifo.Write16(static_cast<u16>(value));
+-      return;
++      break;
+     case 4:
+       gpfifo.Write32(static_cast<u32>(value));
+-      return;
++      break;
+     default:
+       for (u32 i = size * 8u; i > 0;)
+       {
+         i -= 8;
+         gpfifo.Write8(static_cast<u8>(value >> i));
+       }
+-      return;
++      break;
+     }
++    core->UpdateCycleBudget();
++    return;
+   }
+ 
+   core->PropagateGuestMSR();
+@@ -126,6 +132,7 @@ void StaticRecompCore::HookExternalWrite(CPUState* cpu, u32 ea, u64 value, u8 si
+     ERROR_LOG_FMT(POWERPC, "StaticRecomp: external write of bad size {} at 0x{:08X}", size, ea);
+     break;
+   }
++  core->UpdateCycleBudget();
+ }
+ 
+ u32 StaticRecompCore::HookExternalRead32(CPUState* cpu, u32 ea, u8 rid)
+@@ -181,6 +188,7 @@ void* StaticRecompCore::HookExternalPointer(CPUState* cpu, u32 ea, u32 size)
+ u32 StaticRecompCore::HookSPRRead(CPUState* cpu, u16 spr, u32 cia)
+ {
+   auto* core = static_cast<StaticRecompCore*>(cpu->external_user_data);
++  core->ChargeGuestCycles();
+   auto& ppc = core->m_system.GetPPCState();
+   if (spr >= 1024)
+   {
+@@ -219,6 +227,8 @@ u32 StaticRecompCore::HookSPRRead(CPUState* cpu, u16 spr, u32 cia)
+ void StaticRecompCore::HookSPRWrite(CPUState* cpu, u16 spr, u32 value, u32 cia)
+ {
+   auto* core = static_cast<StaticRecompCore*>(cpu->external_user_data);
++  core->ChargeGuestCycles();
++  Common::ScopeGuard update_budget([core] { core->UpdateCycleBudget(); });
+   auto& system = core->m_system;
+   auto& ppc = system.GetPPCState();
+   if (spr >= 1024)
+@@ -400,6 +410,7 @@ void StaticRecompCore::HookInstructionFallback(CPUState* cpu, u32 raw, u32 cia)
+       // These bypass SingleStepInner, so charge Dolphin's PPCTables cost
+       // here (icbi 4, dcbf/dcbst/dcbi 5); their emitted block cost is zero.
+       ppc.downcount -= (xo == 982u) ? 4 : 5;
++      core->UpdateCycleBudget();
+       cpu->pc = cia + 4u;
+       return;
+     }
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
+index d91ec2d..861a8d1 100644
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
+@@ -15,6 +15,9 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <memory>
++#include <optional>
++
++#include "Common/Swap.h"
+ 
+ namespace
+ {
+@@ -183,9 +186,7 @@ void StaticRecompCore::Run()
+ 
+           // Idle loop skipping for configured target loops (e.g. Wii Menu OSIdleThread)
+           if (m_guest.pc == m_idle_pc && m_idle_pc != 0)
+-          {
+-            m_system.GetCoreTiming().Idle();
+-          }
++            SkipIdleLoop();
+ 
+           // ctx->timebase is refreshed at burst start (SyncIn), and here we
+           // incrementally advance it by the exact block cycle charges to
+@@ -266,6 +267,32 @@ void StaticRecompCore::Run()
+   }
+ }
+ 
++// The idle loop is "lwz r0, x(r13); cmpwi r0, 0; beq -8": it waits for an interrupt to make a
++// thread ready. While the value is zero, nothing can happen before the next scheduled event.
++void StaticRecompCore::SkipIdleLoop()
++{
++  const auto read = [this](u32 address) -> std::optional<u32> {
++    const u8* memory = m_guest.ram;
++    u32 offset = address - 0x80000000u;
++    if (offset > m_guest.ram_size - 4u)
++    {
++      memory = m_guest.exram;
++      offset = address - 0x90000000u;
++      if (!memory || offset > m_guest.exram_size - 4u)
++        return std::nullopt;
++    }
++    return Common::swap32(memory + offset);
++  };
++
++  const std::optional<u32> load = read(m_idle_pc);
++  if (!load || (*load >> 16) != 0x800Du)
++    return;
++  const u32 displacement = static_cast<u32>(static_cast<s32>(static_cast<s16>(*load & 0xFFFFu)));
++  const std::optional<u32> ready_threads = read(m_guest.gpr[13] + displacement);
++  if (ready_threads && *ready_threads == 0)
++    m_system.GetCoreTiming().Idle();
++}
++
+ void StaticRecompCore::SingleStep()
+ {
+   // Debugger stepping runs through the interpreter; state outside Run() lives
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_SMC.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_SMC.cpp
+index 491c57e..0a0a9cb 100644
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_SMC.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_SMC.cpp
+@@ -95,7 +95,7 @@ void StaticRecompCore::RefreshRelSections()
+       continue;
+     if (m_chunk_state[i] == CHUNK_FAILED && m_failed_chunks != 0)
+       --m_failed_chunks;
+-    m_chunk_state[i] = CHUNK_UNVERIFIED;
++    SetChunkState(i, CHUNK_UNVERIFIED);
+     m_effective_chunk_hashes[i] = m_module->chunk_hashes[i];
+   }
+ }
+@@ -279,6 +279,13 @@ bool StaticRecompCore::ChunkContainsHostCall(u32 index) const
+   return found;
+ }
+ 
++void StaticRecompCore::SetChunkState(u32 index, u8 state)
++{
++  m_chunk_state[index] = state;
++  if (m_chunk_ready)
++    m_chunk_ready[index] = m_direct_jumps && state == CHUNK_VERIFIED;
++}
++
+ void StaticRecompCore::VerifyChunk(u32 index)
+ {
+   const auto& chunk = m_module->chunk_ranges[index];
+@@ -292,7 +299,7 @@ void StaticRecompCore::VerifyChunk(u32 index)
+ 
+   if (runtime_start < 0x80000000u || offset >= ram_size || length > ram_size - offset)
+   {
+-    m_chunk_state[index] = CHUNK_FAILED;
++    SetChunkState(index, CHUNK_FAILED);
+     ++m_failed_chunks;
+     ERROR_LOG_FMT(POWERPC, "StaticRecomp: chunk [0x{:08X},0x{:08X}) outside guest RAM",
+                   chunk.start, chunk.end);
+@@ -313,11 +320,11 @@ void StaticRecompCore::VerifyChunk(u32 index)
+ 
+   if (hash == m_effective_chunk_hashes[index])
+   {
+-    m_chunk_state[index] = CHUNK_VERIFIED;
++    SetChunkState(index, CHUNK_VERIFIED);
+   }
+   else
+   {
+-    m_chunk_state[index] = CHUNK_FAILED;
++    SetChunkState(index, CHUNK_FAILED);
+     ++m_failed_chunks;
+     std::fprintf(stderr,
+                  "[staticrecomp] SMC: chunk [0x%08X,0x%08X) hash mismatch; interpreter until "
+@@ -339,6 +346,16 @@ void StaticRecompCore::OnICacheInvalidate(u32 address, u32 length)
+ 
+   if (!m_module_active || length == 0)
+     return;
++
++  // Games flush far more data than code, so rule that out before searching the chunks.
++  if (!m_has_rel_modules)
++  {
++    const u32 code_start = m_module->chunk_ranges[0].start;
++    const u32 code_end = m_module->chunk_ranges[m_module->num_chunk_ranges - 1].end;
++    if (address >= code_end || address + (length - 1u) < code_start)
++      return;
++  }
++
+   u32 linked_address = address;
+   ResolveNativeAddress(address, &linked_address, nullptr);
+   address = linked_address;
+@@ -366,7 +383,7 @@ void StaticRecompCore::OnICacheInvalidate(u32 address, u32 length)
+     {
+       if (m_chunk_state[i] == CHUNK_FAILED)
+         --m_failed_chunks;
+-      m_chunk_state[i] = CHUNK_UNVERIFIED;
++      SetChunkState(i, CHUNK_UNVERIFIED);
+       ++m_reverify_events;
+     }
+   }
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Sync.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Sync.cpp
+index e8d0287..6c3730f 100644
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Sync.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Sync.cpp
+@@ -1,6 +1,7 @@
+ // RecompCore: StaticRecomp CPU core - State synchronization.
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <algorithm>
+ #include <cstring>
+ #include "Core/CoreTiming.h"
+ #include "Core/HW/SystemTimers.h"
+@@ -44,6 +45,28 @@ void StaticRecompCore::AdvanceGuestTimebase(u64 cpu_cycles)
+   m_timebase_cycle_remainder = total_cycles % SystemTimers::TIMER_RATIO;
+ }
+ 
++// Recompiled code only adds up the cycles it has used. Anything that reads the clock or schedules
++// an event needs them accounted for first.
++void StaticRecompCore::ChargeGuestCycles()
++{
++  const s64 cycles = -m_guest.downcount;
++  if (cycles <= 0)
++    return;
++  m_guest.downcount = 0;
++  m_system.GetPPCState().downcount -= static_cast<int>(cycles);
++  m_charged_cycles += static_cast<u64>(cycles);
++  AdvanceGuestTimebase(static_cast<u64>(cycles));
++}
++
++// Picks up events that moved closer, and stops native code for an exception the host must deliver.
++void StaticRecompCore::UpdateCycleBudget()
++{
++  constexpr u32 ASYNC =
++      EXCEPTION_EXTERNAL_INT | EXCEPTION_DECREMENTER | EXCEPTION_PERFORMANCE_MONITOR;
++  const auto& ppc = m_system.GetPPCState();
++  m_guest.cycle_budget = (ppc.Exceptions & ~ASYNC) != 0 ? 0 : std::max(ppc.downcount, 0);
++}
++
+ void StaticRecompCore::SyncIn()
+ {
+   auto& power_pc = m_system.GetPowerPC();
+@@ -83,6 +106,8 @@ void StaticRecompCore::SyncIn()
+   m_guest.exception = 0;
+   m_guest.program_exception = 0;
+   m_guest.downcount = 0;  // charge accumulator, not a copy of ppc.downcount
++  // Chunks may run by calling each other until the next scheduled event.
++  m_guest.cycle_budget = std::max(ppc.downcount, 0);
+ 
+   if (m_module && m_module->on_state_loaded)
+     m_module->on_state_loaded(&m_guest);
 diff --git a/Source/Core/DolphinNoGUI/MainNoGUI.cpp b/Source/Core/DolphinNoGUI/MainNoGUI.cpp
 index 92a25d4..b31de14 100644
 --- a/Source/Core/DolphinNoGUI/MainNoGUI.cpp
@@ -1489,3 +1844,16 @@ index 169846c..8589b83 100644
    return state;
  }
  
+diff --git a/module-template/module.exports b/module-template/module.exports
+index 6a4e9ca..4a37939 100644
+--- a/module-template/module.exports
++++ b/module-template/module.exports
+@@ -1,6 +1,8 @@
+ {
+   global:
+     staticrecomp_get_module;
++    staticrecomp_chunk_ready;
++    staticrecomp_idle_pc;
+     /* The lockstep verifier dlsym's this to install the module's RAM write
+        journal. Without it StaticRecompLockstepVerifier::Init() prints
+        "module lacks ppc_set_mem_write_journal export" and silently disables
