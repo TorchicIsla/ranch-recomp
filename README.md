@@ -77,6 +77,15 @@ order, and it works out which is which. **Gen 5 Pokémon: On/Off** then switches
 and one recompiled game file covers both. Both versions share one save, and a copy goes to `RanchBackups` in the app's user
 folder each time you switch. Keep Gen 5 on if Gen 5 Pokémon live in your ranch, because the original game doesn't know them.
 
+Without a Gen 5 WAD, **Make Gen 5 files** builds the same files from your original ranch dump and your own decrypted dumps of:
+
+- Pokémon Rumble Blast, for the models (`.cia`, `.3ds` or `.cxi`)
+- Pokémon Rumble World, for the icons and newer forms (`.cia`, `.3ds` or `.cxi`)
+- Black 2 or White 2, for the cries (`.nds`, optional). Without it, Gen 5 Pokémon are silent.
+
+It also downloads about 19 MB of names and Pokédex text from [PokeAPI](https://github.com/PokeAPI/pokeapi) once. The dumps are
+only read, and nothing built from them leaves the device. The code is in `src/main/python/ranchgen5` of the Android app.
+
 ### Second screen
 On a device with two screens, the second one shows the Pokémon the camera follows and how many live on the ranch. The buttons
 underneath work the game's own menu, which is hidden on the main screen meanwhile. The pictures and fonts are read from your

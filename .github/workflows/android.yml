@@ -38,6 +38,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # The same version as the Python inside the app, which needs it to be built.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
       - name: Install the Android toolchain
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true

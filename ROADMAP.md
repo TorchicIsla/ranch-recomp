@@ -20,4 +20,5 @@ Steps 4 to 6 all need the game's Pokémon data mapped out in memory first.
 
 ## Also planned
 - **Gen 5 on or off from an original dump.** Written and tested on desktop. Still to check on the AYN Thor.
-- Building the Gen 5 files in the app from the player's own dumps, instead of from an already patched WAD.
+- **Building the Gen 5 files in the app from the player's own dumps.** Written. On desktop it makes the same files as the
+  Gen 5 mod. Still to check on the AYN Thor, and with a real Black 2 or White 2 dump for the cries.
