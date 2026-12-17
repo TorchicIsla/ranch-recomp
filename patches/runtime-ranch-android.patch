@@ -17156,6 +17156,23 @@ index 6217b44..13afdb2 100644
  // Angle is in radians and should be non-negative
  double GetGateRadiusAtAngle(int controller_index, ControlID stick, double angle);
  }  // namespace ciface::Touch
+diff --git a/Source/Core/VideoCommon/Fifo.cpp b/Source/Core/VideoCommon/Fifo.cpp
+index d12fbe4..8b75cc8 100644
+--- a/Source/Core/VideoCommon/Fifo.cpp
++++ b/Source/Core/VideoCommon/Fifo.cpp
+@@ -314,9 +314,11 @@ void FifoManager::RunGpuLoop()
+           command_processor.SetCPStatusFromGPU();
+ 
+           // check if we are able to run this buffer
++          // The distance has to be read before the data it covers. Otherwise, ARM could read what was
++          // in memory before the CPU thread wrote there, both in the fifo and in display lists.
+           while (!command_processor.IsInterruptWaiting() &&
+                  fifo.bFF_GPReadEnable.load(std::memory_order_relaxed) &&
+-                 fifo.CPReadWriteDistance.load(std::memory_order_relaxed) &&
++                 fifo.CPReadWriteDistance.load(std::memory_order_acquire) &&
+                  !AtBreakpoint(m_system))
+           {
+             if (m_config_sync_gpu && m_sync_ticks.load() < m_config_sync_gpu_min_distance)
 diff --git a/module-template/module.exports b/module-template/module.exports
 index 6a4e9ca..4a37939 100644
 --- a/module-template/module.exports
