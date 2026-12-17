@@ -89,13 +89,19 @@ only read, and nothing built from them leaves the device. The code is in `src/ma
 ### Second screen
 On a device with two screens, the second one shows the Pokémon the camera follows and how many live on the ranch. The buttons
 underneath work the game's own menu, which is hidden on the main screen meanwhile. The pictures and fonts are read from your
-own running game. DS is greyed out, because there's no DS to connect to. The panel only works with the US version.
+own running game. The panel only works with the US version.
 
 ### Transfer Pokémon
-**Transfer** on the home screen moves Pokémon between your ranch and a save from Diamond, Pearl, Platinum, HeartGold,
-SoulSilver, Black, White, Black 2 or White 2. Close the game in your DS emulator first. Pokémon are moved, not copied, so both
-saves are written or neither is, and copies of both old saves go to `RanchBackups` in the app's user folder. Gen 5 Pokémon need
-the Gen 5 version of the ranch. Play the game once first: that makes the ranch save, and keeps the pictures for this screen.
+**Transfer** on the home screen, or **DS** in the game's own menu, moves Pokémon between your ranch and a save from Diamond,
+Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2. Close the game in your DS emulator first. Pokémon
+are moved, not copied, so both saves are written or neither is, and copies of both old saves go to `RanchBackups` in the
+app's user folder. Gen 5 Pokémon need the Gen 5 version of the ranch. Play the game once first: that makes the ranch save,
+and keeps the pictures for this screen.
+
+From inside the game, the ranch is saved first and a warning says that the game restarts when the transfer is complete. It's
+closed meanwhile, because it would otherwise save the old ranch over the new one.
+
+The screen is drawn with the game's own pictures and lettering, read from your copy while it runs. Until then it's plain.
 
 The rules are in `ranch_core.js`, and `tests/transfer_test.js` checks them against a ranch save of your own.
 

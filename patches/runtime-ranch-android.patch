@@ -168,41 +168,46 @@ index 0000000..bc95c1f
 +const SPECIES={"names":["","Bulbasaur","Ivysaur","Venusaur","Charmander","Charmeleon","Charizard","Squirtle","Wartortle","Blastoise","Caterpie","Metapod","Butterfree","Weedle","Kakuna","Beedrill","Pidgey","Pidgeotto","Pidgeot","Rattata","Raticate","Spearow","Fearow","Ekans","Arbok","Pikachu","Raichu","Sandshrew","Sandslash","Nidoran♀","Nidorina","Nidoqueen","Nidoran♂","Nidorino","Nidoking","Clefairy","Clefable","Vulpix","Ninetales","Jigglypuff","Wigglytuff","Zubat","Golbat","Oddish","Gloom","Vileplume","Paras","Parasect","Venonat","Venomoth","Diglett","Dugtrio","Meowth","Persian","Psyduck","Golduck","Mankey","Primeape","Growlithe","Arcanine","Poliwag","Poliwhirl","Poliwrath","Abra","Kadabra","Alakazam","Machop","Machoke","Machamp","Bellsprout","Weepinbell","Victreebel","Tentacool","Tentacruel","Geodude","Graveler","Golem","Ponyta","Rapidash","Slowpoke","Slowbro","Magnemite","Magneton","Farfetch’d","Doduo","Dodrio","Seel","Dewgong","Grimer","Muk","Shellder","Cloyster","Gastly","Haunter","Gengar","Onix","Drowzee","Hypno","Krabby","Kingler","Voltorb","Electrode","Exeggcute","Exeggutor","Cubone","Marowak","Hitmonlee","Hitmonchan","Lickitung","Koffing","Weezing","Rhyhorn","Rhydon","Chansey","Tangela","Kangaskhan","Horsea","Seadra","Goldeen","Seaking","Staryu","Starmie","Mr. Mime","Scyther","Jynx","Electabuzz","Magmar","Pinsir","Tauros","Magikarp","Gyarados","Lapras","Ditto","Eevee","Vaporeon","Jolteon","Flareon","Porygon","Omanyte","Omastar","Kabuto","Kabutops","Aerodactyl","Snorlax","Articuno","Zapdos","Moltres","Dratini","Dragonair","Dragonite","Mewtwo","Mew","Chikorita","Bayleef","Meganium","Cyndaquil","Quilava","Typhlosion","Totodile","Croconaw","Feraligatr","Sentret","Furret","Hoothoot","Noctowl","Ledyba","Ledian","Spinarak","Ariados","Crobat","Chinchou","Lanturn","Pichu","Cleffa","Igglybuff","Togepi","Togetic","Natu","Xatu","Mareep","Flaaffy","Ampharos","Bellossom","Marill","Azumarill","Sudowoodo","Politoed","Hoppip","Skiploom","Jumpluff","Aipom","Sunkern","Sunflora","Yanma","Wooper","Quagsire","Espeon","Umbreon","Murkrow","Slowking","Misdreavus","Unown","Wobbuffet","Girafarig","Pineco","Forretress","Dunsparce","Gligar","Steelix","Snubbull","Granbull","Qwilfish","Scizor","Shuckle","Heracross","Sneasel","Teddiursa","Ursaring","Slugma","Magcargo","Swinub","Piloswine","Corsola","Remoraid","Octillery","Delibird","Mantine","Skarmory","Houndour","Houndoom","Kingdra","Phanpy","Donphan","Porygon2","Stantler","Smeargle","Tyrogue","Hitmontop","Smoochum","Elekid","Magby","Miltank","Blissey","Raikou","Entei","Suicune","Larvitar","Pupitar","Tyranitar","Lugia","Ho-Oh","Celebi","Treecko","Grovyle","Sceptile","Torchic","Combusken","Blaziken","Mudkip","Marshtomp","Swampert","Poochyena","Mightyena","Zigzagoon","Linoone","Wurmple","Silcoon","Beautifly","Cascoon","Dustox","Lotad","Lombre","Ludicolo","Seedot","Nuzleaf","Shiftry","Taillow","Swellow","Wingull","Pelipper","Ralts","Kirlia","Gardevoir","Surskit","Masquerain","Shroomish","Breloom","Slakoth","Vigoroth","Slaking","Nincada","Ninjask","Shedinja","Whismur","Loudred","Exploud","Makuhita","Hariyama","Azurill","Nosepass","Skitty","Delcatty","Sableye","Mawile","Aron","Lairon","Aggron","Meditite","Medicham","Electrike","Manectric","Plusle","Minun","Volbeat","Illumise","Roselia","Gulpin","Swalot","Carvanha","Sharpedo","Wailmer","Wailord","Numel","Camerupt","Torkoal","Spoink","Grumpig","Spinda","Trapinch","Vibrava","Flygon","Cacnea","Cacturne","Swablu","Altaria","Zangoose","Seviper","Lunatone","Solrock","Barboach","Whiscash","Corphish","Crawdaunt","Baltoy","Claydol","Lileep","Cradily","Anorith","Armaldo","Feebas","Milotic","Castform","Kecleon","Shuppet","Banette","Duskull","Dusclops","Tropius","Chimecho","Absol","Wynaut","Snorunt","Glalie","Spheal","Sealeo","Walrein","Clamperl","Huntail","Gorebyss","Relicanth","Luvdisc","Bagon","Shelgon","Salamence","Beldum","Metang","Metagross","Regirock","Regice","Registeel","Latias","Latios","Kyogre","Groudon","Rayquaza","Jirachi","Deoxys","Turtwig","Grotle","Torterra","Chimchar","Monferno","Infernape","Piplup","Prinplup","Empoleon","Starly","Staravia","Staraptor","Bidoof","Bibarel","Kricketot","Kricketune","Shinx","Luxio","Luxray","Budew","Roserade","Cranidos","Rampardos","Shieldon","Bastiodon","Burmy","Wormadam","Mothim","Combee","Vespiquen","Pachirisu","Buizel","Floatzel","Cherubi","Cherrim","Shellos","Gastrodon","Ambipom","Drifloon","Drifblim","Buneary","Lopunny","Mismagius","Honchkrow","Glameow","Purugly","Chingling","Stunky","Skuntank","Bronzor","Bronzong","Bonsly","Mime Jr.","Happiny","Chatot","Spiritomb","Gible","Gabite","Garchomp","Munchlax","Riolu","Lucario","Hippopotas","Hippowdon","Skorupi","Drapion","Croagunk","Toxicroak","Carnivine","Finneon","Lumineon","Mantyke","Snover","Abomasnow","Weavile","Magnezone","Lickilicky","Rhyperior","Tangrowth","Electivire","Magmortar","Togekiss","Yanmega","Leafeon","Glaceon","Gliscor","Mamoswine","Porygon-Z","Gallade","Probopass","Dusknoir","Froslass","Rotom","Uxie","Mesprit","Azelf","Dialga","Palkia","Heatran","Regigigas","Giratina","Cresselia","Phione","Manaphy","Darkrai","Shaymin","Arceus","Victini","Snivy","Servine","Serperior","Tepig","Pignite","Emboar","Oshawott","Dewott","Samurott","Patrat","Watchog","Lillipup","Herdier","Stoutland","Purrloin","Liepard","Pansage","Simisage","Pansear","Simisear","Panpour","Simipour","Munna","Musharna","Pidove","Tranquill","Unfezant","Blitzle","Zebstrika","Roggenrola","Boldore","Gigalith","Woobat","Swoobat","Drilbur","Excadrill","Audino","Timburr","Gurdurr","Conkeldurr","Tympole","Palpitoad","Seismitoad","Throh","Sawk","Sewaddle","Swadloon","Leavanny","Venipede","Whirlipede","Scolipede","Cottonee","Whimsicott","Petilil","Lilligant","Basculin","Sandile","Krokorok","Krookodile","Darumaka","Darmanitan","Maractus","Dwebble","Crustle","Scraggy","Scrafty","Sigilyph","Yamask","Cofagrigus","Tirtouga","Carracosta","Archen","Archeops","Trubbish","Garbodor","Zorua","Zoroark","Minccino","Cinccino","Gothita","Gothorita","Gothitelle","Solosis","Duosion","Reuniclus","Ducklett","Swanna","Vanillite","Vanillish","Vanilluxe","Deerling","Sawsbuck","Emolga","Karrablast","Escavalier","Foongus","Amoonguss","Frillish","Jellicent","Alomomola","Joltik","Galvantula","Ferroseed","Ferrothorn","Klink","Klang","Klinklang","Tynamo","Eelektrik","Eelektross","Elgyem","Beheeyem","Litwick","Lampent","Chandelure","Axew","Fraxure","Haxorus","Cubchoo","Beartic","Cryogonal","Shelmet","Accelgor","Stunfisk","Mienfoo","Mienshao","Druddigon","Golett","Golurk","Pawniard","Bisharp","Bouffalant","Rufflet","Braviary","Vullaby","Mandibuzz","Heatmor","Durant","Deino","Zweilous","Hydreigon","Larvesta","Volcarona","Cobalion","Terrakion","Virizion","Tornadus","Thundurus","Reshiram","Zekrom","Landorus","Kyurem","Keldeo","Meloetta","Genesect"],"growth":[0,4,4,4,4,4,4,4,4,4,2,2,2,2,2,2,4,4,4,2,2,2,2,2,2,2,2,2,2,4,4,4,4,4,4,3,3,2,2,3,3,2,2,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,1,1,4,4,4,4,4,4,4,4,4,4,4,4,1,1,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,4,4,4,2,2,2,2,2,2,2,1,1,2,2,2,2,2,2,2,1,1,3,2,2,2,2,2,2,1,1,2,2,2,2,2,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,1,1,4,4,4,4,4,4,4,4,4,4,2,2,2,2,3,3,3,3,2,1,1,2,3,3,3,3,2,2,4,4,4,4,3,3,2,4,4,4,4,3,4,4,2,2,2,2,2,4,2,3,2,2,2,2,2,2,4,2,3,3,2,2,4,1,4,2,2,2,2,1,1,3,2,2,3,1,1,1,1,2,2,2,2,1,3,2,2,2,2,2,1,3,1,1,1,1,1,1,1,1,4,4,4,4,4,4,4,4,4,4,2,2,2,2,2,2,2,2,2,4,4,4,4,4,4,4,4,2,2,1,1,1,2,2,6,6,1,1,1,5,5,5,4,4,4,6,6,3,2,3,3,4,3,1,1,1,2,2,1,1,2,2,5,6,4,6,6,1,1,6,6,2,2,2,3,3,3,4,4,4,4,4,5,5,5,6,3,3,2,2,6,6,2,2,5,5,5,5,5,5,2,4,3,3,3,3,1,3,4,2,2,2,4,4,4,5,5,5,1,3,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,4,4,4,4,4,4,4,4,4,4,4,4,2,2,4,4,4,4,4,4,4,5,5,5,5,2,2,2,4,4,2,2,2,2,2,2,2,3,6,6,2,2,3,4,3,3,3,2,2,2,2,2,2,3,4,2,1,1,1,1,4,4,1,1,1,1,2,2,1,5,5,1,1,1,4,2,2,1,2,2,2,3,2,2,2,4,1,2,1,2,3,2,2,1,1,1,1,1,1,1,1,1,1,1,1,4,1,1,4,4,4,4,4,4,4,4,4,2,2,4,4,4,2,2,2,2,2,2,2,2,3,3,4,4,4,2,2,4,4,4,2,2,2,2,3,4,4,4,4,4,4,2,2,4,4,4,4,4,4,2,2,2,2,2,4,4,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,2,2,4,4,3,3,4,4,4,4,4,4,2,2,1,1,1,2,2,2,2,2,2,2,2,2,3,2,2,2,2,4,4,4,1,1,1,2,2,4,4,4,1,1,1,2,2,2,2,2,2,4,4,2,2,2,2,2,2,1,1,1,1,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]};
 diff --git a/Source/Android/app/src/main/assets/transfer/index.html b/Source/Android/app/src/main/assets/transfer/index.html
 new file mode 100644
-index 0000000..aa71fdf
+index 0000000..873163c
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/index.html
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,66 @@
 +<!DOCTYPE html>
 +<html lang="en">
 +<head>
 +<meta charset="utf-8">
 +<meta name="viewport" content="width=device-width, initial-scale=1">
 +<title>Transfer Pokémon</title>
-+<link rel="stylesheet" href="transfer.css">
++<link id="plain" rel="stylesheet" href="transfer.css">
 +</head>
-+<body>
++<body hidden>
 +<header>
-+  <button id="close" class="small">Back</button>
++  <button id="close" class="small"><img data-picture="icon_x" alt=""><span>Back</span></button>
 +  <h1>Transfer Pokémon</h1>
 +  <p id="status">Nothing moved yet</p>
++  <button id="change" class="small"><img data-picture="icon_ds" alt=""><span>Other save</span></button>
 +</header>
 +
 +<main>
 +  <section id="game">
++    <div class="sheet"></div><i class="pin left"></i><i class="pin right"></i>
 +    <div class="title">
-+      <button id="previous" class="small" aria-label="Previous box">◀</button>
-+      <h2 id="boxname">DS game</h2>
-+      <button id="next" class="small" aria-label="Next box">▶</button>
++      <button id="previous" class="small turn" aria-label="Previous box"></button>
++      <h2 id="boxname">DS save</h2>
++      <button id="next" class="small turn" aria-label="Next box"></button>
 +    </div>
 +    <div id="gameempty" class="empty">
-+      <p id="gamehint">Choose a save from Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2. Close the game in your DS emulator first.</p>
++      <img class="console" data-picture="ill_ds" alt="">
++      <p id="gamehint">Pick a save from Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2. Close that game first.</p>
 +      <button id="choose">Choose DS save</button>
 +    </div>
 +    <div id="box" class="grid"></div>
 +  </section>
 +
 +  <section id="ranch">
++    <div class="lawn"></div>
 +    <div class="title">
++      <img class="icon" data-picture="icon_farm" alt="">
 +      <h2 id="ranchname">Ranch</h2>
 +      <button id="filter" class="small"></button>
 +    </div>
@@ -213,24 +218,435 @@ index 0000000..aa71fdf
 +
 +<footer>
 +  <div id="details"></div>
-+  <button id="change" class="small">Other save</button>
-+  <button id="undo" class="small">Undo</button>
++  <button id="undo" class="small"><img data-picture="icon_back" alt=""><span>Undo</span></button>
 +  <button id="move">Move</button>
 +  <button id="save" class="main">Save</button>
 +</footer>
 +
 +<div id="dialog" hidden>
 +  <div class="card" role="dialog" aria-modal="true">
++    <div class="sheet"></div><i class="pin left"></i><i class="pin right"></i>
 +    <div id="message"></div>
 +    <div id="answers"></div>
 +  </div>
 +</div>
++<img id="hand" data-picture="cursor_main" alt="" hidden>
 +
 +<script src="data.js"></script>
 +<script src="ranch_core.js"></script>
++<script src="look.js"></script>
 +<script src="transfer.js"></script>
 +</body>
 +</html>
+diff --git a/Source/Android/app/src/main/assets/transfer/look.css b/Source/Android/app/src/main/assets/transfer/look.css
+new file mode 100644
+index 0000000..e0b6fc7
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/look.css
+@@ -0,0 +1,176 @@
++/* The game's own look. The pictures are the player's, saved by the app. See look.js. */
++:root {
++  --ink: #3a2210;
++  --dark: #1e180e;
++  --leaf: #17643a;
++}
++
++* { box-sizing: border-box; min-width: 0; margin: 0; -webkit-tap-highlight-color: transparent; }
++[hidden] { display: none !important; }
++:focus { outline: none; }
++html, body { height: 100%; overflow: hidden; }
++
++body {
++  --font: title;
++  --outline: var(--dark);
++  display: grid;
++  grid-template-rows: 38px minmax(0, 1fr) 54px;
++  gap: 5px;
++  padding: 7px 14px 8px;
++  background: linear-gradient(20deg, #28563acc, #0a6a34cc 55%, #004a24cc), url(art/ui_ball.png) -60px -50px / 190px, #0a6a34;
++  color: #fff;
++  font: 15px sans-serif;
++  user-select: none;
++  -webkit-user-select: none;
++}
++
++.lettering { line-height: 1; }
++.word { vertical-align: middle; }
++
++h1, h2, b { font-weight: 400; }
++h1 { font-size: 19px; }
++h2 { font-size: 17px; white-space: nowrap; }
++
++/* ---------------------------------------------------------------- buttons */
++button {
++  position: relative;
++  z-index: 0;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 6px;
++  min-height: 44px;
++  padding: 0 2px;
++  border: 13px solid transparent;
++  border-image: url(art/ui_button_normal.png) 18 fill / 13px;
++  background: none;
++  color: #fff;
++  font: 15px sans-serif;
++  white-space: nowrap;
++}
++button::before { content: ""; position: absolute; inset: -11px; z-index: -1; border-radius: 9px; background: var(--leaf); }
++button > img { height: 30px; margin: -8px 0 -8px -5px; }
++button.small { min-height: 38px; border-width: 11px; border-image-width: 11px; font-size: 14px; }
++button.small::before { inset: -9px; }
++button.main::before { background: linear-gradient(#e8553a, #b5321c); }
++#move { font-size: 16px; }
++#move:not(:disabled)::before { background: linear-gradient(#f2b52c, #d98200); }
++button:disabled { opacity: .45; }
++button:active:not(:disabled) { filter: brightness(1.2); }
++.pad button:not(.slot):not(.turn):focus { border-image-source: url(art/ui_button_hover.png); }
++
++/* ---------------------------------------------------------------- top and bottom */
++header, footer, .title { display: flex; align-items: center; }
++header { gap: 8px; }
++header * { flex: none; white-space: nowrap; }
++#status { margin-left: auto; font-size: 12.5px; }
++footer { gap: 8px; }
++#details { flex: 1; display: flex; align-items: center; gap: 9px; }
++#details b { display: block; font-size: 17px; white-space: nowrap; }
++#details small { --font: body; display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.15; }
++.frame {
++  position: relative;
++  z-index: 0;
++  display: grid;
++  place-items: center;
++  flex: none;
++  width: 52px;
++  height: 52px;
++  border: 11px solid transparent;
++  border-image: url(art/ui_button_normal.png) 18 fill / 11px;
++  font-size: 9px;
++}
++.frame::before { content: ""; position: absolute; inset: -9px; z-index: -1; border-radius: 8px; background: #2d7d4a; }
++.frame img { margin: -20px; image-rendering: pixelated; }
++
++/* ---------------------------------------------------------------- the two boards */
++main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 0; }
++section, .card {
++  position: relative;
++  z-index: 0;
++  border: 11px solid transparent;
++  border-image: url(art/ui_window_ita.png) 12 fill / 11px;
++  filter: drop-shadow(0 3px 4px #0007);
++}
++section { display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 4px 10px 8px; }
++.sheet { position: absolute; inset: -3px; z-index: -1; border: 18px solid transparent; border-image: url(art/ui_window_paper.png) 22 fill / 18px; }
++.lawn {
++  position: absolute;
++  inset: 0;
++  z-index: -1;
++  border-radius: 5px;
++  background: linear-gradient(#2d7d4add, #17643add), url(art/ui_ball.png) 140px 60px / 210px no-repeat, #2d7d4a;
++  box-shadow: inset 0 2px 7px #0009;
++}
++.pin { position: absolute; top: 3px; width: 20px; height: 20px; background: url(art/ui_window_pin.png) 0 / 100%; }
++.pin.left { left: 3px; }
++.pin.right { right: 3px; }
++#game, .card { --outline: none; color: var(--ink); }
++#game button, .card button { --outline: var(--dark); color: #fff; }
++
++.title { justify-content: center; gap: 7px; flex: none; height: 38px; }
++#game .title { margin: 0 20px; }
++.icon { height: 32px; }
++#ranchname { margin-right: auto; }
++#boxname { flex: 1; font-size: 16px; line-height: 1; text-align: center; }
++#boxname small { display: block; margin-bottom: 3px; font-size: 11.5px; color: #8a4a10; }
++#boxname > span { display: block; }
++button.turn { flex: none; width: 36px; min-height: 36px; border: 0; border-image: none; background: 0 / 100% 100%; }
++button.turn::before { display: none; }
++#previous { background-image: url(art/ui_button_left.png); }
++#next { background-image: url(art/ui_button_right.png); }
++.pad .turn:focus { filter: brightness(1.25) drop-shadow(0 0 3px #fff); }
++
++/* ---------------------------------------------------------------- Pokémon */
++.grid { display: grid; gap: 3px; min-height: 0; overflow: hidden auto; }
++#box { flex: 1; grid-template: repeat(5, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr)); margin: 0 8px 4px; overflow: hidden; }
++#list { flex: 1; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); grid-auto-rows: max(46px, calc((100% - 12px) / 5)); align-content: start; }
++button.slot {
++  min-height: 0;
++  padding: 0;
++  border: 0;
++  border-image: none;
++  border-radius: 8px;
++  background: #8a5a1c26;
++  box-shadow: inset 0 1px 2px #5a360f55;
++  font-size: 9px;
++  white-space: normal;
++  overflow: hidden;
++}
++.slot::before { display: none; }
++.slot.none { opacity: 1; background: #8a5a1c12; }
++#ranch .slot { background: #ffffff26; box-shadow: inset 0 1px 2px #0005; }
++.slot img { height: auto; margin: 0; image-rendering: pixelated; }
++.slot.blocked img, .slot.blocked > .lettering { opacity: .35; }
++.slot.picked { background: #ffcf3d !important; box-shadow: inset 0 0 0 2px #fff, 0 1px 3px #0007; }
++.pad #game .slot:focus, .pad #ranch .slot:focus { box-shadow: inset 0 0 0 3px #ef3b24; }
++.tick { display: none; }
++.picked .tick { display: block; position: absolute; top: 0; right: 0; width: 17px; height: 17px; background: url(art/ui_icon_32_ball.png) 0 / 100%; }
++.shiny { --outline: var(--dark); position: absolute; top: 1px; left: 2px; color: #ffd54a; font-size: 11px; }
++
++.empty { --font: body; display: grid; gap: 5px; justify-items: center; margin: auto; max-width: 284px; font-size: 13.5px; text-align: center; }
++.empty p { line-height: 1.2; }
++.empty button { --font: title; font-size: 16px; }
++#gameempty { margin-top: 0; }
++.console { height: 66px; }
++
++/* ---------------------------------------------------------------- questions */
++#dialog { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; padding: 8px; background: #0009; }
++.card { display: grid; gap: 14px; width: min(470px, 100%); max-height: 100%; padding: 22px 26px 14px; }
++#message { --font: body; display: grid; gap: 9px; max-height: 100%; overflow-y: auto; font-size: 15.5px; line-height: 1.25; }
++#message b { --font: title; font-size: 20px; }
++#message ul { max-height: 38vh; margin: 0; padding-left: 20px; overflow-y: auto; font-size: 13.5px; }
++#answers { display: flex; justify-content: flex-end; gap: 10px; }
++#answers button { min-width: 104px; }
++
++#hand { position: fixed; top: 0; left: 0; z-index: 2; width: 42px; margin: 1px 0 0 -10px; pointer-events: none; filter: drop-shadow(2px 3px 1px #0006); }
++
++body.prompt { display: block; background: none; }
++
++@media (orientation: portrait) {
++  body { grid-template-rows: auto minmax(0, 1fr) auto; }
++  header, footer { flex-wrap: wrap; }
++  main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
++  #details { flex-basis: 100%; min-height: 54px; }
++  footer button { flex: 1; }
++}
+diff --git a/Source/Android/app/src/main/assets/transfer/look.js b/Source/Android/app/src/main/assets/transfer/look.js
+new file mode 100644
+index 0000000..a1c236a
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/look.js
+@@ -0,0 +1,147 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++"use strict";
++
++// Dresses a page in the game's own pictures and lettering. The app saves them while the game runs,
++// so they aren't there until it has been played once. The page has a plain look until then.
++const Look = (() => {
++  let look = null;
++
++  const load = address => new Promise((resolve, reject) => {
++    const image = new Image();
++    image.onload = () => resolve(image);
++    image.onerror = reject;
++    image.src = address;
++  });
++
++  function getSheet(font, color) {
++    if (!font.sheets.has(color)) {
++      const canvas = document.createElement("canvas");
++      canvas.width = font.image.width;
++      canvas.height = font.image.height;
++      const context = canvas.getContext("2d");
++      context.drawImage(font.image, 0, 0);
++      context.globalCompositeOperation = "source-in";
++      context.fillStyle = color;
++      context.fillRect(0, 0, canvas.width, canvas.height);
++      font.sheets.set(color, canvas);
++    }
++    return font.sheets.get(color);
++  }
++
++  /** Draws a word. The style says which font (--font), and the color of the outline (--outline). */
++  function drawWord(text, style, font) {
++    const size = parseFloat(style.fontSize);
++    const density = devicePixelRatio;
++    const scale = size / 30 * density;
++    const outline = style.getPropertyValue("--outline").trim();
++    const reach = outline === "none" ? 0 : size * 0.085 * density;
++    const edge = Math.ceil(reach) + 1;
++    const letters = [...text].map(letter => font.letters[letter]);
++    const width = letters.reduce((sum, letter) => sum + letter[1], 0);
++    const canvas = document.createElement("canvas");
++    canvas.width = Math.ceil(width * scale + edge * 2 + 3 * scale);
++    canvas.height = Math.ceil(font.height * scale + edge * 2);
++    const context = canvas.getContext("2d");
++    context.imageSmoothingQuality = "high";
++
++    const draw = (color, x, y) => {
++      const sheet = getSheet(font, color);
++      let left = edge;
++      for (const [index, advance] of letters) {
++        context.drawImage(sheet, index % font.perRow * font.width, Math.floor(index / font.perRow) * font.height,
++          font.width, font.height, left - font.margin * scale + x, edge + y, font.width * scale, font.height * scale);
++        left += advance * scale;
++      }
++    };
++    if (reach) {
++      const steps = 20;
++      for (let i = 0; i < steps; i++) {
++        const angle = i * 2 * Math.PI / steps;
++        // A little lower, like the game's own shadows.
++        draw(outline, Math.cos(angle) * reach, (Math.sin(angle) + 0.35) * reach);
++      }
++    }
++    draw(style.color, 0, 0);
++
++    canvas.className = "word";
++    canvas.style.width = `${canvas.width / density}px`;
++    canvas.style.height = `${canvas.height / density}px`;
++    canvas.style.margin = `${-canvas.height / density * 0.12}px ${-edge / density}px`;
++    return canvas;
++  }
++
++  function letterText(node) {
++    const parent = node.parentElement;
++    const words = node.data.split(/\s+/).filter(Boolean);
++    if (!parent || !words.length || parent.closest("script, style, title")) return;
++    const style = getComputedStyle(parent);
++    const font = look[style.getPropertyValue("--font").trim()] || look.title;
++    // The game can't write everything, such as a nickname in another alphabet.
++    if (!words.every(word => [...word].every(letter => font.letters[letter]))) return;
++
++    const line = document.createElement("span");
++    line.className = "lettering";
++    line.setAttribute("role", "img");
++    line.setAttribute("aria-label", words.join(" "));
++    words.forEach((word, i) => {
++      const picture = drawWord(word, style, font);
++      // The space belongs to the word before it, so that no line starts with one.
++      if (i < words.length - 1) picture.style.marginRight = `${parseFloat(style.fontSize) * 0.36}px`;
++      if (i) line.append(document.createElement("wbr"));
++      line.append(picture);
++    });
++    node.replaceWith(line);
++  }
++
++  function letterAll() {
++    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
++    const nodes = [];
++    while (walker.nextNode()) nodes.push(walker.currentNode);
++    nodes.forEach(letterText);
++  }
++
++  /** The game's hand points at whatever the controller is on. */
++  function moveHand() {
++    const hand = document.getElementById("hand");
++    const target = document.activeElement;
++    const isOn = document.body.classList.contains("pad") && target && target !== document.body;
++    hand.hidden = !isOn;
++    if (isOn) {
++      const place = target.getBoundingClientRect();
++      const x = target.classList.contains("slot") ? place.left + place.width / 2 : place.right - 30;
++      hand.style.transform = `translate(${x}px, ${place.top + place.height / 2}px)`;
++    }
++    requestAnimationFrame(moveHand);
++  }
++
++  async function start() {
++    const response = await fetch("art/ui_look.json");
++    if (!response.ok) return false;
++    const found = await response.json();
++    for (const name of ["title", "body"]) {
++      found[name].image = await load(`art/ui_${name}.png`);
++      found[name].sheets = new Map();
++    }
++    const style = document.createElement("link");
++    style.rel = "stylesheet";
++    style.href = "look.css";
++    await new Promise((resolve, reject) => {
++      style.onload = resolve;
++      style.onerror = reject;
++      document.head.append(style);
++    });
++    document.getElementById("plain").remove();
++    look = found;
++    document.querySelectorAll("img[data-picture]").forEach(image => {
++      image.src = `art/ui_${image.dataset.picture}.png`;
++    });
++    letterAll();
++    new MutationObserver(letterAll).observe(document.body, { childList: true, subtree: true, characterData: true });
++    moveHand();
++    return true;
++  }
++
++  /** Done once the page looks the way it's going to. */
++  const ready = start().catch(() => false);
++  return { ready };
++})();
+diff --git a/Source/Android/app/src/main/assets/transfer/prompt.html b/Source/Android/app/src/main/assets/transfer/prompt.html
+new file mode 100644
+index 0000000..fa37514
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/prompt.html
+@@ -0,0 +1,27 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Transfer Pokémon</title>
++<link id="plain" rel="stylesheet" href="transfer.css">
++</head>
++<body class="prompt" hidden>
++<div id="dialog">
++  <div class="card" role="dialog" aria-modal="true">
++    <div class="sheet"></div><i class="pin left"></i><i class="pin right"></i>
++    <div id="message">
++      <b>Transfer Pokémon?</b>
++      <p>Your ranch has just been saved. The game closes while you move Pokémon, and restarts when the transfer is complete.</p>
++    </div>
++    <div id="answers">
++      <button id="no">Not now</button>
++      <button id="yes" class="main">Transfer</button>
++    </div>
++  </div>
++</div>
++<img id="hand" data-picture="cursor_main" alt="" hidden>
++<script src="look.js"></script>
++<script src="prompt.js"></script>
++</body>
++</html>
+diff --git a/Source/Android/app/src/main/assets/transfer/prompt.js b/Source/Android/app/src/main/assets/transfer/prompt.js
+new file mode 100644
+index 0000000..bb90c69
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/prompt.js
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++"use strict";
++
++const no = document.getElementById("no");
++const yes = document.getElementById("yes");
++let isAnswered = false;
++
++function answer(isTransfer) {
++  if (isAnswered) return;
++  isAnswered = true;
++  if (isTransfer) {
++    no.disabled = yes.disabled = true;
++    document.querySelector("#message p").textContent = "Closing the game...";
++  }
++  RanchApp.answer(isTransfer);
++}
++
++/** Called by the app for the controller's buttons. */
++function onButton(button) {
++  if (isAnswered || document.body.hidden) return;
++  document.body.classList.add("pad");
++  if (button === "left") no.focus();
++  else if (button === "right") yes.focus();
++  else if (button === "a") answer(document.activeElement !== no);
++  else if (button === "b") answer(false);
++}
++
++no.onclick = () => answer(false);
++yes.onclick = () => answer(true);
++document.addEventListener("pointerdown", () => document.body.classList.remove("pad"));
++
++Look.ready.then(() => {
++  document.body.hidden = false;
++  yes.focus();
++});
 diff --git a/Source/Android/app/src/main/assets/transfer/ranch_core.js b/Source/Android/app/src/main/assets/transfer/ranch_core.js
 new file mode 100644
 index 0000000..61fc49b
@@ -817,10 +1233,10 @@ index 0000000..61fc49b
 +});
 diff --git a/Source/Android/app/src/main/assets/transfer/transfer.css b/Source/Android/app/src/main/assets/transfer/transfer.css
 new file mode 100644
-index 0000000..818f1ce
+index 0000000..32cf1fd
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/transfer.css
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,130 @@
 +:root {
 +  --night: #123a4a;
 +  --cream: #fbe9c8;
@@ -832,6 +1248,9 @@ index 0000000..818f1ce
 +
 +* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 +[hidden] { display: none !important; }
++
++/* These come with the game's look, in look.css. */
++[data-picture], .sheet, .lawn, .pin, .tick { display: none; }
 +
 +html, body { height: 100%; margin: 0; overflow: hidden; }
 +
@@ -886,6 +1305,9 @@ index 0000000..818f1ce
 +}
 +#game { background: #35506a; }
 +.title { justify-content: space-between; }
++#previous::before { content: "◀"; }
++#next::before { content: "▶"; }
++#boxname small { font-size: inherit; margin-right: 10px; }
 +
 +.grid { display: grid; gap: 4px; min-height: 0; overflow-y: auto; align-content: start; }
 +#box { flex: 1; grid-template: repeat(5, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr)); align-content: stretch; overflow: hidden; }
@@ -936,7 +1358,10 @@ index 0000000..818f1ce
 +#message ul { margin: 0; padding-left: 20px; font-size: 14px; max-height: 40vh; overflow-y: auto; }
 +#answers { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 +
++body.prompt { display: block; background: none; }
++
 +@media (orientation: portrait) {
++  header { flex-wrap: wrap; }
 +  main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
 +  footer { flex-wrap: wrap; }
 +  #details { flex-basis: 100%; min-height: 48px; }
@@ -944,10 +1369,10 @@ index 0000000..818f1ce
 +}
 diff --git a/Source/Android/app/src/main/assets/transfer/transfer.js b/Source/Android/app/src/main/assets/transfer/transfer.js
 new file mode 100644
-index 0000000..b141c28
+index 0000000..dd6b551
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/transfer.js
-@@ -0,0 +1,386 @@
+@@ -0,0 +1,398 @@
 +"use strict";
 +
 +BWRanch.init(G4TABLE, SPECIES);
@@ -972,6 +1397,7 @@ index 0000000..b141c28
 +};
 +
 +const hasGen5 = RanchApp.hasGen5();
++const isFromGame = RanchApp.isFromGame();   // the game starts again when this closes
 +let ranch = null;
 +let game = null;
 +let box = 0;
@@ -1041,8 +1467,10 @@ index 0000000..b141c28
 +  const reason = whyNot(from, p);
 +  const parts = [p.nickname && p.nickname.toUpperCase() !== p.speciesName.toUpperCase() ? p.speciesName : "",
 +    p.exp ? `Lv. ${p.level}` : "", NATURES[natureOf(p)], p.ot ? `OT ${p.ot}` : ""];
-+  text.append(el("small", "", reason || parts.filter(Boolean).join("  ·  ")));
-+  details.append(picture(p, 48), text);
++  text.append(el("small", "", reason || parts.filter(Boolean).join(", ")));
++  const frame = el("div", "frame");
++  frame.append(picture(p, 48));
++  details.append(frame, text);
 +}
 +// Gen 5 keeps the nature in a byte of its own. Before that, it follows from the personality value.
 +const natureOf = p => p.version >= 20 && p.version <= 23 ? p.dec[0x41] % 25 : p.pid % 25;
@@ -1060,6 +1488,7 @@ index 0000000..b141c28
 +  button.setAttribute("aria-label", p.nickname || p.speciesName);
 +  button.append(picture(p, from === "game" ? 48 : 46));
 +  if (p.shiny) button.append(el("span", "shiny", "★"));
++  button.append(el("i", "tick"));
 +  const isBlocked = !!whyNot(from, p);
 +  button.classList.toggle("blocked", isBlocked);
 +  button.onfocus = () => describe(from, p);
@@ -1083,7 +1512,7 @@ index 0000000..b141c28
 +    node.classList.toggle("picked", node.dataset.side === side && picked.has(node.dataset.key)));
 +  const count = picked.size;
 +  $("move").disabled = !count || !game || !ranch;
-+  $("move").textContent = !count ? "Move" : side === "game" ? `Move ${count} to Ranch ▶` : `◀ Move ${count} to DS`;
++  $("move").textContent = !count ? "Move" : side === "game" ? `Move ${count} to Ranch` : `Move ${count} to DS`;
 +}
 +
 +function keepingFocus(draw) {
@@ -1100,8 +1529,8 @@ index 0000000..b141c28
 +  $("gameempty").hidden = !!game;
 +  $("box").hidden = $("previous").hidden = $("next").hidden = !game;
 +  $("change").hidden = !game;
-+  if (!game) { $("boxname").textContent = "DS game"; return; }
-+  $("boxname").textContent = `${game.g.name}  ·  ${game.boxName(box)}`;
++  if (!game) { $("boxname").textContent = "DS save"; return; }
++  $("boxname").replaceChildren(el("small", "", game.g.name.replace("/", " / ")), el("span", "", game.boxName(box)));
 +  const here = new Map(game.boxes().filter(p => p.box === box).map(p => [p.slot, p]));
 +  $("box").replaceChildren(...Array.from({ length: 30 }, (_, i) => slot("game", `${box}:${i}`, here.get(i))));
 +}
@@ -1109,7 +1538,7 @@ index 0000000..b141c28
 +function drawRanch() {
 +  const all = ranch ? ranch.list() : [];
 +  const shown = all.filter(FILTERS[filter][1]);
-+  $("ranchname").textContent = ranch ? `Ranch  ·  ${ranch.count} Pokémon` : "Ranch";
++  $("ranchname").textContent = ranch ? `Ranch: ${ranch.count}` : "Ranch";
 +  $("filter").hidden = !ranch;
 +  $("filter").textContent = FILTERS[filter][0];
 +  $("ranchempty").hidden = shown.length > 0;
@@ -1123,7 +1552,7 @@ index 0000000..b141c28
 +  drawPicks();
 +  $("undo").disabled = !history.length;
 +  $("save").disabled = !history.length;
-+  $("status").textContent = !history.length ? "Nothing to save" : `${movedCount} moved  ·  not saved yet`;
++  $("status").textContent = !history.length ? "Nothing to save" : `${movedCount} moved, not saved`;
 +}
 +
 +// ---------------------------------------------------------------- moving
@@ -1176,18 +1605,23 @@ index 0000000..b141c28
 +  const answer = await ask(["Save both games now?",
 +    "Make sure this DS game is closed in your emulator, or it can overwrite the change. Your old saves are kept in RanchBackups."],
 +    [["Not yet"], ["Save", "save"]]);
-+  if (answer !== "save") return false;
++  if (answer !== "save") return;
 +  const error = RanchApp.save(toText(await ranch.bytes()), toText(game.bytes()));
 +  if (error) {
 +    await ask([error], [["OK"]]);
-+    return false;
++    return;
 +  }
 +  const count = movedCount;
 +  history = [];
 +  movedCount = 0;
 +  draw();
-+  await ask([`Saved. ${count} Pokémon moved.`], [["OK"]]);
-+  return true;
++  if (!isFromGame) {
++    await ask([`Saved. ${count} Pokémon moved.`], [["OK"]]);
++    return;
++  }
++  const next = await ask([`Saved. ${count} Pokémon moved.`, "The game restarts when you go back to the ranch."],
++    [["Move more"], ["Back to ranch", "leave"]]);
++  if (next === "leave") RanchApp.close();
 +}
 +
 +async function leave() {
@@ -1297,6 +1731,7 @@ index 0000000..b141c28
 +
 +/** Called by the app for the controller's buttons. */
 +function onButton(button) {
++  if (document.body.hidden) return;
 +  document.body.classList.add("pad");
 +  if (["up", "down", "left", "right"].includes(button)) return go(button);
 +  if (button === "a") {
@@ -1321,6 +1756,8 @@ index 0000000..b141c28
 +$("undo").onclick = () => { restore(history.pop()); picked.clear(); draw(); };
 +
 +(async () => {
++  await Look.ready;
++  document.body.hidden = false;
 +  const text = RanchApp.getRanchSave();
 +  try {
 +    if (!text) throw new Error("Play the game until it has saved once. Your ranch will show up here after that.");
@@ -1335,10 +1772,10 @@ index 0000000..b141c28
 +  ($("choose").disabled ? $("close") : $("choose")).focus();
 +})();
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..cd2fc0a 100644
+index 2ead4b5..4c2cd0c 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-@@ -282,6 +282,47 @@ object NativeLibrary {
+@@ -282,6 +282,55 @@ object NativeLibrary {
      @JvmStatic
      external fun SetCacheDirectory(directory: String)
  
@@ -1359,6 +1796,14 @@ index 2ead4b5..cd2fc0a 100644
 +    /** Works an icon of the game's own menu. See RanchPanel::Button for the numbers. */
 +    @JvmStatic
 +    external fun PressRanchButton(button: Int)
++
++    /** True once the player has asked for a DS in the game, and the game has saved. */
++    @JvmStatic
++    external fun IsRanchWaitingForDS(): Boolean
++
++    /** Goes from there back to the ranch. */
++    @JvmStatic
++    external fun LeaveRanchDS()
 +
 +    /** Stops drawing the game's own menu while its buttons are on the panel. */
 +    @JvmStatic
@@ -1387,35 +1832,59 @@ index 2ead4b5..cd2fc0a 100644
      external fun GetCacheDirectory(): String
  
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
-index 8a1d8ad..28eec41 100644
+index 8a1d8ad..d03527b 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
-@@ -58,6 +58,7 @@ import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment
+@@ -58,6 +58,9 @@ import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment
  import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment.SaveOrLoad
  import org.dolphinemu.dolphinemu.overlay.InputOverlay
  import org.dolphinemu.dolphinemu.overlay.InputOverlayPointer
 +import org.dolphinemu.dolphinemu.ranch.BottomScreen
++import org.dolphinemu.dolphinemu.ranch.TransferActivity
++import org.dolphinemu.dolphinemu.ranch.TransferPrompt
  import org.dolphinemu.dolphinemu.ui.main.MainPresenter
  import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
  import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
-@@ -68,6 +69,7 @@ import org.dolphinemu.dolphinemu.utils.ThemeHelper
+@@ -68,6 +71,9 @@ import org.dolphinemu.dolphinemu.utils.ThemeHelper
  import kotlin.math.roundToInt
  
  class EmulationActivity : AppCompatActivity(), ThemeProvider {
 +    private val bottomScreen by lazy { BottomScreen(this) }
++    private val transferPrompt by lazy { TransferPrompt(this, ::stopForTransfer) }
++    private var isStoppingForTransfer = false
      private var emulationFragment: EmulationFragment? = null
  
      private lateinit var settings: Settings
-@@ -314,7 +316,13 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
+@@ -314,7 +320,33 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
          DolphinSensorEventListener.setDeviceRotation(windowManager.defaultDisplay.rotation)
      }
  
 +    override fun onStart() {
 +        super.onStart()
 +        bottomScreen.start()
++        transferPrompt.start()
++    }
++
++    /**
++     * Pokémon are only moved while the game isn't running. It still has the ranch from before in
++     * memory, and would save that over the new one.
++     */
++    private fun stopForTransfer() {
++        isStoppingForTransfer = true
++        emulationFragment!!.stopEmulation()
++    }
++
++    // Called once the game has stopped completely.
++    override fun finish() {
++        if (isStoppingForTransfer) {
++            isStoppingForTransfer = false
++            TransferActivity.launchFromGame(this)
++        }
++        super.finish()
 +    }
 +
      override fun onStop() {
++        transferPrompt.stop()
 +        bottomScreen.stop()
          super.onStop()
          settings.saveSettings()
@@ -1434,10 +1903,10 @@ index 8edd5bd..2eb5103 100644
          Settings.SECTION_INI_CORE,
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..5cbb071
+index 0000000..2a2076a
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,189 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -1555,12 +2024,10 @@ index 0000000..5cbb071
 +                val button = findViewById<RanchButton>(id)
 +                button.art = picture
 +                button.setOnClickListener {
-+                    if (NativeLibrary.IsRunning())
++                    if (NativeLibrary.IsRunning() && !TransferPrompt.isAsking)
 +                        NativeLibrary.PressRanchButton(index)
 +                }
 +            }
-+            // There's no DS to find from an emulated console.
-+            findViewById<View>(R.id.ranch_menu_ds).isEnabled = false
 +            window?.let {
 +                // Touches still reach the panel, but keys stay with the game's window.
 +                it.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -2695,37 +3162,35 @@ index 0000000..30c9c2d
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt
 new file mode 100644
-index 0000000..1ca8f15
+index 0000000..b19eea9
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,171 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
 +
-+import android.annotation.SuppressLint
++import android.content.Context
++import android.content.Intent
 +import android.net.Uri
 +import android.os.Bundle
++import android.os.SystemClock
 +import android.util.Base64
 +import android.view.KeyEvent
 +import android.webkit.JavascriptInterface
-+import android.webkit.WebResourceRequest
-+import android.webkit.WebResourceResponse
 +import android.webkit.WebView
-+import android.webkit.WebViewClient
 +import androidx.activity.addCallback
 +import androidx.activity.result.contract.ActivityResultContracts
 +import androidx.appcompat.app.AppCompatActivity
 +import androidx.core.view.WindowCompat
 +import androidx.core.view.WindowInsetsCompat
 +import androidx.core.view.WindowInsetsControllerCompat
-+import java.io.ByteArrayInputStream
 +import java.io.File
 +import java.io.IOException
-+import java.io.InputStream
 +import kotlin.concurrent.thread
 +import org.dolphinemu.dolphinemu.NativeLibrary
 +import org.dolphinemu.dolphinemu.R
++import org.dolphinemu.dolphinemu.activities.EmulationActivity
 +import org.dolphinemu.dolphinemu.utils.ContentHandler
 +import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 +import org.dolphinemu.dolphinemu.utils.RanchGame
@@ -2738,6 +3203,7 @@ index 0000000..1ca8f15
 +class TransferActivity : AppCompatActivity() {
 +    private lateinit var page: WebView
 +    private lateinit var files: TransferFiles
++    private val isFromGame by lazy { intent.getBooleanExtra(EXTRA_FROM_GAME, false) }
 +
 +    private val requestSave =
 +        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -2745,28 +3211,23 @@ index 0000000..1ca8f15
 +                openGame(uri)
 +        }
 +
-+    @SuppressLint("SetJavaScriptEnabled")
 +    override fun onCreate(savedInstanceState: Bundle?) {
 +        super.onCreate(savedInstanceState)
-+        if (!DirectoryInitialization.areDolphinDirectoriesReady() || NativeLibrary.IsRunning()) {
++        val isReady = DirectoryInitialization.areDolphinDirectoriesReady()
++        if (!isReady || NativeLibrary.IsRunning() && !isFromGame) {
 +            finish()
 +            return
 +        }
 +        files = TransferFiles(contentResolver, File(DirectoryInitialization.getUserDirectory()))
 +
-+        page = WebView(this)
++        page = TransferPage.create(this, Bridge())
 +        page.setBackgroundColor(getColor(R.color.ranch_night))
-+        page.settings.javaScriptEnabled = true
-+        page.settings.allowFileAccess = false
-+        page.settings.allowContentAccess = false
-+        page.webViewClient = PageClient()
-+        page.addJavascriptInterface(Bridge(), "RanchApp")
 +        setContentView(page)
 +        WindowCompat.getInsetsController(window, page).apply {
 +            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 +            hide(WindowInsetsCompat.Type.systemBars())
 +        }
-+        page.loadUrl("${ORIGIN}index.html")
++        page.loadUrl(TransferPage.TRANSFER)
 +
 +        // Gestures don't arrive as a key.
 +        onBackPressedDispatcher.addCallback(this) { run("onButton('b')") }
@@ -2780,14 +3241,18 @@ index 0000000..1ca8f15
 +
 +    /** The page works the same with a controller, so the buttons go there. */
 +    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-+        val button = BUTTONS[event.keyCode]
-+        if (button == null || !::page.isInitialized)
++        if (event.keyCode !in TransferPage.KEYS || !::page.isInitialized)
 +            return super.dispatchKeyEvent(event)
-+        // Holding a direction keeps moving. Anything else counts once.
-+        val isDirection = button in DIRECTIONS
-+        if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || isDirection))
-+            run("onButton('$button')")
++        TransferPage.getButtonScript(event)?.let { run(it) }
 +        return true
++    }
++
++    private fun leave() {
++        if (isFinishing)
++            return
++        if (isFromGame)
++            EmulationActivity.launch(this, RanchGame.getFile(this).path, false)
++        finish()
 +    }
 +
 +    private fun run(script: String) = page.evaluateJavascript(script, null)
@@ -2815,10 +3280,14 @@ index 0000000..1ca8f15
 +        /** The ranch save, or an empty string if the game hasn't made one yet. */
 +        @JavascriptInterface
 +        fun getRanchSave(): String = try {
-+            files.openRanch()?.let(::encode) ?: ""
++            if (waitUntilStopped()) files.openRanch()?.let(::encode) ?: "" else ""
 +        } catch (_: IOException) {
 +            ""
 +        }
++
++        /** Whether the game starts again when this closes. */
++        @JavascriptInterface
++        fun isFromGame(): Boolean = this@TransferActivity.isFromGame
 +
 +        @JavascriptInterface
 +        fun hasGen5(): Boolean = RanchGame.isGen5On(this@TransferActivity)
@@ -2842,88 +3311,56 @@ index 0000000..1ca8f15
 +        }
 +
 +        @JavascriptInterface
-+        fun close() = runOnUiThread { finish() }
-+    }
++        fun close() = runOnUiThread { leave() }
 +
-+    /** Serves the page from the app itself. Nothing is ever loaded from the internet. */
-+    private inner class PageClient : WebViewClient() {
-+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-+
-+        override fun shouldInterceptRequest(
-+            view: WebView, request: WebResourceRequest
-+        ): WebResourceResponse {
-+            val url = request.url.toString()
-+            val name = url.removePrefix(ORIGIN)
-+            val content: InputStream? = try {
-+                when {
-+                    !url.startsWith(ORIGIN) -> null
-+                    PICTURE_NAME.matches(name) ->
-+                        File(TransferArt.getDirectory(this@TransferActivity), name.removePrefix("art/"))
-+                            .takeIf { it.isFile }?.inputStream()
-+                    PAGE_NAME.matches(name) -> assets.open("transfer/$name")
-+                    else -> null
-+                }
-+            } catch (_: IOException) {
-+                null
++        private fun waitUntilStopped(): Boolean {
++            val end = SystemClock.elapsedRealtime() + STOP_WAIT_MS
++            while (!NativeLibrary.IsUninitialized()) {
++                if (SystemClock.elapsedRealtime() > end)
++                    return false
++                Thread.sleep(STOP_CHECK_MS)
 +            }
-+            if (content == null) {
-+                return WebResourceResponse(
-+                    "text/plain", "utf-8", 404, "Not Found", emptyMap(),
-+                    ByteArrayInputStream(ByteArray(0))
-+                )
-+            }
-+            val type = when (name.substringAfterLast('.')) {
-+                "html" -> "text/html"
-+                "js" -> "text/javascript"
-+                "css" -> "text/css"
-+                else -> "image/png"
-+            }
-+            return WebResourceResponse(type, "utf-8", content)
++            return true
 +        }
 +    }
 +
-+    private companion object {
-+        /** Never looked up. It has to be https for the page to be allowed to calculate hashes. */
-+        const val ORIGIN = "https://transfer.invalid/"
++    companion object {
++        private const val EXTRA_FROM_GAME = "from_game"
++        private const val STOP_WAIT_MS = 10_000L
++        private const val STOP_CHECK_MS = 50L
 +
-+        val PICTURE_NAME = Regex("art/p\\d{3}_\\d{2}\\.png")
-+        val PAGE_NAME = Regex("[a-z_]+\\.(html|js|css)")
-+
-+        val DIRECTIONS = setOf("up", "down", "left", "right")
-+        val BUTTONS = mapOf(
-+            KeyEvent.KEYCODE_DPAD_UP to "up",
-+            KeyEvent.KEYCODE_DPAD_DOWN to "down",
-+            KeyEvent.KEYCODE_DPAD_LEFT to "left",
-+            KeyEvent.KEYCODE_DPAD_RIGHT to "right",
-+            KeyEvent.KEYCODE_BUTTON_A to "a",
-+            KeyEvent.KEYCODE_DPAD_CENTER to "a",
-+            KeyEvent.KEYCODE_BUTTON_B to "b",
-+            KeyEvent.KEYCODE_BACK to "b",
-+            KeyEvent.KEYCODE_BUTTON_L1 to "l",
-+            KeyEvent.KEYCODE_BUTTON_R1 to "r"
-+        )
++        /** For when the game has just been closed for this. It's started again afterwards. */
++        fun launchFromGame(context: Context) {
++            context.startActivity(
++                Intent(context, TransferActivity::class.java).putExtra(EXTRA_FROM_GAME, true)
++            )
++        }
 +    }
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt
 new file mode 100644
-index 0000000..9c5054b
+index 0000000..c1366b1
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,159 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
 +
 +import android.content.Context
 +import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Paint
 +import java.io.File
 +import java.io.IOException
 +import kotlin.concurrent.thread
 +import org.dolphinemu.dolphinemu.NativeLibrary
++import org.json.JSONArray
++import org.json.JSONObject
 +
 +/**
-+ * Keeps the game's Pokémon pictures for the transfer screen, which is used while the game isn't
-+ * running. They stay in private app storage, made from the player's own copy of the game.
++ * Keeps the game's pictures and lettering for the transfer screen, which is used while the game
++ * isn't running. They stay in private app storage, made from the player's own copy of the game.
 + */
 +object TransferArt {
 +    private const val VERSION = 1
@@ -2931,11 +3368,28 @@ index 0000000..9c5054b
 +    private const val LAST_FORM = 27
 +    private const val FIRST_GEN5_SPECIES = 494
 +
++    /** Written last, so the pages know that the rest is there. */
++    private const val LOOK_INDEX = "ui_look.json"
++    private const val LOOK_VERSION = 1
++
++    private val LOOK_PICTURES = listOf(
++        "window_ita", "window_paper", "window_pin", "button_normal", "button_hover", "button_left",
++        "button_right", "icon_ds", "icon_farm", "icon_back", "icon_x", "icon_32_ball", "ill_ds",
++        "cursor_main"
++    )
++    private val LOOK_LETTERS =
++        (('!'..'~') + ('¡'..'ÿ') + "♂♀★…’‘“”–—".toList()).filter { it != '\u00AD' }
++
++    /** Letters are drawn with this much room on either side. */
++    private const val LETTER_MARGIN = 4
++    private const val LETTERS_PER_ROW = 20
++
 +    fun getDirectory(context: Context): File = File(context.filesDir, "ranch/art")
 +
 +    /** Saves the pictures the first time, and again once the Gen 5 ones are there as well. */
 +    fun save(context: Context) {
 +        thread(name = "TransferArt") {
++            saveLook(context)
 +            try {
 +                saveAll(getDirectory(context))
 +            } catch (_: IOException) {
@@ -2943,6 +3397,89 @@ index 0000000..9c5054b
 +            }
 +        }
 +    }
++
++    /** Saves the frames, buttons and lettering. This only takes a moment. */
++    @Synchronized
++    fun saveLook(context: Context) {
++        val directory = getDirectory(context)
++        val index = File(directory, LOOK_INDEX)
++        try {
++            if (!NativeLibrary.IsRanchArtReady() || isLookSaved(index))
++                return
++            if (!directory.isDirectory && !directory.mkdirs())
++                throw IOException("Cannot create $directory")
++            for (name in LOOK_PICTURES) {
++                val picture = RanchArt.toBitmap(NativeLibrary.GetRanchArt("$name.tpl"))
++                    ?: throw IOException("The game has no $name")
++                write(File(directory, "ui_$name.png"), picture)
++            }
++            write(File(directory, "ui_ball.png"), joinBall())
++
++            val look = JSONObject().put("version", LOOK_VERSION)
++            RanchArt.Font.entries.forEach { font ->
++                val name = font.name.lowercase()
++                look.put(name, saveLetters(File(directory, "ui_$name.png"), font))
++            }
++            index.writeText(look.toString())
++        } catch (_: IOException) {
++            // The transfer screen has a plain look as well.
++        }
++    }
++
++    private fun isLookSaved(index: File): Boolean = try {
++        index.isFile && JSONObject(index.readText()).optInt("version") == LOOK_VERSION
++    } catch (_: org.json.JSONException) {
++        false
++    }
++
++    /** The game only has a quarter of its faint ball. */
++    private fun joinBall(): Bitmap {
++        val quarter = RanchArt.toBitmap(NativeLibrary.GetRanchArt("ball_w_l.tpl"))
++            ?: throw IOException("The game has no ball")
++        val ball =
++            Bitmap.createBitmap(quarter.width * 2, quarter.height * 2, Bitmap.Config.ARGB_8888)
++        val canvas = Canvas(ball)
++        for (x in intArrayOf(1, -1)) {
++            for (y in intArrayOf(1, -1)) {
++                canvas.save()
++                canvas.scale(
++                    x.toFloat(), y.toFloat(), quarter.width.toFloat(), quarter.height.toFloat()
++                )
++                canvas.drawBitmap(quarter, 0f, 0f, null as Paint?)
++                canvas.restore()
++            }
++        }
++        return ball
++    }
++
++    /** Puts a font in one picture. Returns where each letter is, and how far it moves the next. */
++    private fun saveLetters(file: File, font: RanchArt.Font): JSONObject {
++        fun draw(letter: Char) =
++            RanchArt.toBitmap(NativeLibrary.GetRanchText(font.ordinal, letter.toString()))
++                ?: throw IOException("The game has no letter $letter")
++
++        val letters = LOOK_LETTERS.map { it to draw(it) }
++        val width = letters.maxOf { it.second.width }
++        val height = letters.maxOf { it.second.height }
++        val rows = (letters.size + LETTERS_PER_ROW - 1) / LETTERS_PER_ROW
++        val sheet =
++            Bitmap.createBitmap(width * LETTERS_PER_ROW, height * rows, Bitmap.Config.ARGB_8888)
++        val canvas = Canvas(sheet)
++        val places = JSONObject()
++        letters.forEachIndexed { index, (letter, picture) ->
++            val left = index % LETTERS_PER_ROW * width
++            val top = index / LETTERS_PER_ROW * height
++            canvas.drawBitmap(picture, left.toFloat(), top.toFloat(), null as Paint?)
++            val advance = picture.width - LETTER_MARGIN * 2
++            places.put(letter.toString(), JSONArray(listOf(index, advance)))
++        }
++        write(file, sheet)
++        return JSONObject().put("width", width).put("height", height)
++            .put("perRow", LETTERS_PER_ROW).put("margin", LETTER_MARGIN).put("letters", places)
++    }
++
++    private fun write(file: File, picture: Bitmap) =
++        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
 +
 +    private fun saveAll(directory: File) {
 +        val hasGen5 = NativeLibrary.GetRanchPokemonPicture(FIRST_GEN5_SPECIES, 0) != null
@@ -2957,9 +3494,7 @@ index 0000000..9c5054b
 +            for (form in 0..LAST_FORM) {
 +                val picture = RanchArt.toBitmap(NativeLibrary.GetRanchPokemonPicture(species, form))
 +                    ?: continue
-+                File(directory, "p%03d_%02d.png".format(species, form)).outputStream().use {
-+                    picture.compress(Bitmap.CompressFormat.PNG, 100, it)
-+                }
++                write(File(directory, "p%03d_%02d.png".format(species, form)), picture)
 +            }
 +        }
 +        // The game can be closed halfway through, and then there's nothing left to read.
@@ -3093,6 +3628,235 @@ index 0000000..05bd9f4
 +        } finally {
 +            temporary.delete()
 +        }
++    }
++}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPage.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPage.kt
+new file mode 100644
+index 0000000..fc0ff43
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPage.kt
+@@ -0,0 +1,96 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.view.KeyEvent
++import android.webkit.WebResourceRequest
++import android.webkit.WebResourceResponse
++import android.webkit.WebView
++import android.webkit.WebViewClient
++import java.io.ByteArrayInputStream
++import java.io.File
++import java.io.IOException
++import java.io.InputStream
++
++/** The pages about transfers. They come from the app's assets, and the pictures from the game. */
++object TransferPage {
++    /** Never looked up. It has to be https for the page to be allowed to calculate hashes. */
++    private const val ORIGIN = "https://transfer.invalid/"
++    const val TRANSFER = "${ORIGIN}index.html"
++    const val PROMPT = "${ORIGIN}prompt.html"
++
++    private val PICTURE_NAME = Regex("art/(p\\d{3}_\\d{2}\\.png|ui_[a-z0-9_]+\\.(png|json))")
++    private val PAGE_NAME = Regex("[a-z_]+\\.(html|js|css)")
++
++    private val DIRECTIONS = setOf("up", "down", "left", "right")
++    val KEYS = mapOf(
++        KeyEvent.KEYCODE_DPAD_UP to "up",
++        KeyEvent.KEYCODE_DPAD_DOWN to "down",
++        KeyEvent.KEYCODE_DPAD_LEFT to "left",
++        KeyEvent.KEYCODE_DPAD_RIGHT to "right",
++        KeyEvent.KEYCODE_BUTTON_A to "a",
++        KeyEvent.KEYCODE_DPAD_CENTER to "a",
++        KeyEvent.KEYCODE_BUTTON_B to "b",
++        KeyEvent.KEYCODE_BACK to "b",
++        KeyEvent.KEYCODE_BUTTON_L1 to "l",
++        KeyEvent.KEYCODE_BUTTON_R1 to "r"
++    )
++
++    /** The page calls the methods of [bridge] as RanchApp. */
++    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
++    fun create(context: Context, bridge: Any): WebView = WebView(context).apply {
++        settings.javaScriptEnabled = true
++        settings.allowFileAccess = false
++        settings.allowContentAccess = false
++        webViewClient = PageClient(context.applicationContext)
++        addJavascriptInterface(bridge, "RanchApp")
++    }
++
++    /** What to run on the page for a button, or null if there's nothing to do. */
++    fun getButtonScript(event: KeyEvent): String? {
++        val button = KEYS[event.keyCode] ?: return null
++        // Holding a direction keeps moving. Anything else counts once.
++        val isNew = event.repeatCount == 0 || button in DIRECTIONS
++        return if (event.action == KeyEvent.ACTION_DOWN && isNew) "onButton('$button')" else null
++    }
++
++    /** Serves the pages from the app itself. Nothing is ever loaded from the internet. */
++    private class PageClient(private val context: Context) : WebViewClient() {
++        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
++
++        override fun shouldInterceptRequest(
++            view: WebView, request: WebResourceRequest
++        ): WebResourceResponse {
++            val url = request.url.toString()
++            val name = url.removePrefix(ORIGIN)
++            val content: InputStream? = try {
++                when {
++                    !url.startsWith(ORIGIN) -> null
++                    PICTURE_NAME.matches(name) ->
++                        File(TransferArt.getDirectory(context), name.removePrefix("art/"))
++                            .takeIf { it.isFile }?.inputStream()
++                    PAGE_NAME.matches(name) -> context.assets.open("transfer/$name")
++                    else -> null
++                }
++            } catch (_: IOException) {
++                null
++            }
++            if (content == null) {
++                return WebResourceResponse(
++                    "text/plain", "utf-8", 404, "Not Found", emptyMap(),
++                    ByteArrayInputStream(ByteArray(0))
++                )
++            }
++            val type = when (name.substringAfterLast('.')) {
++                "html" -> "text/html"
++                "js" -> "text/javascript"
++                "css" -> "text/css"
++                "json" -> "application/json"
++                else -> "image/png"
++            }
++            return WebResourceResponse(type, "utf-8", content)
++        }
++    }
++}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPrompt.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPrompt.kt
+new file mode 100644
+index 0000000..b236d07
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPrompt.kt
+@@ -0,0 +1,121 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.app.Activity
++import android.app.Dialog
++import android.graphics.Color
++import android.os.Handler
++import android.os.Looper
++import android.view.KeyEvent
++import android.view.ViewGroup
++import android.webkit.JavascriptInterface
++import android.webkit.WebView
++import androidx.core.view.WindowCompat
++import androidx.core.view.WindowInsetsCompat
++import androidx.core.view.WindowInsetsControllerCompat
++import org.dolphinemu.dolphinemu.NativeLibrary
++
++/**
++ * Notices when the player picks the DS in the game, from the game's own menu or the second screen,
++ * and asks whether to move Pokémon. The game has just saved by then.
++ *
++ * Call [start] from the activity's onStart and [stop] from its onStop.
++ */
++class TransferPrompt(private val activity: Activity, private val onTransfer: () -> Unit) {
++    private val handler = Handler(Looper.getMainLooper())
++    private var dialog: Dialog? = null
++    private var page: WebView? = null
++
++    private val check = object : Runnable {
++        override fun run() {
++            val isWaiting = NativeLibrary.IsRunning() && NativeLibrary.IsRanchWaitingForDS()
++            if (isWaiting && dialog == null)
++                show()
++            else if (!isWaiting && dialog != null)
++                dismiss()
++            handler.postDelayed(this, CHECK_MS)
++        }
++    }
++
++    fun start() {
++        handler.removeCallbacks(check)
++        handler.postDelayed(check, CHECK_MS)
++    }
++
++    fun stop() {
++        handler.removeCallbacks(check)
++        dismiss()
++    }
++
++    private fun show() {
++        // The page is drawn with the game's pictures, so they have to be there first.
++        TransferArt.saveLook(activity)
++
++        val newPage = TransferPage.create(activity, Bridge())
++        newPage.setBackgroundColor(Color.TRANSPARENT)
++        val newDialog = Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
++        newDialog.setCancelable(false)
++        newDialog.setContentView(
++            newPage, ViewGroup.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
++            )
++        )
++        newDialog.setOnKeyListener { _, _, event -> sendKey(newPage, event) }
++        newDialog.window?.let {
++            WindowCompat.setDecorFitsSystemWindows(it, false)
++            WindowInsetsControllerCompat(it, newPage).apply {
++                hide(WindowInsetsCompat.Type.systemBars())
++                systemBarsBehavior =
++                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
++            }
++        }
++        newPage.loadUrl(TransferPage.PROMPT)
++        newDialog.show()
++        dialog = newDialog
++        page = newPage
++        isAsking = true
++    }
++
++    private fun sendKey(target: WebView, event: KeyEvent): Boolean {
++        val script = TransferPage.getButtonScript(event) ?: return event.keyCode in TransferPage.KEYS
++        target.evaluateJavascript(script, null)
++        return true
++    }
++
++    private fun dismiss() {
++        isAsking = false
++        dialog?.dismiss()
++        dialog = null
++        page?.destroy()
++        page = null
++    }
++
++    private fun answer(isTransfer: Boolean) {
++        if (dialog == null)
++            return
++        if (isTransfer) {
++            // Nothing else to ask. The question stays up until the game has closed.
++            handler.removeCallbacks(check)
++            onTransfer()
++        } else {
++            NativeLibrary.LeaveRanchDS()
++            dismiss()
++        }
++    }
++
++    private inner class Bridge {
++        @JavascriptInterface
++        fun answer(isTransfer: Boolean) {
++            handler.post { this@TransferPrompt.answer(isTransfer) }
++        }
++    }
++
++    companion object {
++        private const val CHECK_MS = 250L
++
++        /** The second screen's buttons wait while this is on. */
++        var isAsking = false
++            private set
 +    }
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
@@ -12308,7 +13072,7 @@ index a15eb5c..2fe8526 100644
 +add_library(ranchgen5 SHARED RanchGen5/ranchgen5.c)
 +set_target_properties(ranchgen5 PROPERTIES C_VISIBILITY_PRESET hidden)
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..65391df 100644
+index a5048e0..23bf45d 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -12362,7 +13126,7 @@ index a5048e0..65391df 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +376,91 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +376,102 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -12390,6 +13154,17 @@ index a5048e0..65391df 100644
 +                                                                                    jint button)
 +{
 +  RanchPanel::Press(static_cast<RanchPanel::Button>(button));
++}
++
++JNIEXPORT jboolean JNICALL
++Java_org_dolphinemu_dolphinemu_NativeLibrary_IsRanchWaitingForDS(JNIEnv*, jclass)
++{
++  return static_cast<jboolean>(RanchPanel::IsWaitingForDS());
++}
++
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_LeaveRanchDS(JNIEnv*, jclass)
++{
++  RanchPanel::LeaveDS();
 +}
 +
 +JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetRanchPanelShowing(
@@ -12454,7 +13229,7 @@ index a5048e0..65391df 100644
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +645,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +656,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -12573,7 +13348,7 @@ index a5048e0..65391df 100644
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +777,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +788,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -13467,10 +14242,10 @@ index 128301d..76e3fe1 100644
    Gecko::Shutdown();
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..47a2c2a
+index 0000000..6837bae
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,1586 @@
+@@ -0,0 +1,1692 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -14934,7 +15709,105 @@ index 0000000..47a2c2a
 +    s_was_down[control] = IsDown(control);
 +  }
 +}
++
++// The game saves when its DS icon is pressed, and then shows a page that waits for A. After that it
++// looks for a DS until the exit is pressed.
++Finder s_ds_page_finder{0x100000};
++Finder s_ds_prompt_finder{0x100000};
++std::atomic<bool> s_is_waiting_for_ds{false};
++std::atomic<bool> s_is_leaving_ds{false};
++int s_ds_prompt_fields = 0;
++int s_ds_leave_field = 0;
++int s_ds_step_field = 0;
++int s_ds_exit_wait = 0;
++
++// Closed pages stay in memory for a while, but they're taken out of their layout.
++bool IsShowingIn(const Reader& reader, u32 name, std::string_view parent_text)
++{
++  const u32 parent = reader.Read(name + PANE_PARENT);
++  return parent != 0 && reader.HasText(parent + PANE_TO_NAME, parent_text) &&
++         (reader.Read8(name + PANE_FLAGS) & PANE_VISIBLE) != 0;
++}
++
++void UpdateLeavingDS(bool is_in_screen, bool is_page_open, bool is_prompt_ready)
++{
++  constexpr int MAX_LEAVE_FIELDS = 1800;
++  constexpr int PAGE_PERIOD_FIELDS = 60;
++  constexpr int EXIT_PERIOD_FIELDS = 60;
++  if (!is_in_screen || ++s_ds_leave_field >= MAX_LEAVE_FIELDS)
++  {
++    s_ds_leave_field = 0;
++    s_ds_step_field = 0;
++    s_ds_exit_wait = 0;
++    ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
++    s_is_leaving_ds = false;
++    return;
++  }
++  // The exit is pressed like the panel's buttons are.
++  if (s_pressed >= 0)
++  {
++    s_ds_step_field = 0;
++    s_ds_exit_wait = 0;
++    return;
++  }
++  const int field = s_ds_step_field++;
++  const bool is_pressing = is_prompt_ready && field % PAGE_PERIOD_FIELDS < PRESS_FIELDS;
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_A_BUTTON, is_pressing ? 1.0 : 0.0);
++  if (is_page_open)
++    s_ds_exit_wait = 0;
++  else if (++s_ds_exit_wait >= EXIT_PERIOD_FIELDS)
++    Press(Button::Back);
++}
++
++void UpdateDS(const Reader& reader, const Menu& menu)
++{
++  const bool is_in_screen = menu.IsFound() && !menu.IsAvailable(Menu::MENU);
++  bool is_page_open = false;
++  bool is_prompt_ready = false;
++  if (is_in_screen)
++  {
++    is_page_open = s_ds_page_finder
++                       .Get(MEM1, reader.GetMem1Size(),
++                            [&](u32 address) {
++                              return reader.HasText(address, "window_black") &&
++                                     IsShowingIn(reader, address, "RootPane");
++                            })
++                       .has_value();
++  }
++  if (is_page_open)
++  {
++    is_prompt_ready =
++        s_ds_prompt_finder
++            .Get(MEM1, reader.GetMem1Size(),
++                 [&](u32 address) {
++                   return reader.HasText(address, "a") && IsShowingIn(reader, address, "root") &&
++                          IsShowingIn(reader, reader.Read(address + PANE_PARENT) + PANE_TO_NAME,
++                                      "RootPane") &&
++                          reader.Read8(address + PANE_GLOBAL_ALPHA) == 0xFF;
++                 })
++            .has_value();
++  }
++
++  // Long enough to be sure that the page has settled.
++  constexpr int PROMPT_FIELDS = 20;
++  s_ds_prompt_fields = is_prompt_ready ? s_ds_prompt_fields + 1 : 0;
++  s_is_waiting_for_ds = s_ds_prompt_fields >= PROMPT_FIELDS && !s_is_leaving_ds;
++
++  if (s_is_leaving_ds)
++    UpdateLeavingDS(is_in_screen, is_page_open, is_prompt_ready);
++}
 +}  // namespace
++
++bool IsWaitingForDS()
++{
++  return s_is_waiting_for_ds;
++}
++
++void LeaveDS()
++{
++  if (s_is_waiting_for_ds.exchange(false))
++    s_is_leaving_ds = true;
++}
 +
 +void Press(Button button)
 +{
@@ -14987,7 +15860,7 @@ index 0000000..47a2c2a
 +
 +void Reset()
 +{
-+  if (s_pressed.exchange(-1) >= 0)
++  if (s_pressed.exchange(-1) >= 0 || s_is_leaving_ds.exchange(false))
 +    ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
 +  s_press_field = 0;
 +  for (size_t i = 0; i < s_is_captured.size(); ++i)
@@ -15007,6 +15880,13 @@ index 0000000..47a2c2a
 +  s_save_finder.Reset();
 +  s_menu_finder.Reset();
 +  s_count_finder.Reset();
++  s_ds_page_finder.Reset();
++  s_ds_prompt_finder.Reset();
++  s_is_waiting_for_ds = false;
++  s_ds_prompt_fields = 0;
++  s_ds_leave_field = 0;
++  s_ds_step_field = 0;
++  s_ds_exit_wait = 0;
 +  std::lock_guard lock(s_state_mutex);
 +  s_state = {};
 +  for (ArchiveSlot& slot : s_archives)
@@ -15029,6 +15909,7 @@ index 0000000..47a2c2a
 +      s_navigation == Navigation::Closing || (is_panel_showing && s_navigation != Navigation::Menu);
 +  menu.SetHidden(is_hidden);
 +  SetCountHidden(reader, is_hidden);
++  UpdateDS(reader, menu);
 +  UpdatePress(menu);
 +
 +  // The menu isn't always there to look at, so the last thing it showed is kept.
@@ -15059,10 +15940,10 @@ index 0000000..47a2c2a
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchPanel.h b/Source/Core/Core/Cheats/RanchPanel.h
 new file mode 100644
-index 0000000..34a7bcd
+index 0000000..fd7d2a3
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.h
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,106 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -15132,10 +16013,17 @@ index 0000000..34a7bcd
 +  Mode mode = Mode::None;
 +};
 +
-+// Works an icon of the game's own menu: points the first Wii Remote at it, waits for it to slide in,
-+// presses A and puts the cursor back in the middle. Nothing is pressed if the icon doesn't come.
-+// Ignored while another press is still running.
++// Works an icon of the game's own menu: points the first Wii Remote at it, waits for it to slide
++// in, presses A and puts the cursor back in the middle. Nothing is pressed if the icon doesn't
++// come. Ignored while another press is still running.
 +void Press(Button button);
++
++// True once the player has asked for a DS and the game has saved. It stays on that page until it's
++// told to go on.
++bool IsWaitingForDS();
++
++// Goes back to the ranch from there.
++void LeaveDS();
 +
 +// While a panel is showing, the game's own menu isn't drawn.
 +void SetPanelShowing(bool is_showing);

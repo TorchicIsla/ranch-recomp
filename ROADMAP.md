@@ -14,7 +14,8 @@
    other screen. The right stick works the camera in Free Mode. Tested on desktop with both versions of the game. Still to check
    on the AYN Thor.
 6. **Transfer Pokémon.** *In progress.* Moves Pokémon between the ranch and DS saves, both ways. Tested with the real game on
-   desktop, with DS saves built for the purpose. Still to check with saves from real Gen 4 games.
+   desktop, with DS saves built for the purpose. The DS button in the game opens it too, and the screen has the game's own look.
+   Still to check on the AYN Thor, and with saves from real Gen 4 games.
 
 Steps 4 to 6 all need the game's Pokémon data mapped out in memory first.
 
