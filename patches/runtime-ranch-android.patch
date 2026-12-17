@@ -3339,10 +3339,10 @@ index 0000000..b19eea9
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt
 new file mode 100644
-index 0000000..c1366b1
+index 0000000..6fa06b2
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,162 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3370,7 +3370,7 @@ index 0000000..c1366b1
 +
 +    /** Written last, so the pages know that the rest is there. */
 +    private const val LOOK_INDEX = "ui_look.json"
-+    private const val LOOK_VERSION = 1
++    private const val LOOK_VERSION = 2
 +
 +    private val LOOK_PICTURES = listOf(
 +        "window_ita", "window_paper", "window_pin", "button_normal", "button_hover", "button_left",
@@ -3383,6 +3383,9 @@ index 0000000..c1366b1
 +    /** Letters are drawn with this much room on either side. */
 +    private const val LETTER_MARGIN = 4
 +    private const val LETTERS_PER_ROW = 20
++
++    /** Some letters fill their height, and would show up in the next row when drawn smaller. */
++    private const val ROW_GAP = 2
 +
 +    fun getDirectory(context: Context): File = File(context.filesDir, "ranch/art")
 +
@@ -3460,7 +3463,7 @@ index 0000000..c1366b1
 +
 +        val letters = LOOK_LETTERS.map { it to draw(it) }
 +        val width = letters.maxOf { it.second.width }
-+        val height = letters.maxOf { it.second.height }
++        val height = letters.maxOf { it.second.height } + ROW_GAP
 +        val rows = (letters.size + LETTERS_PER_ROW - 1) / LETTERS_PER_ROW
 +        val sheet =
 +            Bitmap.createBitmap(width * LETTERS_PER_ROW, height * rows, Bitmap.Config.ARGB_8888)
