@@ -3,9 +3,10 @@
 1. **Stability.** Saves survive updates, the controller preset feels right, and sessions of 30 minutes or more hold up.
    One crash during Hayley's introduction in desktop testing is still unexplained.
 2. **Open like a real game.** One-time setup, then straight into the ranch, with the project's own icon, title and home screen. *Done.*
-3. **Visuals.** *In progress.* Three times the original resolution by default, and a 60 FPS option for the ranch.
-   Widescreen needed no work, because the game already draws it. Still to check on the AYN Thor: whether it holds 60 FPS.
-   Anisotropic filtering stays off, because in desktop testing it turns part of the ground black.
+3. **Visuals.** *Done for now.* Three times the original resolution by default. Widescreen needed no work, because the game
+   already draws it. Anisotropic filtering stays off, because in desktop testing it turns part of the ground black.
+   60 FPS was tried and taken out: the ranch moves everything by a fixed amount per picture, so it ran at double speed. It would
+   need in-between pictures to be drawn instead.
 4. **Second screen.** *In progress.* The panel uses the game's own art and fonts, read from the running game. It shows the
    Pokémon the camera follows and how many live on the ranch, and its buttons work the game's menu, which is hidden on the
    main screen meanwhile. Still to check on the AYN Thor.

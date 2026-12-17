@@ -1365,38 +1365,17 @@ index 8a1d8ad..28eec41 100644
          settings.saveSettings()
      }
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
-index 8edd5bd..31605c3 100644
+index 8edd5bd..2eb5103 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
-@@ -96,6 +96,8 @@ enum class BooleanSetting(
+@@ -96,6 +96,7 @@ enum class BooleanSetting(
      ),
      MAIN_SYNC_GPU(Settings.FILE_DOLPHIN, Settings.SECTION_INI_CORE, "SyncGPU", false),
      MAIN_FAST_DISC_SPEED(Settings.FILE_DOLPHIN, Settings.SECTION_INI_CORE, "FastDiscSpeed", false),
 +    MAIN_RANCH_GEN5(Settings.FILE_DOLPHIN, Settings.SECTION_INI_CORE, "RanchGen5", true),
-+    MAIN_RANCH_60FPS(Settings.FILE_DOLPHIN, Settings.SECTION_INI_CORE, "Ranch60FPS", false),
      MAIN_OVERCLOCK_ENABLE(
          Settings.FILE_DOLPHIN,
          Settings.SECTION_INI_CORE,
-diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/ui/SettingsFragmentPresenter.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/ui/SettingsFragmentPresenter.kt
-index 78e36f7..e997b7e 100644
---- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/ui/SettingsFragmentPresenter.kt
-+++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/ui/SettingsFragmentPresenter.kt
-@@ -1475,6 +1475,15 @@ class SettingsFragmentPresenter(
-     }
- 
-     private fun addGraphicsSettings(sl: ArrayList<SettingsItem>) {
-+        sl.add(HeaderSetting(context, R.string.ranch_title, 0))
-+        sl.add(
-+            SwitchSetting(
-+                context,
-+                BooleanSetting.MAIN_RANCH_60FPS,
-+                R.string.ranch_60fps,
-+                R.string.ranch_60fps_description
-+            )
-+        )
-         sl.add(HeaderSetting(context, R.string.graphics_general, 0))
-         sl.add(
-             StringSingleChoiceSetting(
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
 index 0000000..5cbb071
@@ -3967,10 +3946,10 @@ index 0000000..8b2cb6e
 +</layer-list>
 diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
 new file mode 100644
-index 0000000..d2df70f
+index 0000000..ef90662
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/values/ranch.xml
-@@ -0,0 +1,165 @@
+@@ -0,0 +1,163 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ranch_title" translatable="false">Ranch Recomp</string>
@@ -4003,8 +3982,6 @@ index 0000000..d2df70f
 +    <string name="ranch_bad_wad">That file isn\'t a WAD.</string>
 +    <string name="ranch_wrong_game">That WAD isn\'t My Pokémon Ranch.</string>
 +    <string name="ranch_copy_failed">The file couldn\'t be copied. Check that there\'s enough free space.</string>
-+    <string name="ranch_60fps">60 FPS ranch</string>
-+    <string name="ranch_60fps_description">Draws the ranch twice as often, at the same game speed. It needs about twice the processing power. If the game slows down, turn this off.</string>
 +    <string name="ranch_bottom_nothing_selected">No Pokémon in focus</string>
 +    <string name="ranch_bottom_select_hint">Select a Pokémon in the ranch to see it here</string>
 +    <string name="ranch_bottom_hayleys">Brought by Hayley</string>
@@ -4443,7 +4420,7 @@ index f08f826..910f0e1 100644
    return BootNANDTitle(system, wad.GetTMD().GetTitleId());
  }
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index f30654c..6edf000 100644
+index f30654c..96ff19c 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -392,6 +392,8 @@ add_library(core
@@ -4464,18 +4441,16 @@ index f30654c..6edf000 100644
    IOS/ES/TitleContents.cpp
    IOS/ES/TitleInformation.cpp
    IOS/ES/TitleManagement.cpp
-@@ -557,6 +561,10 @@ add_library(core
+@@ -557,6 +561,8 @@ add_library(core
    NetPlay/NetworkCaptureLogger.h
    Cheats/PatchEngine.cpp
    Cheats/PatchEngine.h
-+  Cheats/RanchFrameRate.cpp
-+  Cheats/RanchFrameRate.h
 +  Cheats/RanchPanel.cpp
 +  Cheats/RanchPanel.h
    PowerPC/BreakPoints.cpp
    PowerPC/BreakPoints.h
    PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp
-@@ -935,3 +943,13 @@ if(USE_RETRO_ACHIEVEMENTS)
+@@ -935,3 +941,13 @@ if(USE_RETRO_ACHIEVEMENTS)
      target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
    endif()
  endif()
@@ -4490,28 +4465,26 @@ index f30654c..6edf000 100644
 +  target_link_libraries(core PRIVATE recompcore_gxruntime_core)
 +endif()
 diff --git a/Source/Core/Core/Cheats/PatchEngine.cpp b/Source/Core/Core/Cheats/PatchEngine.cpp
-index 128301d..c40f9be 100644
+index 128301d..76e3fe1 100644
 --- a/Source/Core/Core/Cheats/PatchEngine.cpp
 +++ b/Source/Core/Core/Cheats/PatchEngine.cpp
-@@ -26,6 +26,8 @@
+@@ -26,6 +26,7 @@
  #include "Core/Achievements/AchievementManager.h"
  #include "Core/Cheats/ActionReplay.h"
  #include "Core/Cheats/CheatCodes.h"
-+#include "Core/Cheats/RanchFrameRate.h"
 +#include "Core/Cheats/RanchPanel.h"
  #include "Core/Config/SessionSettings.h"
  #include "Core/Config/ConfigManager.h"
  #include "Core/Core.h"
-@@ -343,6 +345,8 @@ bool ApplyFramePatches(Core::System& system)
+@@ -343,6 +344,7 @@ bool ApplyFramePatches(Core::System& system)
      return false;
    }
  
-+  RanchFrameRate::Apply(guard, SConfig::GetInstance().GetGameID());
 +  RanchPanel::Update(guard, SConfig::GetInstance().GetGameID());
    ApplyPatches(guard, s_on_frame);
    ApplyMemoryPatches(guard, s_on_frame_memory);
  
-@@ -355,6 +359,7 @@ bool ApplyFramePatches(Core::System& system)
+@@ -355,6 +357,7 @@ bool ApplyFramePatches(Core::System& system)
  
  void Shutdown()
  {
@@ -4519,79 +4492,6 @@ index 128301d..c40f9be 100644
    s_on_frame.clear();
    ActionReplay::ApplyCodes({}, "", 0);
    Gecko::Shutdown();
-diff --git a/Source/Core/Core/Cheats/RanchFrameRate.cpp b/Source/Core/Core/Cheats/RanchFrameRate.cpp
-new file mode 100644
-index 0000000..ccf87b9
---- /dev/null
-+++ b/Source/Core/Core/Cheats/RanchFrameRate.cpp
-@@ -0,0 +1,37 @@
-+// SPDX-License-Identifier: GPL-2.0-or-later
-+
-+#include "Core/Cheats/RanchFrameRate.h"
-+
-+#include "Common/CommonTypes.h"
-+#include "Core/Core.h"
-+#include "Core/PowerPC/JitInterface.h"
-+#include "Core/PowerPC/MMU.h"
-+#include "Core/PowerPC/PowerPC.h"
-+#include "Core/System.h"
-+
-+namespace RanchFrameRate
-+{
-+const Config::Info<bool> MAIN_RANCH_60FPS{{Config::System::Main, "Core", "Ranch60FPS"}, false};
-+
-+// The frame limiter's budget for one picture. One refresh counts as 50.
-+constexpr u32 LIMITER_ADDRESS = 0x802CD258;
-+constexpr u32 TWO_REFRESHES = 0x3B5A0064;  // addi r26, r26, 100
-+constexpr u32 ONE_REFRESH = 0x3B5A0032;    // addi r26, r26, 50
-+
-+void Apply(const Core::CPUThreadGuard& guard, std::string_view game_id)
-+{
-+  if (!game_id.starts_with("WBME"))
-+    return;
-+
-+  const u32 wanted = Config::Get(MAIN_RANCH_60FPS) ? ONE_REFRESH : TWO_REFRESHES;
-+  if (!PowerPC::MMU::HostIsRAMAddress(guard, LIMITER_ADDRESS))
-+    return;
-+  const u32 current = PowerPC::MMU::HostRead<u32>(guard, LIMITER_ADDRESS);
-+  if (current == wanted || (current != TWO_REFRESHES && current != ONE_REFRESH))
-+    return;
-+
-+  PowerPC::MMU::HostWrite<u32>(guard, wanted, LIMITER_ADDRESS);
-+  auto& system = guard.GetSystem();
-+  system.GetPowerPC().ScheduleInvalidateCacheThreadSafe(LIMITER_ADDRESS);
-+}
-+}  // namespace RanchFrameRate
-diff --git a/Source/Core/Core/Cheats/RanchFrameRate.h b/Source/Core/Core/Cheats/RanchFrameRate.h
-new file mode 100644
-index 0000000..b0380c5
---- /dev/null
-+++ b/Source/Core/Core/Cheats/RanchFrameRate.h
-@@ -0,0 +1,24 @@
-+// SPDX-License-Identifier: GPL-2.0-or-later
-+
-+#pragma once
-+
-+#include <string_view>
-+
-+#include "Common/Config/Config.h"
-+
-+namespace Core
-+{
-+class CPUThreadGuard;
-+}
-+
-+namespace RanchFrameRate
-+{
-+extern const Config::Info<bool> MAIN_RANCH_60FPS;
-+
-+// My Pokemon Ranch holds every picture for two screen refreshes, which gives 30 FPS. This changes
-+// the wait to one refresh when the setting is on, and back again when it's off. It does nothing
-+// unless the game's own instruction is at the expected address.
-+//
-+// Called once per field from the CPU thread.
-+void Apply(const Core::CPUThreadGuard& guard, std::string_view game_id);
-+}  // namespace RanchFrameRate
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
 index 0000000..13b152e
