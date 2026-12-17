@@ -67,7 +67,7 @@ is that Nunchuk's C button in the settings. A mapping set up by an older version
 changed by hand: those are never touched.
 
 Touch keeps working, and the stick carries on from wherever you last touched.
-The mapping can be changed in the app's Wii Remote settings.
+The mapping can be changed under Settings, Advanced, in the Wii Remote settings.
 
 The game is drawn at three times its original resolution unless you pick another one.
 
@@ -91,7 +91,13 @@ On a device with two screens, the second one shows the Pokémon the camera follo
 underneath work the game's own menu, which is hidden on the main screen meanwhile. The pictures and fonts are read from your
 own running game. The panel only works with the US version.
 
+### Settings
+
+**Settings** on the home screen has the few that matter for the ranch: resolution, smooth edges, FPS, the bottom screen, Gen 5,
+skipping the home screen and Dual Core. All of Dolphin's own settings are behind **Advanced**.
+
 ### Transfer Pokémon
+
 **Transfer** on the home screen, or **DS** in the game's own menu, moves Pokémon between your ranch and a save from Diamond,
 Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2. Close the game in your DS emulator first. Pokémon
 are moved, not copied, so both saves are written or neither is, and copies of both old saves go to `RanchBackups` in the
