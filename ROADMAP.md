@@ -10,7 +10,9 @@
 4. **Second screen.** *In progress.* The panel uses the game's own art and fonts, read from the running game. It shows the
    Pokémon the camera follows and how many live on the ranch, and its buttons work the game's menu, which is hidden on the
    main screen meanwhile. Still to check on the AYN Thor.
-5. **Native controls.** No cursor: D-pad menus first, then cycling through Pokémon with the shoulder buttons.
+5. **Native controls.** *In progress.* R1 opens the menu, and the D-pad moves between the game's own buttons there and on every
+   other screen. The right stick works the camera in Free Mode. Tested on desktop with both versions of the game. Still to check
+   on the AYN Thor.
 6. **Transfer Pokémon.** *In progress.* Moves Pokémon between the ranch and DS saves, both ways. Tested with the real game on
    desktop, with DS saves built for the purpose. Still to check with saves from real Gen 4 games.
 

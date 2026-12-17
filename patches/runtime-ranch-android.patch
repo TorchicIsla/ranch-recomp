@@ -4130,7 +4130,7 @@ index 4e618c9..80f27f2 100644
      <string name="grid_menu_import_nand_backup">Import BootMii NAND Backup</string>
      <string name="grid_menu_online_system_update">Perform Online System Update</string>
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..89c3eb8 100644
+index a5048e0..8ca5065 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -4340,7 +4340,7 @@ index a5048e0..89c3eb8 100644
 +  if (WiimoteEmu::ApplyPointerGamepadPreset(wiimote, g_controller_interface))
 +  {
 +    config->SaveConfig();
-+    Core::DisplayMessage("Controller ready: left stick moves the cursor, A selects", 6000);
++    Core::DisplayMessage("Controller ready: R1 opens the menu, the D-pad and A pick from it", 6000);
 +  }
 +}
 +
@@ -4494,10 +4494,10 @@ index 128301d..76e3fe1 100644
    Gecko::Shutdown();
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..13b152e
+index 0000000..82c5956
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,1075 @@
+@@ -0,0 +1,1581 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -4509,16 +4509,23 @@ index 0000000..13b152e
 +#include <map>
 +#include <mutex>
 +#include <optional>
++#include <set>
 +#include <span>
++#include <utility>
 +
 +#include <fmt/format.h>
 +
 +#include "Common/BitUtils.h"
++#include "Common/Contains.h"
 +#include "Common/StringUtil.h"
 +#include "Common/Swap.h"
 +#include "Core/Core.h"
 +#include "Core/HW/Memmap.h"
++#include "Core/HW/Wiimote.h"
++#include "Core/HW/WiimoteEmu/Extension/Nunchuk.h"
 +#include "Core/System.h"
++#include "InputCommon/ControllerEmu/Control/Control.h"
++#include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
 +#include "InputCommon/ControllerInterface/Touch/InputOverrider.h"
 +
 +namespace RanchPanel
@@ -4529,8 +4536,8 @@ index 0000000..13b152e
 +
 +// How long each part of a press takes, in fields.
 +constexpr int MAX_WAIT_FIELDS = 150;
-+// Other screens have an exit button in the same place as the menu's first icon. It isn't part of the
-+// menu, so there's nothing to wait for.
++// Other screens have an exit button in the same place as the menu's first icon. It isn't part of
++// the menu, so there's nothing to wait for.
 +constexpr int EXIT_WAIT_FIELDS = 70;
 +// The game lets the cursor glide, so it needs time to get there too.
 +constexpr int MIN_WAIT_FIELDS = 24;
@@ -4538,24 +4545,31 @@ index 0000000..13b152e
 +constexpr int PRESS_FIELDS = 8;
 +constexpr int RELEASE_FIELDS = 12;
 +
++// A place on the screen, as the game's layouts count it: from the middle, with up being positive.
 +struct Point
 +{
 +  double x;
 +  double y;
 +};
 +
-+// Fractions of the 16:9 picture.
++// Something that can be clicked, known by where its name is.
++struct Target
++{
++  u32 name;
++  Point point;
++};
++
 +constexpr std::array<Point, static_cast<size_t>(Button::Count)> ICONS = {{
-+    {0.135, 0.19},
-+    {0.135, 0.335},
-+    {0.135, 0.485},
-+    {0.135, 0.635},
-+    {0.135, 0.785},
-+    {0.874, 0.19},
-+    {0.874, 0.335},
-+    {0.874, 0.485},
-+    {0.874, 0.635},
-+    {0.874, 0.785},
++    {-240, 160},
++    {-240, 88},
++    {-240, 16},
++    {-240, -56},
++    {-240, -128},
++    {240, 160},
++    {240, 88},
++    {240, 16},
++    {240, -56},
++    {240, -128},
 +}};
 +
 +std::atomic<int> s_pressed{-1};
@@ -4605,10 +4619,15 @@ index 0000000..13b152e
 +constexpr int PANE_NEXT_TO_NAME = 0xB8;
 +constexpr int PANE_FIRST_CHILD = -0xA8;
 +constexpr int PANE_X = -0x90;
++constexpr int PANE_WIDTH = -0x70;
++constexpr int PANE_GLOBAL_X = -0x2C;
++constexpr int PANE_GLOBAL_Y = -0x1C;
 +constexpr int PANE_ALPHA = -0x04;
++constexpr int PANE_GLOBAL_ALPHA = -0x03;
 +constexpr int PANE_POSITION = -0x02;
 +constexpr int PANE_FLAGS = -0x01;
 +constexpr u8 PANE_POSITION_CENTER = 4;
++constexpr u8 PANE_VISIBLE = 1;
 +constexpr u8 PANE_PASSES_ALPHA = 2;
 +
 +// Goes through memory a piece at a time, so looking for something never costs a frame.
@@ -4617,8 +4636,7 @@ index 0000000..13b152e
 +public:
 +  explicit Finder(u32 piece) : m_piece(piece) {}
 +
-+  template <typename F>
-+  std::optional<u32> Get(u32 base, u32 size, F&& matches)
++  template <typename F> std::optional<u32> Get(u32 base, u32 size, F&& matches)
 +  {
 +    // The last place stays worth a look, because the game clears things while it works on them.
 +    if (m_found && matches(*m_found))
@@ -4652,7 +4670,7 @@ index 0000000..13b152e
 +
 +Finder s_focus_finder{0x200000};
 +Finder s_save_finder{0x200000};
-+Finder s_menu_finder{0x20000};  // Used for every field
++Finder s_menu_finder{0x20000};   // Used for every field
 +Finder s_count_finder{0x20000};  // Used for every field
 +
 +class Reader
@@ -4706,6 +4724,15 @@ index 0000000..13b152e
 +  {
 +    const u8* const data = Get(address, static_cast<u32>(text.size()) + 1);
 +    return data && std::equal(text.begin(), text.end(), data) && data[text.size()] == 0;
++  }
++
++  std::string_view GetText(u32 address, u32 max_size) const
++  {
++    const u8* const data = Get(address, max_size);
++    if (!data)
++      return {};
++    return {reinterpret_cast<const char*>(data),
++            static_cast<size_t>(std::find(data, data + max_size, 0) - data)};
 +  }
 +
 +private:
@@ -4902,15 +4929,37 @@ index 0000000..13b152e
 +
 +  bool IsFound() const { return m_panes[MENU] != 0; }
 +
++  // The name of the layout's root.
++  u32 GetRoot() const { return m_reader.Read(m_panes[MENU] + PANE_PARENT) + PANE_TO_NAME; }
++
++  // The icons that can be used, where they belong on the screen.
++  std::vector<Target> GetTargets() const
++  {
++    std::vector<Target> targets;
++    // The first icon leaves the game, so it's the last one to begin with.
++    for (const Pane pane :
++         {DS, BBS, OPTION, HELP, FREE_MODE, AUTO_MODE, DETAILS, ALBUM, CAMERA, LOOK, MENU, RETURN})
++    {
++      const bool is_optional =
++          pane == FREE_MODE || pane == AUTO_MODE || pane == MENU || pane == RETURN;
++      if (IsAvailable(pane) && (!is_optional || HasArrived(pane)))
++      {
++        targets.push_back({m_panes[pane],
++                           {m_reader.ReadFloat(m_panes[pane] + PANE_GLOBAL_X),
++                            m_reader.ReadFloat(m_panes[pane] + PANE_GLOBAL_Y)}});
++      }
++    }
++    return targets;
++  }
++
 +  void SetHidden(bool is_hidden) const { SetLayoutHidden(m_reader, m_panes[MENU], is_hidden); }
 +
 +private:
 +  u32 Next(u32 name) const { return m_reader.Read(name + PANE_NEXT) + PANE_NEXT_TO_NAME; }
 +
 +  static constexpr std::array<std::string_view, PANE_COUNT> NAMES = {
-+      "menu_root",     "ds_root",         "bbs_root",      "option_root",
-+      "help_root",     "freemode_root",   "normalmode_root", "uchiwake_root",
-+      "album_root",    "camera_root",     "look_root",     "return_root",
++      "menu_root",       "ds_root",       "bbs_root",   "option_root", "help_root", "freemode_root",
++      "normalmode_root", "uchiwake_root", "album_root", "camera_root", "look_root", "return_root",
 +  };
 +  const Reader& m_reader;
 +  std::array<u32, PANE_COUNT> m_panes{};
@@ -5029,7 +5078,8 @@ index 0000000..13b152e
 +  if (format == 1)
 +    return {scale(value >> 11, 31), scale((value >> 5) & 63, 63), scale(value & 31, 31), 255};
 +  if (value & 0x8000)
-+    return {scale((value >> 10) & 31, 31), scale((value >> 5) & 31, 31), scale(value & 31, 31), 255};
++    return {scale((value >> 10) & 31, 31), scale((value >> 5) & 31, 31), scale(value & 31, 31),
++            255};
 +  return {scale((value >> 8) & 15, 15), scale((value >> 4) & 15, 15), scale(value & 15, 15),
 +          scale((value >> 12) & 7, 7)};
 +}
@@ -5214,7 +5264,8 @@ index 0000000..13b152e
 +    int glyph_width = cell_width;
 +    int advance = cell_width;
 +    u32 widths = first_widths;
-+    for (int i = 0; i < MAX_SECTIONS && widths != 0; ++i, widths = resolve(archive.Read(widths + 4)))
++    for (int i = 0; i < MAX_SECTIONS && widths != 0;
++         ++i, widths = resolve(archive.Read(widths + 4)))
 +    {
 +      const u32 begin = archive.Read16(widths);
 +      if (glyph < begin || glyph > archive.Read16(widths + 2))
@@ -5335,10 +5386,9 @@ index 0000000..13b152e
 +
 +void ReadFocus(const Reader& reader, State* state)
 +{
-+  const auto focus =
-+      s_focus_finder.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
-+        return reader.Read(address) == FOCUS_VTABLE && reader.Read(address + FOCUS_SELF) == address;
-+      });
++  const auto focus = s_focus_finder.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
++    return reader.Read(address) == FOCUS_VTABLE && reader.Read(address + FOCUS_SELF) == address;
++  });
 +  if (!focus)
 +    return;
 +
@@ -5372,8 +5422,7 @@ index 0000000..13b152e
 +  state->form = data[0x40] >> 3;
 +  const u32 experience =
 +      data[0x10] | data[0x11] << 8 | data[0x12] << 16 | static_cast<u32>(data[0x13]) << 24;
-+  const u32 base_data =
-+      ReadLoadedAddress(reader, BASE_DATA_CODE) + state->species * BASE_DATA_SIZE;
++  const u32 base_data = ReadLoadedAddress(reader, BASE_DATA_CODE) + state->species * BASE_DATA_SIZE;
 +  // Hayley's Pokemon don't all have a level of their own.
 +  state->level =
 +      experience == 0 ? 0 : GetLevel(reader.Read8(base_data + BASE_DATA_GROWTH), experience);
@@ -5408,17 +5457,27 @@ index 0000000..13b152e
 +    state->pokemon_count = static_cast<int>(count);
 +}
 +
++// Where the picture sits in what the Wii Remote can point at. Measured with the game's cursor.
++constexpr double AIM_WIDTH = 428;
++constexpr double AIM_HEIGHT = 247;
++constexpr double AIM_MIDDLE = 39;
++
++Point GetAim(const Point& point)
++{
++  return {point.x / AIM_WIDTH, (point.y - AIM_MIDDLE) / AIM_HEIGHT};
++}
++
 +void SetCursor(const Point& point)
 +{
-+  // Where the picture sits in what the Wii Remote can point at.
-+  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_X, (point.x - 0.5) * 2 / 1.31);
-+  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_Y, (0.43 - point.y) * 2 / 1.03);
++  const Point aim = GetAim(point);
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_X, aim.x);
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_Y, aim.y);
 +}
 +
 +void EndPress()
 +{
 +  ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
-+  SetCursor({0.5, 0.5});
++  SetCursor({0, 0});
 +  s_press_field = 0;
 +  s_press_start = 0;
 +  s_pressed = -1;
@@ -5434,8 +5493,6 @@ index 0000000..13b152e
 +  const int field = s_press_field++;
 +  if (field == 0)
 +  {
-+    // On this thread, because it's the one that reads the Wii Remote.
-+    ciface::Touch::RegisterWiiInputOverrider(0);
 +    s_press_start = 0;
 +    s_arrived_fields = 0;
 +  }
@@ -5467,6 +5524,438 @@ index 0000000..13b152e
 +  const bool is_pressing = press_field >= 0 && press_field < PRESS_FIELDS;
 +  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_A_BUTTON, is_pressing ? 1.0 : 0.0);
 +}
++// Buttons for the game's menus. The game only knows a cursor there, so the D-pad makes the cursor
++// jump between the places that can be clicked. On the ranch itself the D-pad already swaps Pokemon,
++// and that's left alone: R1 opens the menu first. It's mapped to the Nunchuk's C button, which the
++// game uses for nothing but a second way to take a picture.
++constexpr ControlID MENU_BUTTON = ControlID::NUNCHUK_C_BUTTON;
++
++constexpr u32 BOUNDING_PANE_VTABLE = 0x805B4DE8;
++constexpr std::array<u32, 5> PANE_VTABLES = {0x805B4B58, 0x805B4C20, 0x805B4C98, 0x805B4D5C,
++                                             BOUNDING_PANE_VTABLE};
++// Where layouts can be. What comes before is the game's code.
++constexpr u32 LAYOUT_START = 0x700000;
++
++constexpr double HALF_WIDTH = 320;
++constexpr double HALF_HEIGHT = 240;
++
++constexpr int REPEAT_DELAY_FIELDS = 24;
++constexpr int REPEAT_FIELDS = 9;
++constexpr int AIM_FIELDS = 30;
++constexpr int CLOSE_FIELDS = 300;
++// The game puts its menu away when the cursor lies still for two seconds, which is too soon for a
++// D-pad. Until this much time has passed without a press, the cursor is nudged now and then.
++constexpr int IDLE_FIELDS = 900;
++constexpr int NUDGE_PERIOD_FIELDS = 70;
++constexpr int NUDGE_FIELDS = 8;
++constexpr double NUDGE = 10;
++
++Finder s_cursor_finder{0x40000};
++
++enum class Navigation
++{
++  Off,
++  Menu,
++  Closing,  // Keeps the menu out of sight until the game has put it away
++};
++
++Navigation s_navigation = Navigation::Off;
++int s_navigation_field = 0;
++bool s_has_menu_arrived = false;
++bool s_was_in_screen = false;
++std::array<bool, ControlID::NUMBER_OF_CONTROLS> s_is_captured{};
++std::array<bool, ControlID::NUMBER_OF_CONTROLS> s_was_down{};
++int s_direction_field = 0;
++std::optional<Target> s_target;
++int s_target_field = 0;
++Point s_target_seen{};
++Point s_aim{};  // What the cursor was last set to, as the control states
++std::vector<Target> s_targets;
++u32 s_last_icon = 0;
++
++Point GetPanePoint(const Reader& reader, u32 name)
++{
++  return {reader.ReadFloat(name + PANE_GLOBAL_X), reader.ReadFloat(name + PANE_GLOBAL_Y)};
++}
++
++// Finds the parts of layouts that can be clicked, by going through memory a piece at a time.
++class PaneList
++{
++public:
++  void Update(const Reader& reader)
++  {
++    constexpr u32 PIECE = 0x200000;
++    const u32 end = reader.GetMem1Size();
++    const u32 size = std::min(PIECE, end - m_offset);
++    const u8* const data = reader.Get(MEM1 + m_offset, size);
++    for (u32 i = 0; data && i < size; i += 4)
++    {
++      const u32 value = Common::swap32(data + i);
++      const u32 address = MEM1 + m_offset + i;
++      if (value == BOUNDING_PANE_VTABLE)
++      {
++        if (!Common::Contains(m_panes, address))
++          m_panes.push_back(address);
++      }
++      // Layouts come with more of them than a screen needs, such as arrows for a list that fits on
++      // one page. The game's buttons only point at those that are in use.
++      else if (value >= MEM1 + LAYOUT_START && value < MEM1 + end && value % PANE_ALIGNMENT == 0 &&
++               Common::Contains(m_panes, value) &&
++               !Common::Contains(PANE_VTABLES, reader.Read(address - PANE_PARENT_FIELD)))
++      {
++        m_used.insert(value);
++        m_seen.insert(value);
++      }
++    }
++    m_offset += size;
++    if (m_offset < end)
++      return;
++    m_offset = LAYOUT_START;
++    m_used = std::exchange(m_seen, {});
++    std::erase_if(m_panes, [&](u32 pane) { return reader.Read(pane) != BOUNDING_PANE_VTABLE; });
++  }
++
++  // What can be clicked right now, apart from what's on the ranch itself.
++  std::vector<Target> GetTargets(const Reader& reader, u32 menu_root) const
++  {
++    std::vector<Target> targets;
++    for (const u32 pane : m_used)
++    {
++      const u32 name = pane + PANE_TO_NAME;
++      if (IsTarget(reader, name, menu_root))
++        targets.push_back({name, GetPanePoint(reader, name)});
++    }
++    return targets;
++  }
++
++  bool IsTarget(const Reader& reader, u32 name, u32 menu_root) const
++  {
++    // Captions have one of these too, as wide as a line of text.
++    constexpr float CAPTION_WIDTH = 500;
++    const u32 pane = name - PANE_TO_NAME;
++    const Point point = GetPanePoint(reader, name);
++    if (!m_used.contains(pane) || reader.Read(pane) != BOUNDING_PANE_VTABLE ||
++        reader.Read8(name + PANE_GLOBAL_ALPHA) != 0xFF ||
++        reader.ReadFloat(name + PANE_WIDTH) >= CAPTION_WIDTH ||
++        !(std::abs(point.x) < HALF_WIDTH && std::abs(point.y) < HALF_HEIGHT))
++    {
++      return false;
++    }
++
++    constexpr int MAX_DEPTH = 16;
++    u32 piece = name;
++    for (int i = 0; i < MAX_DEPTH; ++i)
++    {
++      if ((reader.Read8(piece + PANE_FLAGS) & PANE_VISIBLE) == 0)
++        return false;
++      const u32 parent = reader.Read(piece + PANE_PARENT);
++      if (parent == 0)
++        break;
++      piece = parent + PANE_TO_NAME;
++    }
++    // The cursors are panes as well, one for each player.
++    return piece != menu_root && reader.HasText(piece, "RootPane") &&
++           !reader.GetText(name, 16).ends_with("_coll");
++  }
++
++  void Reset() { *this = {}; }
++
++private:
++  static constexpr u32 PANE_ALIGNMENT = 0x20;
++  static constexpr u32 PANE_PARENT_FIELD = PANE_TO_NAME + PANE_PARENT;
++
++  u32 m_offset = LAYOUT_START;
++  std::vector<u32> m_panes;
++  std::set<u32> m_used;
++  std::set<u32> m_seen;
++};
++
++PaneList s_panes;
++
++bool IsDown(ControlID control)
++{
++  // Straight from the mapping, so that it works whether or not the game has a Nunchuk connected.
++  if (control == MENU_BUTTON)
++  {
++    const auto* const buttons = Wiimote::GetNunchukGroup(0, WiimoteEmu::NunchukGroup::Buttons);
++    return buttons->controls[0]->GetState<bool>();
++  }
++  return ciface::Touch::GetControllerState(0, control) > 0.5;
++}
++
++// Keeps a button from the game. It's given back once the player lets go of it.
++void SetCaptured(ControlID control, bool is_captured)
++{
++  if (is_captured)
++  {
++    ciface::Touch::SetControlState(0, control, 0);
++    ciface::Touch::SetControlHeld(0, control, true);
++    s_is_captured[control] = true;
++  }
++  else if (s_is_captured[control] && !IsDown(control))
++  {
++    ciface::Touch::ClearControlState(0, control);
++    s_is_captured[control] = false;
++  }
++}
++
++bool WasPressed(ControlID control)
++{
++  return IsDown(control) && !s_was_down[control];
++}
++
++void Aim(const Point& aim)
++{
++  s_aim = aim;
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_X, aim.x);
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_Y, aim.y);
++}
++
++void PointAt(const Target& target)
++{
++  s_target = target;
++  s_target_field = 0;
++  Aim(GetAim(target.point));
++}
++
++void Nudge()
++{
++  const bool is_nudged =
++      s_navigation_field % NUDGE_PERIOD_FIELDS >= NUDGE_PERIOD_FIELDS - NUDGE_FIELDS;
++  const Point aim = GetAim(s_target->point);
++  Aim({aim.x + (is_nudged ? NUDGE / AIM_WIDTH : 0), aim.y});
++}
++
++// The stick or a touch takes the cursor over.
++bool HasPlayerTakenCursor()
++{
++  return ciface::Touch::GetOverrideState(0, ControlID::WIIMOTE_IR_X) != s_aim.x ||
++         ciface::Touch::GetOverrideState(0, ControlID::WIIMOTE_IR_Y) != s_aim.y;
++}
++
++std::optional<Point> GetCursor(const Reader& reader)
++{
++  const auto cursor = s_cursor_finder.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
++    return reader.HasText(address, "1_coll") &&
++           reader.Read(address - PANE_TO_NAME) == BOUNDING_PANE_VTABLE;
++  });
++  if (!cursor)
++    return std::nullopt;
++  // The fingertip is above the middle of the hand.
++  constexpr double FINGERTIP = 36;
++  const Point point = GetPanePoint(reader, *cursor);
++  return Point{point.x, point.y + FINGERTIP};
++}
++
++// Follows buttons that move, and makes up for a pointer that sits differently than expected, as it
++// does with the sensor bar set to the other side of the TV.
++void FollowTarget(const Reader& reader)
++{
++  const Point point = GetPanePoint(reader, s_target->name);
++  const bool is_still = point.x == s_target_seen.x && point.y == s_target_seen.y;
++  s_target_seen = point;
++  if (std::hypot(point.x - s_target->point.x, point.y - s_target->point.y) > 1)
++  {
++    // Not before it has stopped, since buttons also fly off the screen when it closes.
++    if (is_still)
++      PointAt({s_target->name, point});
++    return;
++  }
++  if (++s_target_field != AIM_FIELDS)
++    return;
++  const std::optional<Point> cursor = GetCursor(reader);
++  if (!cursor)
++    return;
++  const Point error{s_target->point.x - cursor->x, s_target->point.y - cursor->y};
++  const double distance = std::hypot(error.x, error.y);
++  if (distance > 6 && distance < 120)
++    Aim({s_aim.x + error.x / AIM_WIDTH, s_aim.y + error.y / AIM_HEIGHT});
++}
++
++// Moves to the next place in a direction, or to the nearest one when the cursor isn't on any yet.
++void Move(const Reader& reader, int x, int y)
++{
++  const Target* best = nullptr;
++  double best_distance = 0;
++  const Point from = s_target ? s_target->point : GetCursor(reader).value_or(Point{0, 0});
++  for (const Target& target : s_targets)
++  {
++    const double dx = target.point.x - from.x;
++    const double dy = target.point.y - from.y;
++    double distance = std::hypot(dx, dy);
++    if (s_target)
++    {
++      constexpr double MIN_DISTANCE = 8;
++      const double ahead = dx * x + dy * y;
++      const double aside = std::abs(dx * y + dy * x);
++      // Further off to the side is fine on the way up or down, which is how to get to the exit.
++      if (ahead < MIN_DISTANCE || aside > (y != 0 ? 4 : 1) * ahead)
++        continue;
++      // Staying in the same row or column matters more than how far away it is.
++      distance = ahead + 3 * aside;
++    }
++    if (!best || distance < best_distance)
++    {
++      best = &target;
++      best_distance = distance;
++    }
++  }
++  if (best)
++    PointAt(*best);
++  s_navigation_field = 0;
++}
++
++void UpdateDirections(const Reader& reader)
++{
++  struct Direction
++  {
++    ControlID control;
++    int x;
++    int y;
++  };
++  static constexpr std::array<Direction, 4> DIRECTIONS = {{
++      {ControlID::WIIMOTE_DPAD_UP, 0, 1},
++      {ControlID::WIIMOTE_DPAD_DOWN, 0, -1},
++      {ControlID::WIIMOTE_DPAD_LEFT, -1, 0},
++      {ControlID::WIIMOTE_DPAD_RIGHT, 1, 0},
++  }};
++  const bool is_active = !s_targets.empty();
++  bool is_any_down = false;
++  for (const Direction& direction : DIRECTIONS)
++  {
++    SetCaptured(direction.control, is_active);
++    if (!is_active || !IsDown(direction.control))
++      continue;
++    is_any_down = true;
++    const int repeat = s_direction_field - REPEAT_DELAY_FIELDS;
++    if (WasPressed(direction.control))
++    {
++      s_direction_field = 0;
++      Move(reader, direction.x, direction.y);
++    }
++    else if (repeat >= 0 && repeat % REPEAT_FIELDS == 0)
++    {
++      Move(reader, direction.x, direction.y);
++    }
++  }
++  if (is_any_down)
++    ++s_direction_field;
++}
++
++void CenterCursor()
++{
++  s_target.reset();
++  Aim(GetAim({0, 0}));
++}
++
++void SetNavigation(Navigation navigation)
++{
++  s_navigation = navigation;
++  s_navigation_field = 0;
++  s_has_menu_arrived = false;
++}
++
++void UpdateNavigation(const Reader& reader, const Menu& menu)
++{
++  // On this thread, because it's the one that reads the Wii Remote. The touch controls take it away
++  // again when they're closed.
++  ciface::Touch::RegisterWiiInputOverrider(0);
++  SetCaptured(MENU_BUTTON, true);
++
++  // The game dims its menu whenever something else has the screen.
++  const bool is_in_screen = menu.IsFound() && !menu.IsAvailable(Menu::MENU);
++  const bool is_pressing = s_pressed >= 0;
++  if (is_pressing || !menu.IsFound())
++  {
++    SetNavigation(Navigation::Off);
++    s_target.reset();
++    s_targets.clear();
++  }
++
++  if ((s_target || s_navigation != Navigation::Off) && HasPlayerTakenCursor())
++  {
++    s_target.reset();
++    SetNavigation(Navigation::Off);
++  }
++
++  if (is_in_screen && !is_pressing)
++  {
++    if (s_navigation != Navigation::Off)
++    {
++      SetNavigation(Navigation::Off);
++      CenterCursor();
++    }
++    s_panes.Update(reader);
++    s_targets = s_panes.GetTargets(reader, menu.GetRoot());
++    if (s_target && !s_panes.IsTarget(reader, s_target->name, menu.GetRoot()))
++      s_target.reset();
++  }
++  else if (s_navigation == Navigation::Off)
++  {
++    s_targets.clear();
++    if (s_was_in_screen && !HasPlayerTakenCursor())
++      CenterCursor();
++    s_target.reset();
++  }
++
++  if (menu.IsFound() && !is_in_screen && !is_pressing)
++  {
++    const bool has_arrived = menu.HasArrived(Menu::MENU) || menu.HasArrived(Menu::RETURN);
++    ++s_navigation_field;
++    if (s_navigation == Navigation::Menu)
++    {
++      s_targets = menu.GetTargets();
++      s_has_menu_arrived |= has_arrived;
++      const bool is_over =
++          s_navigation_field >= IDLE_FIELDS ||
++          (s_has_menu_arrived ? !has_arrived : s_navigation_field >= MAX_WAIT_FIELDS);
++      if (is_over || WasPressed(MENU_BUTTON) || WasPressed(ControlID::WIIMOTE_B_BUTTON))
++      {
++        if (s_target)
++          s_last_icon = s_target->name;
++        s_targets.clear();
++        CenterCursor();
++        SetNavigation(Navigation::Closing);
++      }
++    }
++    else if (WasPressed(MENU_BUTTON))
++    {
++      const std::vector<Target> targets = menu.GetTargets();
++      const auto last = std::ranges::find(targets, s_last_icon, &Target::name);
++      if (last != targets.end() || !targets.empty())
++      {
++        SetNavigation(Navigation::Menu);
++        PointAt(last != targets.end() ? *last : targets.front());
++      }
++    }
++    else if (s_navigation == Navigation::Closing &&
++             ((s_navigation_field >= SETTLE_FIELDS && !has_arrived) ||
++              s_navigation_field >= CLOSE_FIELDS))
++    {
++      SetNavigation(Navigation::Off);
++    }
++  }
++
++  UpdateDirections(reader);
++  SetCaptured(ControlID::WIIMOTE_B_BUTTON, s_navigation == Navigation::Menu);
++  if (s_target)
++  {
++    // Looking for the cursor takes a few fields the first time.
++    GetCursor(reader);
++    if (s_navigation == Navigation::Menu)
++      Nudge();
++    else
++      FollowTarget(reader);
++  }
++
++  s_was_in_screen = is_in_screen;
++  for (const ControlID control :
++       {MENU_BUTTON, ControlID::WIIMOTE_B_BUTTON, ControlID::WIIMOTE_DPAD_UP,
++        ControlID::WIIMOTE_DPAD_DOWN, ControlID::WIIMOTE_DPAD_LEFT, ControlID::WIIMOTE_DPAD_RIGHT})
++  {
++    s_was_down[control] = IsDown(control);
++  }
++}
 +}  // namespace
 +
 +void Press(Button button)
@@ -5497,8 +5986,9 @@ index 0000000..13b152e
 +std::shared_ptr<const Image> GetPokemonPicture(int species, int form)
 +{
 +  const auto archive = GetArchive(POKEMON_PICTURES);
-+  return archive ? ReadImage(*archive, archive->Find(fmt::format("p{:03}_{:02}.tpl", species, form))) :
-+                   nullptr;
++  return archive ?
++             ReadImage(*archive, archive->Find(fmt::format("p{:03}_{:02}.tpl", species, form))) :
++             nullptr;
 +}
 +
 +std::shared_ptr<const Image> GetText(Font font, std::string_view text)
@@ -5522,6 +6012,19 @@ index 0000000..13b152e
 +  if (s_pressed.exchange(-1) >= 0)
 +    ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
 +  s_press_field = 0;
++  for (size_t i = 0; i < s_is_captured.size(); ++i)
++  {
++    if (std::exchange(s_is_captured[i], false))
++      ciface::Touch::ClearControlState(0, static_cast<ControlID>(i));
++  }
++  s_was_down = {};
++  s_navigation = Navigation::Off;
++  s_was_in_screen = false;
++  s_target.reset();
++  s_targets.clear();
++  s_last_icon = 0;
++  s_panes.Reset();
++  s_cursor_finder.Reset();
 +  s_focus_finder.Reset();
 +  s_save_finder.Reset();
 +  s_menu_finder.Reset();
@@ -5543,8 +6046,11 @@ index 0000000..13b152e
 +  const Reader reader(guard.GetSystem().GetMemory());
 +  const Menu menu(reader);
 +  const bool is_panel_showing = s_is_panel_showing;
-+  menu.SetHidden(is_panel_showing);
-+  SetCountHidden(reader, is_panel_showing);
++  UpdateNavigation(reader, menu);
++  const bool is_hidden =
++      s_navigation == Navigation::Closing || (is_panel_showing && s_navigation != Navigation::Menu);
++  menu.SetHidden(is_hidden);
++  SetCountHidden(reader, is_hidden);
 +  UpdatePress(menu);
 +
 +  // The menu isn't always there to look at, so the last thing it showed is kept.
@@ -5680,10 +6186,10 @@ index 0000000..34a7bcd
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp
 new file mode 100644
-index 0000000..413ce95
+index 0000000..1b97f1c
 --- /dev/null
 +++ b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,214 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/HW/WiimoteEmu/GamepadPreset.h"
@@ -5697,9 +6203,12 @@ index 0000000..413ce95
 +#include <fmt/format.h>
 +#include <fmt/ranges.h>
 +
++#include "Core/HW/WiimoteEmu/Extension/Nunchuk.h"
++#include "Core/HW/WiimoteEmu/ExtensionPort.h"
 +#include "Core/HW/WiimoteEmu/WiimoteEmu.h"
 +#include "InputCommon/ControlReference/ControlReference.h"
 +#include "InputCommon/ControllerEmu/Control/Control.h"
++#include "InputCommon/ControllerEmu/ControlGroup/Attachments.h"
 +#include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
 +#include "InputCommon/ControllerEmu/ControlGroup/Cursor.h"
 +#include "InputCommon/ControllerInterface/ControllerInterface.h"
@@ -5742,10 +6251,9 @@ index 0000000..413ce95
 +
 +bool IsMapped(const ControllerEmu::ControlGroup& group, size_t count)
 +{
-+  return std::any_of(group.controls.begin(), group.controls.begin() + count,
-+                     [](const auto& control) {
-+                       return !control->control_ref->GetExpression().empty();
-+                     });
++  return std::any_of(
++      group.controls.begin(), group.controls.begin() + count,
++      [](const auto& control) { return !control->control_ref->GetExpression().empty(); });
 +}
 +
 +// Joins whichever of the named inputs the device has, so any one of them works.
@@ -5759,6 +6267,78 @@ index 0000000..413ce95
 +  }
 +  return fmt::format("{}", fmt::join(found, " | "));
 +}
++
++constexpr size_t DIRECTIONS = 4;
++constexpr int PLUS_BUTTON = 5;
++
++// Up, Down, Left, Right. The right stick used to work as a second D-pad.
++std::vector<std::string> GetDPadExpressions(const Device& gamepad, bool with_right_stick)
++{
++  const auto get = [&](std::string_view button, std::string hat, std::string stick) {
++    std::vector<std::string> names{std::string(button), std::move(hat)};
++    if (with_right_stick)
++      names.push_back(std::move(stick));
++    return AnyOf(gamepad, names);
++  };
++  return {get("Up", Minus(HAT_Y), Minus(RIGHT_STICK_Y)),
++          get("Down", Plus(HAT_Y), Plus(RIGHT_STICK_Y)),
++          get("Left", Minus(HAT_X), Minus(RIGHT_STICK_X)),
++          get("Right", Plus(HAT_X), Plus(RIGHT_STICK_X))};
++}
++
++// The preset as it was before the menu button and the camera stick, untouched by the player.
++bool IsFirstPreset(Wiimote& wiimote, const Device& gamepad)
++{
++  const auto& buttons = *wiimote.GetWiimoteGroup(WiimoteGroup::Buttons);
++  const auto& dpad = *wiimote.GetWiimoteGroup(WiimoteGroup::DPad);
++  const auto& attachments = static_cast<const ControllerEmu::Attachments&>(
++      *wiimote.GetWiimoteGroup(WiimoteGroup::Attachments));
++  if (attachments.GetSelectedAttachment() != ExtensionNumber::NONE ||
++      buttons.controls[PLUS_BUTTON]->control_ref->GetExpression() !=
++          AnyOf(gamepad, {"Button R1", "Start"}))
++  {
++    return false;
++  }
++  const std::vector<std::string> expressions = GetDPadExpressions(gamepad, true);
++  for (size_t i = 0; i < DIRECTIONS; ++i)
++  {
++    if (dpad.controls[i]->control_ref->GetExpression() != expressions[i])
++      return false;
++  }
++  return true;
++}
++
++// What's different from the first preset. A Nunchuk gives the right stick the camera, and its C
++// button stands for the menu button.
++void ApplyMenuAndCamera(Wiimote& wiimote, const Device& gamepad)
++{
++  wiimote.GetWiimoteGroup(WiimoteGroup::Buttons)
++      ->SetControlExpression(PLUS_BUTTON, AnyOf(gamepad, {"Start"}));
++
++  auto& dpad = *wiimote.GetWiimoteGroup(WiimoteGroup::DPad);
++  const std::vector<std::string> expressions = GetDPadExpressions(gamepad, false);
++  for (size_t i = 0; i < DIRECTIONS; ++i)
++    dpad.SetControlExpression(static_cast<int>(i), expressions[i]);
++
++  static_cast<ControllerEmu::Attachments&>(*wiimote.GetWiimoteGroup(WiimoteGroup::Attachments))
++      .SetSelectedAttachment(ExtensionNumber::NUNCHUK);
++  // C, Z
++  auto& nunchuk = *wiimote.GetNunchukGroup(NunchukGroup::Buttons);
++  nunchuk.SetControlExpression(0, AnyOf(gamepad, {"Button R1"}));
++  nunchuk.SetControlExpression(1, AnyOf(gamepad, {"Button R2", "Axis 18+", "Axis 22+"}));
++
++  auto& stick = *wiimote.GetNunchukGroup(NunchukGroup::Stick);
++  const std::vector<std::string> inputs = {Minus(RIGHT_STICK_Y), Plus(RIGHT_STICK_Y),
++                                           Minus(RIGHT_STICK_X), Plus(RIGHT_STICK_X)};
++  for (size_t i = 0; i < DIRECTIONS; ++i)
++  {
++    if (gamepad.FindInput(inputs[i]))
++    {
++      stick.SetControlExpression(static_cast<int>(i),
++                                 fmt::format("deadzone(`{}`, {})", inputs[i], STICK_DEADZONE));
++    }
++  }
++}
 +}  // namespace
 +
 +bool ApplyPointerGamepadPreset(Wiimote& wiimote, const ControllerInterface& ciface)
@@ -5766,14 +6346,19 @@ index 0000000..413ce95
 +  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
 +
 +  auto& buttons = *wiimote.GetWiimoteGroup(WiimoteGroup::Buttons);
-+  auto& dpad = *wiimote.GetWiimoteGroup(WiimoteGroup::DPad);
 +  auto& cursor = static_cast<ControllerEmu::Cursor&>(*wiimote.GetWiimoteGroup(WiimoteGroup::Point));
 +
-+  constexpr size_t DIRECTIONS = 4;
-+  if (IsMapped(buttons, buttons.controls.size()) || IsMapped(cursor, DIRECTIONS))
-+    return false;
-+
 +  std::shared_ptr<Device> gamepad;
++  if (IsMapped(buttons, buttons.controls.size()) || IsMapped(cursor, DIRECTIONS))
++  {
++    gamepad = ciface.FindDevice(wiimote.GetDefaultDevice());
++    if (!gamepad || !IsGamepad(*gamepad) || !IsFirstPreset(wiimote, *gamepad))
++      return false;
++    ApplyMenuAndCamera(wiimote, *gamepad);
++    wiimote.UpdateReferences(ciface);
++    return true;
++  }
++
 +  for (const std::string& name : ciface.GetAllDeviceStrings())
 +  {
 +    ciface::Core::DeviceQualifier qualifier;
@@ -5789,20 +6374,14 @@ index 0000000..413ce95
 +  if (!gamepad)
 +    return false;
 +
-+  // A, B, 1, 2, -, +, HOME
++  // A, B, 1, 2, -, HOME
 +  buttons.SetControlExpression(0, AnyOf(*gamepad, {"Button A"}));
 +  buttons.SetControlExpression(1, AnyOf(*gamepad, {"Button B"}));
 +  buttons.SetControlExpression(2, AnyOf(*gamepad, {"Button X"}));
 +  buttons.SetControlExpression(3, AnyOf(*gamepad, {"Button Y"}));
 +  buttons.SetControlExpression(4, AnyOf(*gamepad, {"Button L1"}));
-+  buttons.SetControlExpression(5, AnyOf(*gamepad, {"Button R1", "Start"}));
 +  buttons.SetControlExpression(6, AnyOf(*gamepad, {"Select"}));
-+
-+  // Up, Down, Left, Right
-+  dpad.SetControlExpression(0, AnyOf(*gamepad, {"Up", Minus(HAT_Y), Minus(RIGHT_STICK_Y)}));
-+  dpad.SetControlExpression(1, AnyOf(*gamepad, {"Down", Plus(HAT_Y), Plus(RIGHT_STICK_Y)}));
-+  dpad.SetControlExpression(2, AnyOf(*gamepad, {"Left", Minus(HAT_X), Minus(RIGHT_STICK_X)}));
-+  dpad.SetControlExpression(3, AnyOf(*gamepad, {"Right", Plus(HAT_X), Plus(RIGHT_STICK_X)}));
++  ApplyMenuAndCamera(wiimote, *gamepad);
 +
 +  // The stick pushes the cursor around, and the left trigger slows it down for small targets.
 +  const std::string precise = AnyOf(*gamepad, {"Button L2", "Axis 17+", "Axis 23+"});
@@ -5827,10 +6406,10 @@ index 0000000..413ce95
 +}  // namespace WiimoteEmu
 diff --git a/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.h b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.h
 new file mode 100644
-index 0000000..21c6425
+index 0000000..83e61b5
 --- /dev/null
 +++ b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.h
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,18 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -5842,10 +6421,11 @@ index 0000000..21c6425
 +class Wiimote;
 +
 +// Maps the first connected gamepad to a Wii Remote played entirely by pointing: the left stick
-+// moves the cursor and the face buttons press A and B.
++// moves the cursor and the face buttons press A and B. An attached Nunchuk gives the right stick the
++// camera, and its C button is the one that opens the ranch menu.
 +//
-+// Does nothing when the Wii Remote already has buttons or pointing mapped, so a player's own
-+// mapping is never replaced, or when no gamepad is connected. Returns whether it was applied.
++// A player's own mapping is never replaced. Only the first version of this preset is brought up to
++// date, if nothing about it was changed. Returns whether anything was applied.
 +bool ApplyPointerGamepadPreset(Wiimote& wiimote, const ControllerInterface& ciface);
 +}  // namespace WiimoteEmu
 diff --git a/Source/Core/Core/IOS/ES/RanchGen5.cpp b/Source/Core/Core/IOS/ES/RanchGen5.cpp
@@ -6559,6 +7139,81 @@ index 169846c..8589b83 100644
    return state;
  }
  
+diff --git a/Source/Core/InputCommon/ControllerInterface/Touch/InputOverrider.cpp b/Source/Core/InputCommon/ControllerInterface/Touch/InputOverrider.cpp
+index 9ddbaff..471c32d 100644
+--- a/Source/Core/InputCommon/ControllerInterface/Touch/InputOverrider.cpp
++++ b/Source/Core/InputCommon/ControllerInterface/Touch/InputOverrider.cpp
+@@ -36,6 +36,7 @@ struct InputState
+   ControlState normal_state = 0;
+   ControlState override_state = 0;
+   bool overriding = false;
++  bool is_held = false;
+ };
+ 
+ using ControlsMap = std::map<std::pair<std::string_view, std::string_view>, ControlID>;
+@@ -161,7 +162,7 @@ ControllerEmu::InputOverrideFunction GetInputOverrideFunction(const ControlsMap&
+     if (input_state.normal_state != controller_state)
+     {
+       input_state.normal_state = controller_state;
+-      input_state.overriding = false;
++      input_state.overriding &= input_state.is_held;
+     }
+ 
+     return input_state.overriding ? std::make_optional(input_state.override_state) : std::nullopt;
+@@ -234,6 +235,23 @@ void ClearControlState(int controller_index, ControlID control)
+   InputState& input_state = s_state_arrays[controller_index][control];
+ 
+   input_state.overriding = false;
++  input_state.is_held = false;
++}
++
++void SetControlHeld(int controller_index, ControlID control, bool is_held)
++{
++  s_state_arrays[controller_index][control].is_held = is_held;
++}
++
++double GetControllerState(int controller_index, ControlID control)
++{
++  return s_state_arrays[controller_index][control].normal_state;
++}
++
++std::optional<double> GetOverrideState(int controller_index, ControlID control)
++{
++  const InputState& input_state = s_state_arrays[controller_index][control];
++  return input_state.overriding ? std::make_optional(input_state.override_state) : std::nullopt;
+ }
+ 
+ double GetGateRadiusAtAngle(int controller_index, ControlID stick, double angle)
+diff --git a/Source/Core/InputCommon/ControllerInterface/Touch/InputOverrider.h b/Source/Core/InputCommon/ControllerInterface/Touch/InputOverrider.h
+index 6217b44..13afdb2 100644
+--- a/Source/Core/InputCommon/ControllerInterface/Touch/InputOverrider.h
++++ b/Source/Core/InputCommon/ControllerInterface/Touch/InputOverrider.h
+@@ -4,6 +4,8 @@
+ 
+ #pragma once
+ 
++#include <optional>
++
+ namespace ciface::Touch
+ {
+ enum ControlID
+@@ -84,6 +86,16 @@ void UnregisterWiiInputOverrider(int controller_index);
+ void SetControlState(int controller_index, ControlID control, double state);
+ void ClearControlState(int controller_index, ControlID control);
+ 
++// An override normally ends when the controller's own input changes. While a control is held, its
++// override stays until it's cleared.
++void SetControlHeld(int controller_index, ControlID control, bool is_held);
++
++// The controller's own input, without the override.
++double GetControllerState(int controller_index, ControlID control);
++
++// What the control is overridden with, if it is.
++std::optional<double> GetOverrideState(int controller_index, ControlID control);
++
+ // Angle is in radians and should be non-negative
+ double GetGateRadiusAtAngle(int controller_index, ControlID stick, double angle);
+ }  // namespace ciface::Touch
 diff --git a/module-template/module.exports b/module-template/module.exports
 index 6a4e9ca..4a37939 100644
 --- a/module-template/module.exports

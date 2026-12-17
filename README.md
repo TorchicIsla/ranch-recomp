@@ -47,18 +47,24 @@ the virtual console has none.
 ### Controller
 
 A connected gamepad, including a handheld's built-in one, is set up the first time Ranch starts.
-An existing Wii Remote mapping is never replaced.
 
-| Gamepad | Wii Remote |
-| --- | --- |
-| Left stick | Moves the cursor |
-| L2 (hold) | Slows the cursor down |
-| L3 (press the left stick) | Centers the cursor |
-| A / B | A / B |
-| X / Y | 1 / 2 |
-| D-pad or right stick | D-pad |
-| L1 / R1 | - / + |
-| Start / Select | + / HOME |
+| Gamepad | On the ranch | In menus and questions |
+| --- | --- | --- |
+| R1 | Opens and closes the menu | |
+| D-pad | Swaps Pokémon, or moves through the menu once R1 has opened it | Jumps between the buttons |
+| A | Selects, or locks the focus | Picks |
+| B | Closes the menu R1 has opened | Goes back |
+| X / Y | Take Picture / Look This Way (Wii Remote 1 / 2) | |
+| Left stick | Moves the cursor | Moves the cursor |
+| L2 (hold) / L3 | Slows the cursor down / centers it | The same |
+| Right stick | Turns the camera, in Free Mode | |
+| R2 (hold) + right stick | Zooms, in Free Mode | |
+| L1 / Start | Wii Remote - / +, which zoom out / in in Free Mode | |
+| Select | HOME | HOME |
+
+The game unlocks Free Mode when the ranch reaches level 4. The camera works through a Nunchuk, which the preset attaches, and R1
+is that Nunchuk's C button in the settings. A mapping set up by an older version is brought up to date, unless it was
+changed by hand: those are never touched.
 
 Touch keeps working, and the stick carries on from wherever you last touched.
 The mapping can be changed in the app's Wii Remote settings.
