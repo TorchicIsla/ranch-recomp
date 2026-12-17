@@ -3968,7 +3968,7 @@ index 0000000..8b2cb6e
 +</layer-list>
 diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
 new file mode 100644
-index 0000000..4e4d7e8
+index 0000000..d2df70f
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/values/ranch.xml
 @@ -0,0 +1,165 @@
@@ -4024,7 +4024,7 @@ index 0000000..4e4d7e8
 +        <item>Bug</item>
 +        <item>Ghost</item>
 +        <item>Steel</item>
-+        <item>???</item>
++        <item>\???</item>
 +        <item>Fire</item>
 +        <item>Water</item>
 +        <item>Grass</item>
@@ -4034,7 +4034,7 @@ index 0000000..4e4d7e8
 +        <item>Dragon</item>
 +        <item>Dark</item>
 +    </string-array>
-+    <integer-array name="ranch_type_colors">
++    <array name="ranch_type_colors">
 +        <item>#9A9A78</item>
 +        <item>#B83028</item>
 +        <item>#8F78E0</item>
@@ -4053,7 +4053,7 @@ index 0000000..4e4d7e8
 +        <item>#58B0B0</item>
 +        <item>#6838E8</item>
 +        <item>#604838</item>
-+    </integer-array>
++    </array>
 +    <string-array name="ranch_natures">
 +        <item>Hardy</item>
 +        <item>Lonely</item>
