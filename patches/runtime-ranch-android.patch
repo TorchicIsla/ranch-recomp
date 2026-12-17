@@ -1783,7 +1783,7 @@ index 0000000..94739a2
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt
 new file mode 100644
-index 0000000..5c9d3e1
+index 0000000..4e857a5
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt
 @@ -0,0 +1,395 @@
@@ -1816,7 +1816,7 @@ index 0000000..5c9d3e1
 +private const val TEXT_OUTLINE = 0xFF1E180E.toInt()
 +
 +/** The green backdrop of the game's help pages, put together from the same quarter of a ball. */
-+class RanchBackground(private val density: Float) : Drawable() {
++class RanchBackground(private val dpScale: Float) : Drawable() {
 +    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 +    private val corners = Bitmap.createBitmap(
 +        intArrayOf(
@@ -1837,21 +1837,21 @@ index 0000000..5c9d3e1
 +            )
 +
 +            val quarter = RanchArt.getPicture("ball_w_l") ?: return@withSave
-+            val step = 118 * density
++            val step = 118 * dpScale
 +            for (row in 0..(areaHeight / step).toInt() + 1) {
 +                for (column in 0..(areaWidth / step).toInt() + 1) {
-+                    val left = column * step - (if (row % 2 == 1) 60 else 0) * density
-+                    drawBall(this, quarter, left - 10 * density, row * step - 20 * density, 95f, 100)
++                    val left = column * step - (if (row % 2 == 1) 60 else 0) * dpScale
++                    drawBall(this, quarter, left - 10 * dpScale, row * step - 20 * dpScale, 95f, 100)
 +                }
 +            }
-+            drawBall(this, quarter, -115 * density, areaHeight - 200 * density, 320f, 140)
++            drawBall(this, quarter, -115 * dpScale, areaHeight - 200 * dpScale, 320f, 140)
 +        }
 +    }
 +
 +    private fun drawBall(
 +        canvas: Canvas, quarter: Bitmap, left: Float, top: Float, size: Float, alpha: Int
 +    ) {
-+        val half = size * density / 2
++        val half = size * dpScale / 2
 +        paint.alpha = alpha
 +        for (x in intArrayOf(1, -1)) {
 +            for (y in intArrayOf(1, -1)) {
