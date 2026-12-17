@@ -86,10 +86,10 @@ index 3218ed3..a7075e6 100644
              android:name=".ui.main.TvMainActivity"
              android:exported="true"
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..1e2a9c8 100644
+index 2ead4b5..18488f6 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-@@ -282,6 +282,16 @@ object NativeLibrary {
+@@ -282,6 +282,24 @@ object NativeLibrary {
      @JvmStatic
      external fun SetCacheDirectory(directory: String)
  
@@ -103,9 +103,51 @@ index 2ead4b5..1e2a9c8 100644
 +    @JvmStatic
 +    external fun SetRanchDirectory(directory: String)
 +
++    /** Works an icon of the game's own menu. See RanchPanel::Button for the numbers. */
++    @JvmStatic
++    external fun PressRanchButton(button: Int)
++
++    /** Count, species, nature, gender, whether it's Hayley's and name, separated by tabs. */
++    @JvmStatic
++    external fun GetRanchState(): String
++
      @JvmStatic
      external fun GetCacheDirectory(): String
  
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
+index 8a1d8ad..28eec41 100644
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
+@@ -58,6 +58,7 @@ import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment
+ import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment.SaveOrLoad
+ import org.dolphinemu.dolphinemu.overlay.InputOverlay
+ import org.dolphinemu.dolphinemu.overlay.InputOverlayPointer
++import org.dolphinemu.dolphinemu.ranch.BottomScreen
+ import org.dolphinemu.dolphinemu.ui.main.MainPresenter
+ import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
+ import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
+@@ -68,6 +69,7 @@ import org.dolphinemu.dolphinemu.utils.ThemeHelper
+ import kotlin.math.roundToInt
+ 
+ class EmulationActivity : AppCompatActivity(), ThemeProvider {
++    private val bottomScreen by lazy { BottomScreen(this) }
+     private var emulationFragment: EmulationFragment? = null
+ 
+     private lateinit var settings: Settings
+@@ -314,7 +316,13 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
+         DolphinSensorEventListener.setDeviceRotation(windowManager.defaultDisplay.rotation)
+     }
+ 
++    override fun onStart() {
++        super.onStart()
++        bottomScreen.start()
++    }
++
+     override fun onStop() {
++        bottomScreen.stop()
+         super.onStop()
+         settings.saveSettings()
+     }
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
 index 8edd5bd..31605c3 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
@@ -139,6 +181,224 @@ index 78e36f7..e997b7e 100644
          sl.add(HeaderSetting(context, R.string.graphics_general, 0))
          sl.add(
              StringSingleChoiceSetting(
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
+new file mode 100644
+index 0000000..96169d0
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
+@@ -0,0 +1,212 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.app.Activity
++import android.app.Presentation
++import android.hardware.display.DisplayManager
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.text.format.DateFormat
++import android.view.Display
++import android.view.KeyEvent
++import android.view.MotionEvent
++import android.view.View
++import android.view.WindowManager
++import android.widget.TextView
++import androidx.core.view.WindowCompat
++import androidx.core.view.WindowInsetsCompat
++import androidx.core.view.WindowInsetsControllerCompat
++import org.dolphinemu.dolphinemu.NativeLibrary
++import org.dolphinemu.dolphinemu.R
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++
++/**
++ * Shows the Ranch panel on a second display, such as the AYN Thor's bottom screen, while the
++ * game stays on the screen the activity is on. With no second display it does nothing.
++ *
++ * Call [start] from the activity's onStart and [stop] from its onStop. Displays that come and
++ * go while the activity is visible are followed.
++ */
++class BottomScreen(private val activity: Activity) : DisplayManager.DisplayListener {
++    private val displayManager = activity.getSystemService(DisplayManager::class.java)
++    private var panel: Panel? = null
++    private var started = false
++
++    fun start() {
++        if (started) return
++        started = true
++        displayManager.registerDisplayListener(this, Handler(Looper.getMainLooper()))
++        update()
++    }
++
++    fun stop() {
++        if (!started) return
++        started = false
++        displayManager.unregisterDisplayListener(this)
++        dismiss()
++    }
++
++    override fun onDisplayAdded(displayId: Int) = update()
++    override fun onDisplayRemoved(displayId: Int) = update()
++    override fun onDisplayChanged(displayId: Int) = update()
++
++    /** The display the panel belongs on: a presentation display first, then any other one. */
++    private fun findDisplay(): Display? {
++        val own = ownDisplayId()
++        fun usable(d: Display) = d.displayId != own && d.state != Display.STATE_OFF
++        return displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
++            .firstOrNull(::usable)
++            ?: displayManager.displays.firstOrNull { usable(it) && it.displayId != Display.DEFAULT_DISPLAY }
++    }
++
++    @Suppress("DEPRECATION")
++    private fun ownDisplayId(): Int =
++        if (android.os.Build.VERSION.SDK_INT >= 30) activity.display?.displayId ?: Display.DEFAULT_DISPLAY
++        else activity.windowManager.defaultDisplay.displayId
++
++    private fun update() {
++        val target = if (started) findDisplay() else null
++        val current = panel
++        if (current != null && current.isShowing && current.display.displayId == target?.displayId) return
++        dismiss()
++        if (target == null) return
++        val next = Panel(activity, target)
++        try {
++            next.show()
++            panel = next
++        } catch (_: WindowManager.InvalidDisplayException) {
++            // The display went away between finding it and showing on it.
++        }
++    }
++
++    private fun dismiss() {
++        panel?.dismiss()
++        panel = null
++    }
++
++    private class Panel(private val owner: Activity, display: Display) :
++        Presentation(owner, display, R.style.Theme_Dolphin_Main) {
++
++        private val handler = Handler(Looper.getMainLooper())
++        private val refresh = object : Runnable {
++            override fun run() {
++                showState()
++                handler.postDelayed(this, REFRESH_MS)
++            }
++        }
++
++        override fun onCreate(savedInstanceState: Bundle?) {
++            super.onCreate(savedInstanceState)
++            setContentView(R.layout.ranch_bottom_screen)
++            MENU_BUTTONS.forEachIndexed { button, id ->
++                findViewById<View>(id).setOnClickListener {
++                    if (NativeLibrary.IsRunning())
++                        NativeLibrary.PressRanchButton(button)
++                }
++            }
++            // There's no DS to find from an emulated console.
++            findViewById<View>(R.id.ranch_menu_records).isEnabled = false
++            window?.let {
++                // Touches still reach the panel, but keys stay with the game's window.
++                it.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
++                it.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
++                WindowCompat.setDecorFitsSystemWindows(it, false)
++                WindowInsetsControllerCompat(it, it.decorView).apply {
++                    hide(WindowInsetsCompat.Type.systemBars())
++                    systemBarsBehavior =
++                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
++                }
++            }
++        }
++
++        override fun onStart() {
++            super.onStart()
++            handler.post(refresh)
++        }
++
++        override fun onStop() {
++            handler.removeCallbacks(refresh)
++            super.onStop()
++        }
++
++        private fun showState() {
++            // The game runs on the device's own time.
++            val now = Date()
++            setText(R.id.ranch_clock, DateFormat.getTimeFormat(context).format(now))
++            val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd")
++            setText(R.id.ranch_day, SimpleDateFormat(pattern, Locale.getDefault()).format(now))
++
++            val state = if (NativeLibrary.IsRunning()) NativeLibrary.GetRanchState() else ""
++            val parts = state.split('\t', limit = 6)
++            val count = parts[0].toIntOrNull() ?: -1
++            setText(
++                R.id.ranch_count,
++                if (count >= 0) count.toString()
++                else context.getString(R.string.ranch_bottom_count_unknown)
++            )
++
++            val species = parts.getOrNull(1)?.toIntOrNull() ?: 0
++            if (parts.size < 6 || species == 0) {
++                setText(
++                    R.id.ranch_selected_name,
++                    context.getString(R.string.ranch_bottom_nothing_selected)
++                )
++                setText(
++                    R.id.ranch_selected_details,
++                    context.getString(R.string.ranch_bottom_select_hint)
++                )
++                return
++            }
++
++            val gender = when (parts[3]) {
++                "M" -> " ♂"
++                "F" -> " ♀"
++                else -> ""
++            }
++            val natures = context.resources.getStringArray(R.array.ranch_natures)
++            val nature = natures.getOrElse(parts[2].toIntOrNull() ?: -1) { "" }
++            val owner = context.getString(
++                if (parts[4] == "1") R.string.ranch_bottom_hayleys else R.string.ranch_bottom_yours
++            )
++            setText(R.id.ranch_selected_name, parts[5] + gender)
++            setText(
++                R.id.ranch_selected_details,
++                context.getString(R.string.ranch_bottom_details, species, nature, owner)
++            )
++        }
++
++        private fun setText(id: Int, text: String) {
++            val view = findViewById<TextView>(id)
++            if (view.text.toString() != text)
++                view.text = text
++        }
++
++        // If the panel ever does get focus, controller input still goes to the game.
++        override fun dispatchKeyEvent(event: KeyEvent): Boolean = owner.dispatchKeyEvent(event)
++
++        override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
++            owner.dispatchGenericMotionEvent(event)
++    }
++
++    private companion object {
++        const val REFRESH_MS = 500L
++
++        // In the order of RanchPanel::Button.
++        val MENU_BUTTONS = intArrayOf(
++            R.id.ranch_menu_back,
++            R.id.ranch_menu_records,
++            R.id.ranch_menu_sign,
++            R.id.ranch_menu_miis,
++            R.id.ranch_menu_help,
++            R.id.ranch_menu_mode,
++            R.id.ranch_menu_home,
++            R.id.ranch_menu_diary,
++            R.id.ranch_menu_photos,
++            R.id.ranch_menu_call
++        )
++    }
++}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
 index 893d6a1..bbf1aaa 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
@@ -736,6 +996,39 @@ index 0000000..5f9ce83
 +    <item android:state_enabled="false" android:alpha="0.45" android:color="@color/ranch_cream"/>
 +    <item android:color="@color/ranch_cream"/>
 +</selector>
+diff --git a/Source/Android/app/src/main/res/color/ranch_menu_content.xml b/Source/Android/app/src/main/res/color/ranch_menu_content.xml
+new file mode 100644
+index 0000000..99aa78b
+--- /dev/null
++++ b/Source/Android/app/src/main/res/color/ranch_menu_content.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:color="@color/ranch_off_text" android:state_enabled="false" />
++    <item android:color="@color/ranch_wood" />
++</selector>
+diff --git a/Source/Android/app/src/main/res/color/ranch_menu_fill.xml b/Source/Android/app/src/main/res/color/ranch_menu_fill.xml
+new file mode 100644
+index 0000000..7e7f729
+--- /dev/null
++++ b/Source/Android/app/src/main/res/color/ranch_menu_fill.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:color="@color/ranch_off" android:state_enabled="false" />
++    <item android:color="@color/ranch_card" />
++</selector>
+diff --git a/Source/Android/app/src/main/res/color/ranch_menu_outline.xml b/Source/Android/app/src/main/res/color/ranch_menu_outline.xml
+new file mode 100644
+index 0000000..c9f1024
+--- /dev/null
++++ b/Source/Android/app/src/main/res/color/ranch_menu_outline.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:color="#6F7D73" android:state_enabled="false" />
++    <item android:color="@color/ranch_wood" />
++</selector>
 diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml
 new file mode 100644
 index 0000000..40e4567
@@ -800,6 +1093,196 @@ index 0000000..e792ac8
 +    <path android:fillColor="#F3DDB3" android:pathData="M106.6,88.0 L106.6,73.0 L108.0,71.3 L109.4,73.0 L109.4,88.0 Z"/>
 +    <path android:fillColor="#153D37" android:pathData="M0,87 C36,83 72,88 108,84 L108,108 L0,108 Z"/>
 +</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_back.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_back.xml
+new file mode 100644
+index 0000000..0246fff
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_back.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M30,20a10,10 0,1 1,-4 -8M26,6v7h7"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_call.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_call.xml
+new file mode 100644
+index 0000000..62d8f1c
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_call.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M8,30c10,0 20,-8 24,-22M8,30c2,-5 2,-8 0,-10M30,8l3,2"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_diary.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_diary.xml
+new file mode 100644
+index 0000000..5aa5470
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_diary.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M10,6h18a2,2 0,0 1,2 2v26H12a2,2 0,0 1,-2 -2zM15,13h10v8H15z"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_help.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_help.xml
+new file mode 100644
+index 0000000..8178274
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_help.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M14,14a6,6 0,1 1,9 5c-2,1 -3,2 -3,5M20,31v1"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_home.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_home.xml
+new file mode 100644
+index 0000000..e6bbb30
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_home.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M6,19L20,7l14,12M10,16v18h20V16M17,34v-9h6v9"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_miis.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_miis.xml
+new file mode 100644
+index 0000000..3dd23ec
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_miis.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M13,15a4,4 0,1 0,0 -8a4,4 0,1 0,0 8M27,15a4,4 0,1 0,0 -8a4,4 0,1 0,0 8M6,33v-8a7,7 0,0 1,14 0v8M20,33v-8a7,7 0,0 1,14 0v8"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_mode.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_mode.xml
+new file mode 100644
+index 0000000..d95eeab
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_mode.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M8,22l14,-14 6,6 -14,14H8zM25,11l4,4"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photos.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photos.xml
+new file mode 100644
+index 0000000..4731149
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photos.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M6,13h7l3,-4h8l3,4h7v19H6zM20,28a6,6 0,1 0,0 -12a6,6 0,1 0,0 12"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_records.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_records.xml
+new file mode 100644
+index 0000000..956bcb5
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_records.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M10,6h20v28H10zM10,20h20M15,13h10M15,27h10"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_sign.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_sign.xml
+new file mode 100644
+index 0000000..4db6694
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_sign.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M7,10h26v14H7zM12,24v10M28,24v10"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
 diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_mono.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_mono.xml
 new file mode 100644
 index 0000000..e7e1d5c
@@ -816,6 +1299,18 @@ index 0000000..e7e1d5c
 +    android:viewportHeight="108">
 +    <path android:fillColor="#FFFFFF" android:pathData="M33.0,76.0 L29.6,55.0 L36.8,39.0 L54.0,29.0 L71.2,39.0 L78.4,55.0 L75.0,76.0 Z M45.6,58.4 L45.6,76.0 L62.4,76.0 L62.4,58.4 Z M50.2,43.2 L50.2,50.0 L57.8,50.0 L57.8,43.2 Z"/>
 +</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ranch_card.xml b/Source/Android/app/src/main/res/drawable/ranch_card.xml
+new file mode 100644
+index 0000000..4d71716
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ranch_card.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <solid android:color="@color/ranch_card" />
++    <stroke android:width="3dp" android:color="@color/ranch_wood" />
++    <corners android:radius="14dp" />
++</shape>
 diff --git a/Source/Android/app/src/main/res/drawable/ranch_scene.xml b/Source/Android/app/src/main/res/drawable/ranch_scene.xml
 new file mode 100644
 index 0000000..20ead04
@@ -1066,6 +1561,197 @@ index 0000000..81c5e73
 +        </LinearLayout>
 +    </ScrollView>
 +</FrameLayout>
+diff --git a/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml b/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml
+new file mode 100644
+index 0000000..ebf3b16
+--- /dev/null
++++ b/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml
+@@ -0,0 +1,185 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- The Ranch panel on a second display: ranch status, the selected Pokémon, then the touch menu. -->
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:background="@color/ranch_field"
++    android:orientation="vertical"
++    android:padding="14dp">
++
++    <LinearLayout
++        style="@style/Ranch.Card"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:gravity="center_vertical"
++        android:orientation="horizontal"
++        android:paddingStart="16dp"
++        android:paddingEnd="16dp">
++
++        <LinearLayout
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:orientation="vertical">
++
++            <TextView
++                android:id="@+id/ranch_clock"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_bottom_clock_unknown"
++                android:textColor="@color/ranch_sky_text"
++                android:textSize="26sp"
++                android:textStyle="bold" />
++
++            <TextView
++                android:id="@+id/ranch_day"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_bottom_day_unknown"
++                android:textColor="@color/ranch_wood_dark"
++                android:textSize="14sp"
++                android:textStyle="bold" />
++        </LinearLayout>
++
++        <LinearLayout
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:gravity="end"
++            android:orientation="vertical">
++
++            <TextView
++                android:id="@+id/ranch_count"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_bottom_count_unknown"
++                android:textColor="#1C1C1C"
++                android:textSize="26sp"
++                android:textStyle="bold" />
++
++            <TextView
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_bottom_count_label"
++                android:textColor="@color/ranch_wood_dark"
++                android:textSize="13sp"
++                android:textStyle="bold" />
++        </LinearLayout>
++    </LinearLayout>
++
++    <LinearLayout
++        style="@style/Ranch.Card"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="12dp"
++        android:orientation="vertical"
++        android:paddingStart="16dp"
++        android:paddingEnd="16dp">
++
++        <TextView
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:letterSpacing="0.08"
++            android:text="@string/ranch_bottom_selected"
++            android:textColor="@color/ranch_wood"
++            android:textSize="12sp"
++            android:textStyle="bold" />
++
++        <TextView
++            android:id="@+id/ranch_selected_name"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:text="@string/ranch_bottom_nothing_selected"
++            android:textColor="#1C1C1C"
++            android:textSize="24sp"
++            android:textStyle="bold" />
++
++        <TextView
++            android:id="@+id/ranch_selected_details"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:text="@string/ranch_bottom_select_hint"
++            android:textColor="@color/ranch_wood_dark"
++            android:textSize="15sp" />
++    </LinearLayout>
++
++    <GridLayout
++        android:id="@+id/ranch_menu"
++        android:layout_width="match_parent"
++        android:layout_height="0dp"
++        android:layout_marginTop="7dp"
++        android:layout_weight="1"
++        android:columnCount="5"
++        android:rowCount="2">
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_back"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_back"
++            app:icon="@drawable/ic_ranch_menu_back" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_records"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_records"
++            app:icon="@drawable/ic_ranch_menu_records" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_sign"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_sign"
++            app:icon="@drawable/ic_ranch_menu_sign" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_miis"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_miis"
++            app:icon="@drawable/ic_ranch_menu_miis" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_help"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_help"
++            app:icon="@drawable/ic_ranch_menu_help" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_mode"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_mode"
++            app:icon="@drawable/ic_ranch_menu_mode" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_home"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_home"
++            app:icon="@drawable/ic_ranch_menu_home" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_diary"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_diary"
++            app:icon="@drawable/ic_ranch_menu_diary" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_photos"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_photos"
++            app:icon="@drawable/ic_ranch_menu_photos" />
++
++        <com.google.android.material.button.MaterialButton
++            android:id="@+id/ranch_menu_call"
++            style="@style/Widget.Ranch.MenuButton"
++            android:text="@string/ranch_menu_call"
++            app:icon="@drawable/ic_ranch_menu_call" />
++    </GridLayout>
++
++    <TextView
++        android:id="@+id/ranch_hint"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="6dp"
++        android:gravity="center"
++        android:text="@string/ranch_bottom_hint"
++        android:textColor="@color/ranch_hint_text"
++        android:textSize="13sp" />
++</LinearLayout>
 diff --git a/Source/Android/app/src/main/res/menu/menu_game_grid.xml b/Source/Android/app/src/main/res/menu/menu_game_grid.xml
 index 2a28219..d26a764 100644
 --- a/Source/Android/app/src/main/res/menu/menu_game_grid.xml
@@ -1108,10 +1794,10 @@ index 0000000..8b2cb6e
 +</layer-list>
 diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
 new file mode 100644
-index 0000000..1b8a6f9
+index 0000000..764ac32
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/values/ranch.xml
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,142 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ranch_title" translatable="false">Ranch Recomp</string>
@@ -1140,12 +1826,68 @@ index 0000000..1b8a6f9
 +    <string name="ranch_copy_failed">The file couldn\'t be copied. Check that there\'s enough free space.</string>
 +    <string name="ranch_60fps">60 FPS ranch</string>
 +    <string name="ranch_60fps_description">Draws the ranch twice as often, at the same game speed. It needs about twice the processing power. If the game slows down, turn this off.</string>
++    <string name="ranch_bottom_clock_unknown">--:--</string>
++    <string name="ranch_bottom_day_unknown">Ranch clock</string>
++    <string name="ranch_bottom_count_unknown">—</string>
++    <string name="ranch_bottom_count_label">on the Ranch</string>
++    <string name="ranch_bottom_selected">FOLLOWING</string>
++    <string name="ranch_bottom_nothing_selected">No Pokémon in focus</string>
++    <string name="ranch_bottom_select_hint">Select a Pokémon in the ranch to see it here</string>
++    <string name="ranch_bottom_hint">The buttons work the game\'s own menu. Give each one a second.</string>
++    <string name="ranch_bottom_details">No. %1$03d  ·  %2$s  ·  %3$s</string>
++    <string name="ranch_bottom_hayleys">Brought by Hayley</string>
++    <string name="ranch_bottom_yours">Yours</string>
++    <string-array name="ranch_natures">
++        <item>Hardy</item>
++        <item>Lonely</item>
++        <item>Brave</item>
++        <item>Adamant</item>
++        <item>Naughty</item>
++        <item>Bold</item>
++        <item>Docile</item>
++        <item>Relaxed</item>
++        <item>Impish</item>
++        <item>Lax</item>
++        <item>Timid</item>
++        <item>Hasty</item>
++        <item>Serious</item>
++        <item>Jolly</item>
++        <item>Naive</item>
++        <item>Modest</item>
++        <item>Mild</item>
++        <item>Quiet</item>
++        <item>Bashful</item>
++        <item>Rash</item>
++        <item>Calm</item>
++        <item>Gentle</item>
++        <item>Sassy</item>
++        <item>Careful</item>
++        <item>Quirky</item>
++    </string-array>
++    <string name="ranch_menu_back">Back</string>
++    <string name="ranch_menu_records">DS</string>
++    <string name="ranch_menu_sign">BBS</string>
++    <string name="ranch_menu_miis">Options</string>
++    <string name="ranch_menu_help">Help</string>
++    <string name="ranch_menu_mode">Mode</string>
++    <string name="ranch_menu_home">Details</string>
++    <string name="ranch_menu_diary">Album</string>
++    <string name="ranch_menu_photos">Photo</string>
++    <string name="ranch_menu_call">Call</string>
 +    <string name="ranch_credit">Built on Dolphin and DolRecomp</string>
 +
 +    <color name="ranch_night">#123A4A</color>
 +    <color name="ranch_cream">#FBE9C8</color>
 +    <color name="ranch_barn">#B5482F</color>
 +    <color name="ranch_panel">#CC1F5348</color>
++    <color name="ranch_field">#1F3D2C</color>
++    <color name="ranch_card">#F6ECD2</color>
++    <color name="ranch_wood">#7A4A1E</color>
++    <color name="ranch_wood_dark">#4F2E10</color>
++    <color name="ranch_sky_text">#1E5F8C</color>
++    <color name="ranch_off">#5A6B60</color>
++    <color name="ranch_off_text">#C9D1CB</color>
++    <color name="ranch_hint_text">#CFE3D5</color>
 +
 +    <style name="Theme.Ranch.Splash" parent="Theme.SplashScreen">
 +        <item name="windowSplashScreenBackground">@color/ranch_night</item>
@@ -1169,6 +1911,34 @@ index 0000000..1b8a6f9
 +        <item name="android:textSize">22sp</item>
 +        <item name="android:textStyle">bold</item>
 +    </style>
++
++    <style name="Widget.Ranch.MenuButton" parent="Widget.Material3.Button">
++        <item name="android:layout_width">0dp</item>
++        <item name="android:layout_height">0dp</item>
++        <item name="android:layout_columnWeight">1</item>
++        <item name="android:layout_rowWeight">1</item>
++        <item name="android:layout_margin">5dp</item>
++        <item name="android:insetTop">0dp</item>
++        <item name="android:insetBottom">0dp</item>
++        <item name="android:padding">4dp</item>
++        <item name="android:textColor">@color/ranch_menu_content</item>
++        <item name="android:textSize">15sp</item>
++        <item name="android:textStyle">bold</item>
++        <item name="android:textAllCaps">false</item>
++        <item name="backgroundTint">@color/ranch_menu_fill</item>
++        <item name="strokeColor">@color/ranch_menu_outline</item>
++        <item name="strokeWidth">3dp</item>
++        <item name="cornerRadius">14dp</item>
++        <item name="iconGravity">top</item>
++        <item name="iconSize">36dp</item>
++        <item name="iconPadding">2dp</item>
++        <item name="iconTint">@color/ranch_menu_content</item>
++    </style>
++
++    <style name="Ranch.Card" parent="">
++        <item name="android:background">@drawable/ranch_card</item>
++        <item name="android:padding">10dp</item>
++    </style>
 +</resources>
 diff --git a/Source/Android/app/src/main/res/values/strings.xml b/Source/Android/app/src/main/res/values/strings.xml
 index 4e618c9..80f27f2 100644
@@ -1187,7 +1957,7 @@ index 4e618c9..80f27f2 100644
      <string name="grid_menu_import_nand_backup">Import BootMii NAND Backup</string>
      <string name="grid_menu_online_system_update">Perform Online System Update</string>
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..adb165f 100644
+index a5048e0..f71411a 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -1199,7 +1969,11 @@ index a5048e0..adb165f 100644
  #include <condition_variable>
  #include <cstdio>
  #include <cstdlib>
-@@ -39,12 +41,17 @@
+@@ -36,15 +38,21 @@
+ #include "Core/Achievements/AchievementManager.h"
+ #include "Core/Boot/Boot.h"
+ #include "Core/Boot/BootManager.h"
++#include "Core/Cheats/RanchPanel.h"
  #include "Core/CommonTitles.h"
  #include "Core/ConfigLoaders/GameConfigLoader.h"
  #include "Core/Config/ConfigManager.h"
@@ -1217,7 +1991,7 @@ index a5048e0..adb165f 100644
  #include "Core/PowerPC/JitInterface.h"
  #include "Core/PowerPC/PowerPC.h"
  #include "Core/State.h"
-@@ -55,6 +62,9 @@
+@@ -55,6 +63,9 @@
  #include "DiscIO/RiivolutionParser.h"
  #include "DiscIO/ScrubbedBlob.h"
  #include "DiscIO/Volume.h"
@@ -1227,7 +2001,7 @@ index a5048e0..adb165f 100644
  
  #include "UICommon/GameFile.h"
  #include "UICommon/UICommon.h"
-@@ -72,6 +82,9 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
+@@ -72,6 +83,9 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
  
  ANativeWindow* s_surf;
  
@@ -1237,7 +2011,7 @@ index a5048e0..adb165f 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +375,18 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +376,34 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -1253,10 +2027,26 @@ index a5048e0..adb165f 100644
 +  s_ranch_directory = GetJString(env, jDirectory);
 +}
 +
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_PressRanchButton(JNIEnv*,
++                                                                                    jclass,
++                                                                                    jint button)
++{
++  RanchPanel::Press(static_cast<RanchPanel::Button>(button));
++}
++
++JNIEXPORT jstring JNICALL
++Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchState(JNIEnv* env, jclass)
++{
++  const RanchPanel::State state = RanchPanel::GetState();
++  return ToJString(env, fmt::format("{}\t{}\t{}\t{}\t{}\t{}", state.pokemon_count, state.species,
++                                    state.nature, state.gender, state.is_hayleys ? 1 : 0,
++                                    state.name));
++}
++
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +571,115 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +588,115 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -1372,7 +2162,7 @@ index a5048e0..adb165f 100644
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +700,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +717,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -1407,7 +2197,7 @@ index f08f826..910f0e1 100644
    return BootNANDTitle(system, wad.GetTMD().GetTitleId());
  }
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index f30654c..5d4e791 100644
+index f30654c..6edf000 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -392,6 +392,8 @@ add_library(core
@@ -1428,16 +2218,18 @@ index f30654c..5d4e791 100644
    IOS/ES/TitleContents.cpp
    IOS/ES/TitleInformation.cpp
    IOS/ES/TitleManagement.cpp
-@@ -557,6 +561,8 @@ add_library(core
+@@ -557,6 +561,10 @@ add_library(core
    NetPlay/NetworkCaptureLogger.h
    Cheats/PatchEngine.cpp
    Cheats/PatchEngine.h
 +  Cheats/RanchFrameRate.cpp
 +  Cheats/RanchFrameRate.h
++  Cheats/RanchPanel.cpp
++  Cheats/RanchPanel.h
    PowerPC/BreakPoints.cpp
    PowerPC/BreakPoints.h
    PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp
-@@ -935,3 +941,13 @@ if(USE_RETRO_ACHIEVEMENTS)
+@@ -935,3 +943,13 @@ if(USE_RETRO_ACHIEVEMENTS)
      target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
    endif()
  endif()
@@ -1452,25 +2244,35 @@ index f30654c..5d4e791 100644
 +  target_link_libraries(core PRIVATE recompcore_gxruntime_core)
 +endif()
 diff --git a/Source/Core/Core/Cheats/PatchEngine.cpp b/Source/Core/Core/Cheats/PatchEngine.cpp
-index 128301d..61cdae0 100644
+index 128301d..c40f9be 100644
 --- a/Source/Core/Core/Cheats/PatchEngine.cpp
 +++ b/Source/Core/Core/Cheats/PatchEngine.cpp
-@@ -26,6 +26,7 @@
+@@ -26,6 +26,8 @@
  #include "Core/Achievements/AchievementManager.h"
  #include "Core/Cheats/ActionReplay.h"
  #include "Core/Cheats/CheatCodes.h"
 +#include "Core/Cheats/RanchFrameRate.h"
++#include "Core/Cheats/RanchPanel.h"
  #include "Core/Config/SessionSettings.h"
  #include "Core/Config/ConfigManager.h"
  #include "Core/Core.h"
-@@ -343,6 +344,7 @@ bool ApplyFramePatches(Core::System& system)
+@@ -343,6 +345,8 @@ bool ApplyFramePatches(Core::System& system)
      return false;
    }
  
 +  RanchFrameRate::Apply(guard, SConfig::GetInstance().GetGameID());
++  RanchPanel::Update(guard, SConfig::GetInstance().GetGameID());
    ApplyPatches(guard, s_on_frame);
    ApplyMemoryPatches(guard, s_on_frame_memory);
  
+@@ -355,6 +359,7 @@ bool ApplyFramePatches(Core::System& system)
+ 
+ void Shutdown()
+ {
++  RanchPanel::Reset();
+   s_on_frame.clear();
+   ActionReplay::ApplyCodes({}, "", 0);
+   Gecko::Shutdown();
 diff --git a/Source/Core/Core/Cheats/RanchFrameRate.cpp b/Source/Core/Core/Cheats/RanchFrameRate.cpp
 new file mode 100644
 index 0000000..ccf87b9
@@ -1544,6 +2346,401 @@ index 0000000..b0380c5
 +// Called once per field from the CPU thread.
 +void Apply(const Core::CPUThreadGuard& guard, std::string_view game_id);
 +}  // namespace RanchFrameRate
+diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
+new file mode 100644
+index 0000000..ef1ceb4
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchPanel.cpp
+@@ -0,0 +1,326 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "Core/Cheats/RanchPanel.h"
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <mutex>
++#include <optional>
++#include <span>
++
++#include "Common/StringUtil.h"
++#include "Common/Swap.h"
++#include "Core/Core.h"
++#include "Core/HW/Memmap.h"
++#include "Core/System.h"
++#include "InputCommon/ControllerInterface/Touch/InputOverrider.h"
++
++namespace RanchPanel
++{
++namespace
++{
++using ciface::Touch::ControlID;
++
++// How long each part of a press takes, in fields. The menu slides in when the cursor moves, and
++// only reacts once it has arrived.
++constexpr int SETTLE_FIELDS = 70;
++constexpr int PRESS_FIELDS = 8;
++constexpr int RELEASE_FIELDS = 12;
++
++struct Point
++{
++  double x;
++  double y;
++};
++
++// Fractions of the 16:9 picture.
++constexpr std::array<Point, static_cast<size_t>(Button::Count)> ICONS = {{
++    {0.135, 0.19},
++    {0.135, 0.335},
++    {0.135, 0.485},
++    {0.135, 0.635},
++    {0.135, 0.785},
++    {0.874, 0.19},
++    {0.874, 0.335},
++    {0.874, 0.485},
++    {0.874, 0.635},
++    {0.874, 0.785},
++}};
++
++std::atomic<int> s_pressed{-1};
++int s_press_field = 0;
++
++std::mutex s_state_mutex;
++State s_state;
++u32 s_update_count = 0;
++
++constexpr u32 MEM1 = 0x80000000;
++constexpr u32 MEM2 = 0x90000000;
++
++// The object that holds the Pokemon the camera follows.
++constexpr u32 FOCUS_VTABLE = 0x805A0684;
++constexpr u32 FOCUS_SELF = 0x08;
++constexpr u32 FOCUS_ACTOR = 0x38;
++// A Pokemon walking around on the ranch.
++constexpr u32 ACTOR_VTABLE = 0x8057DE30;
++constexpr u32 ACTOR_ENTRY = 0x218;
++constexpr u32 ACTOR_NAME = 0x23C;
++// Its entry in the list of Pokemon. The data is stored the way the DS games store it, followed by
++// the ranch's own.
++constexpr u32 ENTRY_VTABLE = 0x805A3E28;
++constexpr u32 ENTRY_VTABLE_OFFSET = 0x14;
++constexpr u32 ENTRY_DATA = 0x18;
++constexpr u32 DATA_SIZE = 0x88;
++constexpr u32 ENTRY_OWNER = ENTRY_DATA + DATA_SIZE;
++constexpr u32 ITEM_SIZE = 0xA4;
++
++// Goes through memory a piece at a time, so looking for something never costs a frame.
++class Finder
++{
++public:
++  template <typename F>
++  std::optional<u32> Get(u32 base, u32 size, F&& matches)
++  {
++    // The last place stays worth a look, because the game clears things while it works on them.
++    if (m_found && matches(*m_found))
++      return m_found;
++
++    for (u32 i = 0; i < PIECE && m_offset + 0x40 <= size; i += 4, m_offset += 4)
++    {
++      if (matches(base + m_offset))
++      {
++        m_found = base + m_offset;
++        m_offset = 0;
++        return m_found;
++      }
++    }
++    if (m_offset + 0x40 > size)
++      m_offset = 0;
++    return std::nullopt;
++  }
++
++  void Reset() { *this = {}; }
++
++private:
++  static constexpr u32 PIECE = 0x200000;
++  std::optional<u32> m_found;
++  u32 m_offset = 0;
++};
++
++Finder s_focus_finder;
++Finder s_save_finder;
++
++class Reader
++{
++public:
++  explicit Reader(Memory::MemoryManager& memory)
++      : m_mem1(memory.GetRAM()), m_mem1_size(memory.GetRamSizeReal()), m_mem2(memory.GetEXRAM()),
++        m_mem2_size(memory.GetExRamSizeReal())
++  {
++  }
++
++  u32 GetMem1Size() const { return m_mem1_size; }
++  u32 GetMem2Size() const { return m_mem2 ? m_mem2_size : 0; }
++
++  const u8* Get(u32 address, u32 size) const
++  {
++    if (address >= MEM1 && address - MEM1 <= m_mem1_size - size)
++      return m_mem1 + (address - MEM1);
++    if (m_mem2 && address >= MEM2 && address - MEM2 <= m_mem2_size - size)
++      return m_mem2 + (address - MEM2);
++    return nullptr;
++  }
++
++  u32 Read(u32 address) const
++  {
++    const u8* const data = Get(address, sizeof(u32));
++    return data ? Common::swap32(data) : 0;
++  }
++
++private:
++  const u8* m_mem1;
++  u32 m_mem1_size;
++  const u8* m_mem2;
++  u32 m_mem2_size;
++};
++
++std::array<u8, DATA_SIZE> Decrypt(std::span<const u8, DATA_SIZE> encrypted)
++{
++  std::array<u8, DATA_SIZE> out{};
++  std::ranges::copy(encrypted, out.begin());
++
++  const u32 pid = out[0] | out[1] << 8 | out[2] << 16 | static_cast<u32>(out[3]) << 24;
++  u32 seed = out[6] | out[7] << 8;
++  for (u32 i = 8; i < DATA_SIZE; i += 2)
++  {
++    seed = seed * 0x41C64E6D + 0x6073;
++    out[i] ^= static_cast<u8>(seed >> 16);
++    out[i + 1] ^= static_cast<u8>(seed >> 24);
++  }
++
++  // The four blocks are shuffled into one of the 24 possible orders.
++  std::array<int, 4> order{0, 1, 2, 3};
++  for (u32 i = 0; i < ((pid >> 13) & 31) % 24; ++i)
++    std::ranges::next_permutation(order);
++  std::array<u8, DATA_SIZE> sorted = out;
++  for (int i = 0; i < 4; ++i)
++    std::copy_n(out.begin() + 8 + i * 32, 32, sorted.begin() + 8 + order[i] * 32);
++  return sorted;
++}
++
++bool IsValid(const std::array<u8, DATA_SIZE>& data)
++{
++  u16 sum = 0;
++  for (u32 i = 8; i < DATA_SIZE; i += 2)
++    sum = static_cast<u16>(sum + (data[i] | data[i + 1] << 8));
++  return sum == (data[6] | data[7] << 8);
++}
++
++void ReadFocus(const Reader& reader, State* state)
++{
++  const auto focus =
++      s_focus_finder.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
++        return reader.Read(address) == FOCUS_VTABLE && reader.Read(address + FOCUS_SELF) == address;
++      });
++  if (!focus)
++    return;
++
++  const u32 actor = reader.Read(*focus + FOCUS_ACTOR);
++  if (reader.Read(actor) != ACTOR_VTABLE)
++    return;
++  const u32 entry = reader.Read(actor + ACTOR_ENTRY);
++  const u8* const encrypted = reader.Get(entry + ENTRY_DATA, DATA_SIZE);
++  const u8* const owner = reader.Get(entry + ENTRY_OWNER, 1);
++  if (!encrypted || !owner || reader.Read(entry + ENTRY_VTABLE_OFFSET) != ENTRY_VTABLE)
++    return;
++
++  const auto data = Decrypt(std::span<const u8, DATA_SIZE>(encrypted, DATA_SIZE));
++  if (!IsValid(data))
++    return;
++
++  constexpr u32 MAX_NAME_LENGTH = 16;
++  std::u16string name;
++  if (const u8* const text = reader.Get(reader.Read(actor + ACTOR_NAME), MAX_NAME_LENGTH * 2))
++  {
++    for (u32 i = 0; i < MAX_NAME_LENGTH; ++i)
++    {
++      const char16_t character = Common::swap16(text + i * 2);
++      if (character == 0)
++        break;
++      name += character;
++    }
++  }
++
++  state->species = data[0x08] | data[0x09] << 8;
++  state->nature = static_cast<int>(Common::swap32(Common::swap32(data.data())) % 25);
++  state->gender = (data[0x40] & 4) ? '-' : (data[0x40] & 2) ? 'F' : 'M';
++  state->is_hayleys = *owner != 1;
++  state->name = UTF16ToUTF8(name);
++}
++
++// The game keeps its save in memory. It starts with a table of five numbered blocks, and the
++// fourth holds the Pokemon.
++void ReadCount(const Reader& reader, State* state)
++{
++  const auto table = s_save_finder.Get(MEM2, reader.GetMem2Size(), [&](u32 address) {
++    if (reader.Read(address + 4) != 0x40)
++      return false;
++    for (u32 i = 0; i < 5; ++i)
++    {
++      if (reader.Read(address + i * 8) != i)
++        return false;
++    }
++    const u32 list = address - 0x18 + reader.Read(address + 3 * 8 + 4);
++    return reader.Read(list) == ITEM_SIZE;
++  });
++  if (!table)
++    return;
++
++  const u32 list = *table - 0x18 + reader.Read(*table + 3 * 8 + 4);
++  const u32 count = reader.Read(list + 4);
++  if (count <= 1500)
++    state->pokemon_count = static_cast<int>(count);
++}
++
++void SetCursor(const Point& point)
++{
++  // Where the picture sits in what the Wii Remote can point at.
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_X, (point.x - 0.5) * 2 / 1.31);
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_Y, (0.43 - point.y) * 2 / 1.03);
++}
++
++void UpdatePress()
++{
++  const int button = s_pressed.load();
++  if (button < 0)
++    return;
++
++  const int field = s_press_field++;
++  if (field == 0)
++  {
++    // On this thread, because it's the one that reads the Wii Remote.
++    ciface::Touch::RegisterWiiInputOverrider(0);
++  }
++
++  // An override ends when the player's own input changes, so it's set again for every field.
++  if (field < SETTLE_FIELDS + PRESS_FIELDS + RELEASE_FIELDS)
++  {
++    SetCursor(ICONS[button]);
++    const bool is_pressing = field >= SETTLE_FIELDS && field < SETTLE_FIELDS + PRESS_FIELDS;
++    ciface::Touch::SetControlState(0, ControlID::WIIMOTE_A_BUTTON, is_pressing ? 1.0 : 0.0);
++    return;
++  }
++
++  ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
++  SetCursor({0.5, 0.5});
++  s_press_field = 0;
++  s_pressed = -1;
++}
++}  // namespace
++
++void Press(Button button)
++{
++  const int index = static_cast<int>(button);
++  if (index < 0 || index >= static_cast<int>(Button::Count))
++    return;
++  int expected = -1;
++  s_pressed.compare_exchange_strong(expected, index);
++}
++
++State GetState()
++{
++  std::lock_guard lock(s_state_mutex);
++  return s_state;
++}
++
++void Reset()
++{
++  if (s_pressed.exchange(-1) >= 0)
++    ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
++  s_press_field = 0;
++  s_focus_finder.Reset();
++  s_save_finder.Reset();
++  std::lock_guard lock(s_state_mutex);
++  s_state = {};
++}
++
++void Update(const Core::CPUThreadGuard& guard, std::string_view game_id)
++{
++  if (!game_id.starts_with("WBME"))
++    return;
++
++  UpdatePress();
++
++  // Four times a second is enough for a person to read.
++  if (s_update_count++ % 15 != 0)
++    return;
++  const Reader reader(guard.GetSystem().GetMemory());
++  State state;
++  state.pokemon_count = GetState().pokemon_count;
++  ReadFocus(reader, &state);
++  ReadCount(reader, &state);
++  std::lock_guard lock(s_state_mutex);
++  s_state = std::move(state);
++}
++}  // namespace RanchPanel
+diff --git a/Source/Core/Core/Cheats/RanchPanel.h b/Source/Core/Core/Cheats/RanchPanel.h
+new file mode 100644
+index 0000000..56bf1d1
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchPanel.h
+@@ -0,0 +1,57 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <string>
++#include <string_view>
++
++#include "Common/CommonTypes.h"
++
++namespace Core
++{
++class CPUThreadGuard;
++}
++
++// The link between My Pokemon Ranch and a panel on a second screen: touch buttons that work the
++// game's own menu, and what's happening on the ranch.
++namespace RanchPanel
++{
++// The icons of the ranch menu, left column first, from top to bottom.
++enum class Button : int
++{
++  Back,
++  ConnectToDS,
++  BBS,
++  Options,
++  Help,
++  Mode,
++  DepositDetails,
++  Album,
++  TakePicture,
++  LookThisWay,
++  Count,
++};
++
++struct State
++{
++  int pokemon_count = -1;  // -1 while it isn't known
++  int species = 0;         // 0 while no Pokemon is in focus
++  int nature = 0;
++  char gender = '-';  // M, F or -
++  bool is_hayleys = false;
++  std::string name;
++
++  bool operator==(const State&) const = default;
++};
++
++// Points the first Wii Remote at the icon, presses A and puts the cursor back in the middle.
++// Ignored while another press is still running.
++void Press(Button button);
++
++State GetState();
++
++void Reset();
++
++// Called once per field from the CPU thread.
++void Update(const Core::CPUThreadGuard& guard, std::string_view game_id);
++}  // namespace RanchPanel
 diff --git a/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp
 new file mode 100644
 index 0000000..413ce95
@@ -2366,6 +3563,28 @@ index 92a25d4..b31de14 100644
    if (!BootManager::BootCore(Core::System::GetInstance(), std::move(boot), wsi))
    {
      fprintf(stderr, "Could not boot the specified file\n");
+diff --git a/Source/Core/InputCommon/CMakeLists.txt b/Source/Core/InputCommon/CMakeLists.txt
+index ddf8c30..b4a32db 100644
+--- a/Source/Core/InputCommon/CMakeLists.txt
++++ b/Source/Core/InputCommon/CMakeLists.txt
+@@ -75,6 +75,8 @@ add_library(inputcommon
+   DynamicInputTextures/DITData.h
+   DynamicInputTextures/DITSpecification.cpp
+   DynamicInputTextures/DITSpecification.h
++  ControllerInterface/Touch/InputOverrider.cpp
++  ControllerInterface/Touch/InputOverrider.h
+ )
+ 
+ target_link_libraries(inputcommon
+@@ -141,8 +143,6 @@ elseif(ANDROID)
+   target_sources(inputcommon PRIVATE
+     ControllerInterface/Android/Android.cpp
+     ControllerInterface/Android/Android.h
+-    ControllerInterface/Touch/InputOverrider.cpp
+-    ControllerInterface/Touch/InputOverrider.h
+   )
+   target_link_libraries(inputcommon PRIVATE
+     androidcommon
 diff --git a/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp b/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp
 index 169846c..8589b83 100644
 --- a/Source/Core/InputCommon/ControllerEmu/ControlGroup/Cursor.cpp

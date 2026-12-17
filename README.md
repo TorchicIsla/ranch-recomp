@@ -72,6 +72,11 @@ order, and it works out which is which. **Gen 5 Pokémon: On/Off** then switches
 and one recompiled game file covers both. Both versions share one save, and a copy goes to `RanchBackups` in the app's user
 folder each time you switch. Keep Gen 5 on if Gen 5 Pokémon live in your ranch, because the original game doesn't know them.
 
+### Second screen
+On a device with two screens, the second one shows the time, how many Pokémon live on the ranch, and the Pokémon the camera
+follows. The buttons underneath work the game's own menu. DS is greyed out, because there's no DS to connect to. The panel
+only works with the US version.
+
 `ci/debug.keystore` is a throwaway test key with the standard public password. Don't use it for a
 real release.
 
