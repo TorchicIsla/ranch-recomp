@@ -4494,10 +4494,10 @@ index 128301d..76e3fe1 100644
    Gecko::Shutdown();
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..82c5956
+index 0000000..47a2c2a
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,1581 @@
+@@ -0,0 +1,1586 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -4596,11 +4596,12 @@ index 0000000..82c5956
 +constexpr u32 ACTOR_NAME = 0x23C;
 +// Its entry in the list of Pokemon. The data is stored the way the DS games store it, followed by
 +// the ranch's own.
-+constexpr u32 ENTRY_VTABLE = 0x805A3E28;
++constexpr u32 HAYLEYS_ENTRY_VTABLE = 0x805A3E28;
++constexpr u32 HAYLEYS_ENTRY_DATA = 0x18;
++constexpr u32 PLAYERS_ENTRY_VTABLE = 0x805A3E3C;
++constexpr u32 PLAYERS_ENTRY_DATA = 0x1C;
 +constexpr u32 ENTRY_VTABLE_OFFSET = 0x14;
-+constexpr u32 ENTRY_DATA = 0x18;
 +constexpr u32 DATA_SIZE = 0x88;
-+constexpr u32 ENTRY_OWNER = ENTRY_DATA + DATA_SIZE;
 +constexpr u32 ITEM_SIZE = 0xA4;
 +
 +// Code that loads the address of a table. The Gen 5 mod moves both tables.
@@ -5396,9 +5397,13 @@ index 0000000..82c5956
 +  if (reader.Read(actor) != ACTOR_VTABLE)
 +    return;
 +  const u32 entry = reader.Read(actor + ACTOR_ENTRY);
-+  const u8* const encrypted = reader.Get(entry + ENTRY_DATA, DATA_SIZE);
-+  const u8* const owner = reader.Get(entry + ENTRY_OWNER, 1);
-+  if (!encrypted || !owner || reader.Read(entry + ENTRY_VTABLE_OFFSET) != ENTRY_VTABLE)
++  const u32 entry_vtable = reader.Read(entry + ENTRY_VTABLE_OFFSET);
++  const bool is_players = entry_vtable == PLAYERS_ENTRY_VTABLE;
++  if (!is_players && entry_vtable != HAYLEYS_ENTRY_VTABLE)
++    return;
++  const u8* const encrypted =
++      reader.Get(entry + (is_players ? PLAYERS_ENTRY_DATA : HAYLEYS_ENTRY_DATA), DATA_SIZE);
++  if (!encrypted)
 +    return;
 +
 +  const auto data = Decrypt(std::span<const u8, DATA_SIZE>(encrypted, DATA_SIZE));
@@ -5429,7 +5434,7 @@ index 0000000..82c5956
 +  ReadTypes(reader, state);
 +  state->nature = static_cast<int>(Common::swap32(Common::swap32(data.data())) % 25);
 +  state->gender = (data[0x40] & 4) ? '-' : (data[0x40] & 2) ? 'F' : 'M';
-+  state->is_hayleys = *owner != 1;
++  state->is_hayleys = !is_players;
 +  state->name = UTF16ToUTF8(name);
 +}
 +
@@ -6430,10 +6435,10 @@ index 0000000..83e61b5
 +}  // namespace WiimoteEmu
 diff --git a/Source/Core/Core/IOS/ES/RanchGen5.cpp b/Source/Core/Core/IOS/ES/RanchGen5.cpp
 new file mode 100644
-index 0000000..3882cd6
+index 0000000..881f352
 --- /dev/null
 +++ b/Source/Core/Core/IOS/ES/RanchGen5.cpp
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,229 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/IOS/ES/RanchGen5.h"
@@ -6451,6 +6456,7 @@ index 0000000..3882cd6
 +#include "Common/Crypto/AES.h"
 +#include "Common/Crypto/SHA1.h"
 +#include "Common/FileUtil.h"
++#include "Common/IOFile.h"
 +#include "Common/Logging/Log.h"
 +#include "Common/NandPaths.h"
 +#include "Core/IOS/ES/Formats.h"
@@ -6467,8 +6473,8 @@ index 0000000..3882cd6
 +                                                    ""};
 +
 +// Which mode the save was last used in. 0: not recorded yet, 1: plain, 2: Gen 5.
-+static const Config::Info<int> MAIN_RANCH_LAST_MODE{
-+    {Config::System::Main, "Core", "RanchLastMode"}, 0};
++static const Config::Info<int> MAIN_RANCH_LAST_MODE{{Config::System::Main, "Core", "RanchLastMode"},
++                                                    0};
 +
 +static constexpr u64 TITLE_ID = 0x0001000157424D45;  // WBME
 +static std::map<u32, std::string> s_contents;
@@ -6484,10 +6490,9 @@ index 0000000..3882cd6
 +      Common::GetTitleDataPath(TITLE_ID, Common::FromWhichRoot::Configured) + "/savedata.bin";
 +  if (File::Exists(save))
 +  {
-+    const std::string target =
-+        fmt::format("{}RanchBackups/{:%Y-%m-%d_%H-%M-%S}_before_{}.bin",
-+                    File::GetUserPath(D_USER_IDX), fmt::gmtime(std::time(nullptr)),
-+                    mode == 2 ? "gen5" : "original");
++    const std::string target = fmt::format(
++        "{}RanchBackups/{:%Y-%m-%d_%H-%M-%S}_before_{}.bin", File::GetUserPath(D_USER_IDX),
++        fmt::gmtime(std::time(nullptr)), mode == 2 ? "gen5" : "original");
 +    if (!File::CreateFullPath(target) || !File::CopyRegularFile(save, target))
 +    {
 +      ERROR_LOG_FMT(BOOT, "Could not back up the ranch save to {}", target);
@@ -6521,6 +6526,114 @@ index 0000000..3882cd6
 +  return file && file->Write(data.data(), data.size()).has_value();
 +}
 +
++static bool AddContent(IOS::HLE::FS::FileSystem& fs, u32 id, const std::vector<u8>& data,
++                       std::map<u32, std::string>* contents)
++{
++  const Common::SHA1::Digest digest = Common::SHA1::CalculateDigest(data);
++  const std::string path = fmt::format("/shared2/ranch/{:02x}{:02x}{:02x}{:02x}.app", digest[0],
++                                       digest[1], digest[2], digest[3]);
++  if (!WriteContent(fs, path, data))
++  {
++    ERROR_LOG_FMT(BOOT, "Could not write Gen 5 content {:08x}", id);
++    return false;
++  }
++  contents->emplace(id, path);
++  return true;
++}
++
++// The folder that the app builds from the player's dumps. It holds the changed contents as
++// XXXXXXXX.app, and is only ever there as a whole.
++static bool AddBuiltContents(IOS::HLE::FS::FileSystem& fs, const IOS::ES::TMDReader& game_tmd,
++                             const std::string& folder, std::map<u32, std::string>* contents)
++{
++  for (const IOS::ES::Content& content : game_tmd.GetContents())
++  {
++    File::IOFile file(fmt::format("{}/{:08x}.app", folder, content.id), "rb");
++    if (!file)
++      continue;
++    std::vector<u8> data(file.GetSize());
++    if (data.empty() || !file.ReadBytes(data.data(), data.size()) ||
++        !AddContent(fs, content.id, data, contents))
++    {
++      return false;
++    }
++  }
++  if (contents->empty())
++    ERROR_LOG_FMT(BOOT, "There are no Gen 5 contents in {}", folder);
++  return !contents->empty();
++}
++
++static std::unique_ptr<DiscIO::VolumeWAD> OpenWAD(const std::string& path)
++{
++  std::unique_ptr<DiscIO::VolumeWAD> wad = DiscIO::CreateWAD(path);
++  if (wad && wad->GetTMD().GetTitleId() == TITLE_ID)
++    return wad;
++  ERROR_LOG_FMT(BOOT, "{} isn't a usable ranch WAD", path);
++  return nullptr;
++}
++
++// Returns nothing if the content is damaged.
++static std::vector<u8> ReadContent(const DiscIO::VolumeWAD& wad, const IOS::ES::Content& content)
++{
++  const std::vector<u8> encrypted = wad.GetContent(content.index);
++  if (encrypted.size() < content.size)
++    return {};
++
++  const std::array<u8, 16> title_key = wad.GetTicketWithFixedCommonKey().GetTitleKey();
++  const std::array<u8, 16> iv{static_cast<u8>(content.index >> 8), static_cast<u8>(content.index)};
++  std::vector<u8> data(Common::AlignUp(content.size, Common::AES::Context::BLOCK_SIZE));
++  if (!Common::AES::CreateContextDecrypt(title_key.data())
++           ->Crypt(iv.data(), encrypted.data(), data.data(), data.size()))
++  {
++    return {};
++  }
++  data.resize(content.size);
++  if (Common::SHA1::CalculateDigest(data) != content.sha1)
++  {
++    ERROR_LOG_FMT(BOOT, "Content {:08x} is damaged", content.id);
++    return {};
++  }
++  return data;
++}
++
++static bool AddWADContents(IOS::HLE::FS::FileSystem& fs, const IOS::ES::TMDReader& game_tmd,
++                           const std::string& wad_path, std::map<u32, std::string>* contents)
++{
++  const std::unique_ptr<DiscIO::VolumeWAD> gen5 = OpenWAD(wad_path);
++  if (!gen5)
++    return false;
++
++  for (const IOS::ES::Content& content : gen5->GetTMD().GetContents())
++  {
++    IOS::ES::Content original;
++    if (!game_tmd.FindContentById(content.id, &original) || original.sha1 == content.sha1)
++      continue;
++    const std::vector<u8> data = ReadContent(*gen5, content);
++    if (data.empty() || !AddContent(fs, content.id, data, contents))
++      return false;
++  }
++  return true;
++}
++
++bool ExtractContents(const std::string& wad_path, const std::string& folder)
++{
++  const std::unique_ptr<DiscIO::VolumeWAD> wad = OpenWAD(wad_path);
++  if (!wad || !File::CreateDirs(folder))
++    return false;
++
++  for (const IOS::ES::Content& content : wad->GetTMD().GetContents())
++  {
++    // The program, the pictures, models and sounds, and the English text.
++    if (content.id != 1 && content.id != 4 && content.id != 5)
++      continue;
++    const std::vector<u8> data = ReadContent(*wad, content);
++    File::IOFile file(fmt::format("{}/{:08x}.app", folder, content.id), "wb");
++    if (data.empty() || !file.WriteBytes(data.data(), data.size()))
++      return false;
++  }
++  return true;
++}
++
 +bool Prepare(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& game)
 +{
 +  s_contents.clear();
@@ -6532,49 +6645,12 @@ index 0000000..3882cd6
 +  if (!Config::Get(MAIN_RANCH_GEN5))
 +    return BackUpSaveOnModeChange(1);
 +
-+  const std::unique_ptr<DiscIO::VolumeWAD> gen5 = DiscIO::CreateWAD(wad_path);
-+  if (!gen5 || gen5->GetTMD().GetTitleId() != TITLE_ID)
-+  {
-+    ERROR_LOG_FMT(BOOT, "{} isn't a usable Gen 5 WAD", wad_path);
-+    return false;
-+  }
-+
-+  const std::array<u8, 16> title_key = gen5->GetTicketWithFixedCommonKey().GetTitleKey();
 +  std::map<u32, std::string> contents;
-+  for (const IOS::ES::Content& content : gen5->GetTMD().GetContents())
++  const bool is_built = File::IsDirectory(wad_path);
++  if (!(is_built ? AddBuiltContents(*ios.GetFS(), game_tmd, wad_path, &contents) :
++                   AddWADContents(*ios.GetFS(), game_tmd, wad_path, &contents)))
 +  {
-+    IOS::ES::Content original;
-+    if (!game_tmd.FindContentById(content.id, &original) || original.sha1 == content.sha1)
-+      continue;
-+
-+    const std::vector<u8> encrypted = gen5->GetContent(content.index);
-+    if (encrypted.size() < content.size)
-+      return false;
-+
-+    std::vector<u8> data(Common::AlignUp(content.size, Common::AES::Context::BLOCK_SIZE));
-+    const std::array<u8, 16> iv{static_cast<u8>(content.index >> 8),
-+                                static_cast<u8>(content.index)};
-+    if (!Common::AES::CreateContextDecrypt(title_key.data())
-+             ->Crypt(iv.data(), encrypted.data(), data.data(), data.size()))
-+    {
-+      return false;
-+    }
-+    data.resize(content.size);
-+    if (Common::SHA1::CalculateDigest(data) != content.sha1)
-+    {
-+      ERROR_LOG_FMT(BOOT, "Content {:08x} of the Gen 5 WAD is damaged", content.id);
-+      return false;
-+    }
-+
-+    const std::string path =
-+        fmt::format("/shared2/ranch/{:02x}{:02x}{:02x}{:02x}.app", content.sha1[0],
-+                    content.sha1[1], content.sha1[2], content.sha1[3]);
-+    if (!WriteContent(*ios.GetFS(), path, data))
-+    {
-+      ERROR_LOG_FMT(BOOT, "Could not write Gen 5 content {:08x}", content.id);
-+      return false;
-+    }
-+    contents.emplace(content.id, path);
++    return false;
 +  }
 +
 +  if (!BackUpSaveOnModeChange(2))
@@ -6594,10 +6670,10 @@ index 0000000..3882cd6
 +}  // namespace RanchGen5
 diff --git a/Source/Core/Core/IOS/ES/RanchGen5.h b/Source/Core/Core/IOS/ES/RanchGen5.h
 new file mode 100644
-index 0000000..423efd4
+index 0000000..0cb8621
 --- /dev/null
 +++ b/Source/Core/Core/IOS/ES/RanchGen5.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,40 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -6619,7 +6695,8 @@ index 0000000..423efd4
 +}
 +
 +// Gen 5 mode for My Pokemon Ranch. The original game stays installed as it is. When the mode is
-+// on, the contents that the player's Gen 5 WAD changes are served in place of the originals.
++// on, changed contents are served in place of the originals. They come from a Gen 5 WAD, or from a
++// folder that the app has built from the player's own dumps.
 +namespace RanchGen5
 +{
 +extern const Config::Info<bool> MAIN_RANCH_GEN5;
@@ -6629,6 +6706,10 @@ index 0000000..423efd4
 +// but can't be used. The game shouldn't start then, because the plain game doesn't know the
 +// Pokemon that may be in the save.
 +bool Prepare(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& game);
++
++// Writes the contents that Gen 5 mode changes to a folder, as XXXXXXXX.app, for building the Gen 5
++// files from them.
++bool ExtractContents(const std::string& wad_path, const std::string& folder);
 +
 +// The NAND path to open instead of the installed content, if there is one.
 +std::optional<std::string> FindContent(u64 title_id, u32 content_id);
