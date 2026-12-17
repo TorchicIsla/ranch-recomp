@@ -1399,10 +1399,10 @@ index 78e36f7..e997b7e 100644
              StringSingleChoiceSetting(
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..64fd90a
+index 0000000..5cbb071
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,191 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -1516,13 +1516,12 @@ index 0000000..64fd90a
 +            setContentView(R.layout.ranch_bottom_screen)
 +            findViewById<View>(R.id.ranch_panel).background =
 +                RanchBackground(context.resources.displayMetrics.density)
-+            MENU_BUTTONS.forEachIndexed { index, (id, art) ->
-+                findViewById<RanchButton>(id).apply {
-+                    this.art = art
-+                    setOnClickListener {
-+                        if (NativeLibrary.IsRunning())
-+                            NativeLibrary.PressRanchButton(index)
-+                    }
++            MENU_BUTTONS.forEachIndexed { index, (id, picture) ->
++                val button = findViewById<RanchButton>(id)
++                button.art = picture
++                button.setOnClickListener {
++                    if (NativeLibrary.IsRunning())
++                        NativeLibrary.PressRanchButton(index)
 +                }
 +            }
 +            // There's no DS to find from an emulated console.
@@ -1784,7 +1783,7 @@ index 0000000..94739a2
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt
 new file mode 100644
-index 0000000..bb77992
+index 0000000..5c9d3e1
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt
 @@ -0,0 +1,395 @@
@@ -1826,26 +1825,26 @@ index 0000000..bb77992
 +    )
 +
 +    override fun draw(canvas: Canvas) {
-+        val width = bounds.width().toFloat()
-+        val height = bounds.height().toFloat()
++        val areaWidth = bounds.width().toFloat()
++        val areaHeight = bounds.height().toFloat()
 +        canvas.withSave {
 +            clipRect(bounds)
 +            translate(bounds.left.toFloat(), bounds.top.toFloat())
 +            // Twice the size, so that the middle of each color lands on a corner.
 +            paint.alpha = 255
 +            drawBitmap(
-+                corners, null, RectF(-width / 2, -height / 2, width * 1.5f, height * 1.5f), paint
++                corners, null, RectF(-areaWidth / 2, -areaHeight / 2, areaWidth * 1.5f, areaHeight * 1.5f), paint
 +            )
 +
 +            val quarter = RanchArt.getPicture("ball_w_l") ?: return@withSave
 +            val step = 118 * density
-+            for (row in 0..(height / step).toInt() + 1) {
-+                for (column in 0..(width / step).toInt() + 1) {
++            for (row in 0..(areaHeight / step).toInt() + 1) {
++                for (column in 0..(areaWidth / step).toInt() + 1) {
 +                    val left = column * step - (if (row % 2 == 1) 60 else 0) * density
 +                    drawBall(this, quarter, left - 10 * density, row * step - 20 * density, 95f, 100)
 +                }
 +            }
-+            drawBall(this, quarter, -115 * density, height - 200 * density, 320f, 140)
++            drawBall(this, quarter, -115 * density, areaHeight - 200 * density, 320f, 140)
 +        }
 +    }
 +
