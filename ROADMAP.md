@@ -6,14 +6,15 @@
 3. **Visuals.** *In progress.* Three times the original resolution by default, and a 60 FPS option for the ranch.
    Widescreen needed no work, because the game already draws it. Still to check on the AYN Thor: whether it holds 60 FPS.
    Anisotropic filtering stays off, because in desktop testing it turns part of the ground black.
-4. **Second screen.** *In progress.* The panel shows the time, the number of Pokémon and the one the camera follows, and its
-   buttons work the game's menu. Still to check on the AYN Thor. A Pokémon list and a map could come later.
+4. **Second screen.** *In progress.* The panel uses the game's own art and fonts, read from the running game. It shows the
+   Pokémon the camera follows and how many live on the ranch, and its buttons work the game's menu, which is hidden on the
+   main screen meanwhile. Still to check on the AYN Thor.
 5. **Native controls.** No cursor: D-pad menus first, then cycling through Pokémon with the shoulder buttons.
-6. **Import Pokémon from DS saves.** Stands in for the DS wireless transfer.
+6. **Transfer Pokémon.** *In progress.* Moves Pokémon between the ranch and DS saves, both ways. Tested with the real game on
+   desktop, with DS saves built for the purpose. Still to check with saves from real Gen 4 games.
 
 Steps 4 to 6 all need the game's Pokémon data mapped out in memory first.
 
 ## Also planned
 - **Gen 5 on or off from an original dump.** Written and tested on desktop. Still to check on the AYN Thor.
-- **Transfer Pokémon** from DS saves, inside the app.
 - Building the Gen 5 files in the app from the player's own dumps, instead of from an already patched WAD.

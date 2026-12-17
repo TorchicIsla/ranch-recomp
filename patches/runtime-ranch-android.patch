@@ -44,8 +44,21 @@ index 0a952a0..b232a28 100644
              }
          }
      }
+diff --git a/Source/Android/app/proguard-rules.pro b/Source/Android/app/proguard-rules.pro
+index ef5e934..e02a1b5 100644
+--- a/Source/Android/app/proguard-rules.pro
++++ b/Source/Android/app/proguard-rules.pro
+@@ -17,3 +17,8 @@
+ -keep class androidx.core.util.Pair {
+     <init>(java.lang.Object, java.lang.Object);
+ }
++
++# Called by the transfer page.
++-keepclassmembers class org.dolphinemu.dolphinemu.ranch.** {
++    @android.webkit.JavascriptInterface <methods>;
++}
 diff --git a/Source/Android/app/src/main/AndroidManifest.xml b/Source/Android/app/src/main/AndroidManifest.xml
-index 3218ed3..a7075e6 100644
+index 3218ed3..3aeed87 100644
 --- a/Source/Android/app/src/main/AndroidManifest.xml
 +++ b/Source/Android/app/src/main/AndroidManifest.xml
 @@ -34,7 +34,7 @@
@@ -73,10 +86,18 @@ index 3218ed3..a7075e6 100644
              <intent-filter>
                  <action android:name="android.intent.action.MAIN" />
  
-@@ -65,6 +65,11 @@
+@@ -65,6 +65,19 @@
              </intent-filter>
          </activity>
  
++        <!-- Moves Pokémon between the ranch and a DS save. -->
++        <activity
++            android:name=".ranch.TransferActivity"
++            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
++            android:exported="false"
++            android:label="@string/transfer_title"
++            android:theme="@style/Theme.Dolphin.Main"/>
++
 +        <activity
 +            android:name=".ui.main.MainActivity"
 +            android:exported="true"
@@ -85,11 +106,1187 @@ index 3218ed3..a7075e6 100644
          <activity
              android:name=".ui.main.TvMainActivity"
              android:exported="true"
+diff --git a/Source/Android/app/src/main/assets/transfer/data.js b/Source/Android/app/src/main/assets/transfer/data.js
+new file mode 100644
+index 0000000..bc95c1f
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/data.js
+@@ -0,0 +1,2 @@
++const G4TABLE=[65535,12288,12353,12354,12355,12356,12357,12358,12359,12360,12361,12362,12363,12364,12365,12366,12367,12368,12369,12370,12371,12372,12373,12374,12375,12376,12377,12378,12379,12380,12381,12382,12383,12384,12385,12386,12387,12388,12389,12390,12391,12392,12393,12394,12395,12396,12397,12398,12399,12400,12401,12402,12403,12404,12405,12406,12407,12408,12409,12410,12411,12412,12413,12414,12415,12416,12417,12418,12419,12420,12421,12422,12423,12424,12425,12426,12427,12428,12429,12431,12434,12435,12449,12450,12451,12452,12453,12454,12455,12456,12457,12458,12459,12460,12461,12462,12463,12464,12465,12466,12467,12468,12469,12470,12471,12472,12473,12474,12475,12476,12477,12478,12479,12480,12481,12482,12483,12484,12485,12486,12487,12488,12489,12490,12491,12492,12493,12494,12495,12496,12497,12498,12499,12500,12501,12502,12503,12504,12505,12506,12507,12508,12509,12510,12511,12512,12513,12514,12515,12516,12517,12518,12519,12520,12521,12522,12523,12524,12525,12527,12530,12531,65296,65297,65298,65299,65300,65301,65302,65303,65304,65305,65313,65314,65315,65316,65317,65318,65319,65320,65321,65322,65323,65324,65325,65326,65327,65328,65329,65330,65331,65332,65333,65334,65335,65336,65337,65338,65345,65346,65347,65348,65349,65350,65351,65352,65353,65354,65355,65356,65357,65358,65359,65360,65361,65362,65363,65364,65365,65366,65367,65368,65369,65370,65535,65281,65311,12289,12290,8230,12539,65295,12300,12301,12302,12303,65288,65289,9794,9792,65291,12540,215,247,65309,65374,65306,65307,65294,65292,9824,9827,9829,9830,9733,9678,9675,9633,9651,9671,65312,9834,65285,9728,9729,9730,9731,9312,9313,9314,9315,9316,9317,9318,20870,9800,9801,9802,9803,9804,9805,9806,9807,8592,8593,8595,8594,9658,65286,48,49,50,51,52,53,54,55,56,57,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,9319,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,9320,248,249,250,251,252,253,254,255,338,339,350,351,170,186,9321,9322,9323,36,161,191,33,63,44,46,9324,65381,47,8216,39,8220,8221,8222,171,187,40,41,9325,9326,43,45,42,35,61,38,126,58,59,9327,9328,9329,9330,9331,9332,9333,9334,9335,9336,64,9337,37,9338,9339,9340,9341,9342,9343,9344,9345,9346,9347,9348,32,9349,9350,9351,9352,9353,9354,9355,9356,9357,176,95,65343,9358,9359];
++const SPECIES={"names":["","Bulbasaur","Ivysaur","Venusaur","Charmander","Charmeleon","Charizard","Squirtle","Wartortle","Blastoise","Caterpie","Metapod","Butterfree","Weedle","Kakuna","Beedrill","Pidgey","Pidgeotto","Pidgeot","Rattata","Raticate","Spearow","Fearow","Ekans","Arbok","Pikachu","Raichu","Sandshrew","Sandslash","Nidoran♀","Nidorina","Nidoqueen","Nidoran♂","Nidorino","Nidoking","Clefairy","Clefable","Vulpix","Ninetales","Jigglypuff","Wigglytuff","Zubat","Golbat","Oddish","Gloom","Vileplume","Paras","Parasect","Venonat","Venomoth","Diglett","Dugtrio","Meowth","Persian","Psyduck","Golduck","Mankey","Primeape","Growlithe","Arcanine","Poliwag","Poliwhirl","Poliwrath","Abra","Kadabra","Alakazam","Machop","Machoke","Machamp","Bellsprout","Weepinbell","Victreebel","Tentacool","Tentacruel","Geodude","Graveler","Golem","Ponyta","Rapidash","Slowpoke","Slowbro","Magnemite","Magneton","Farfetch’d","Doduo","Dodrio","Seel","Dewgong","Grimer","Muk","Shellder","Cloyster","Gastly","Haunter","Gengar","Onix","Drowzee","Hypno","Krabby","Kingler","Voltorb","Electrode","Exeggcute","Exeggutor","Cubone","Marowak","Hitmonlee","Hitmonchan","Lickitung","Koffing","Weezing","Rhyhorn","Rhydon","Chansey","Tangela","Kangaskhan","Horsea","Seadra","Goldeen","Seaking","Staryu","Starmie","Mr. Mime","Scyther","Jynx","Electabuzz","Magmar","Pinsir","Tauros","Magikarp","Gyarados","Lapras","Ditto","Eevee","Vaporeon","Jolteon","Flareon","Porygon","Omanyte","Omastar","Kabuto","Kabutops","Aerodactyl","Snorlax","Articuno","Zapdos","Moltres","Dratini","Dragonair","Dragonite","Mewtwo","Mew","Chikorita","Bayleef","Meganium","Cyndaquil","Quilava","Typhlosion","Totodile","Croconaw","Feraligatr","Sentret","Furret","Hoothoot","Noctowl","Ledyba","Ledian","Spinarak","Ariados","Crobat","Chinchou","Lanturn","Pichu","Cleffa","Igglybuff","Togepi","Togetic","Natu","Xatu","Mareep","Flaaffy","Ampharos","Bellossom","Marill","Azumarill","Sudowoodo","Politoed","Hoppip","Skiploom","Jumpluff","Aipom","Sunkern","Sunflora","Yanma","Wooper","Quagsire","Espeon","Umbreon","Murkrow","Slowking","Misdreavus","Unown","Wobbuffet","Girafarig","Pineco","Forretress","Dunsparce","Gligar","Steelix","Snubbull","Granbull","Qwilfish","Scizor","Shuckle","Heracross","Sneasel","Teddiursa","Ursaring","Slugma","Magcargo","Swinub","Piloswine","Corsola","Remoraid","Octillery","Delibird","Mantine","Skarmory","Houndour","Houndoom","Kingdra","Phanpy","Donphan","Porygon2","Stantler","Smeargle","Tyrogue","Hitmontop","Smoochum","Elekid","Magby","Miltank","Blissey","Raikou","Entei","Suicune","Larvitar","Pupitar","Tyranitar","Lugia","Ho-Oh","Celebi","Treecko","Grovyle","Sceptile","Torchic","Combusken","Blaziken","Mudkip","Marshtomp","Swampert","Poochyena","Mightyena","Zigzagoon","Linoone","Wurmple","Silcoon","Beautifly","Cascoon","Dustox","Lotad","Lombre","Ludicolo","Seedot","Nuzleaf","Shiftry","Taillow","Swellow","Wingull","Pelipper","Ralts","Kirlia","Gardevoir","Surskit","Masquerain","Shroomish","Breloom","Slakoth","Vigoroth","Slaking","Nincada","Ninjask","Shedinja","Whismur","Loudred","Exploud","Makuhita","Hariyama","Azurill","Nosepass","Skitty","Delcatty","Sableye","Mawile","Aron","Lairon","Aggron","Meditite","Medicham","Electrike","Manectric","Plusle","Minun","Volbeat","Illumise","Roselia","Gulpin","Swalot","Carvanha","Sharpedo","Wailmer","Wailord","Numel","Camerupt","Torkoal","Spoink","Grumpig","Spinda","Trapinch","Vibrava","Flygon","Cacnea","Cacturne","Swablu","Altaria","Zangoose","Seviper","Lunatone","Solrock","Barboach","Whiscash","Corphish","Crawdaunt","Baltoy","Claydol","Lileep","Cradily","Anorith","Armaldo","Feebas","Milotic","Castform","Kecleon","Shuppet","Banette","Duskull","Dusclops","Tropius","Chimecho","Absol","Wynaut","Snorunt","Glalie","Spheal","Sealeo","Walrein","Clamperl","Huntail","Gorebyss","Relicanth","Luvdisc","Bagon","Shelgon","Salamence","Beldum","Metang","Metagross","Regirock","Regice","Registeel","Latias","Latios","Kyogre","Groudon","Rayquaza","Jirachi","Deoxys","Turtwig","Grotle","Torterra","Chimchar","Monferno","Infernape","Piplup","Prinplup","Empoleon","Starly","Staravia","Staraptor","Bidoof","Bibarel","Kricketot","Kricketune","Shinx","Luxio","Luxray","Budew","Roserade","Cranidos","Rampardos","Shieldon","Bastiodon","Burmy","Wormadam","Mothim","Combee","Vespiquen","Pachirisu","Buizel","Floatzel","Cherubi","Cherrim","Shellos","Gastrodon","Ambipom","Drifloon","Drifblim","Buneary","Lopunny","Mismagius","Honchkrow","Glameow","Purugly","Chingling","Stunky","Skuntank","Bronzor","Bronzong","Bonsly","Mime Jr.","Happiny","Chatot","Spiritomb","Gible","Gabite","Garchomp","Munchlax","Riolu","Lucario","Hippopotas","Hippowdon","Skorupi","Drapion","Croagunk","Toxicroak","Carnivine","Finneon","Lumineon","Mantyke","Snover","Abomasnow","Weavile","Magnezone","Lickilicky","Rhyperior","Tangrowth","Electivire","Magmortar","Togekiss","Yanmega","Leafeon","Glaceon","Gliscor","Mamoswine","Porygon-Z","Gallade","Probopass","Dusknoir","Froslass","Rotom","Uxie","Mesprit","Azelf","Dialga","Palkia","Heatran","Regigigas","Giratina","Cresselia","Phione","Manaphy","Darkrai","Shaymin","Arceus","Victini","Snivy","Servine","Serperior","Tepig","Pignite","Emboar","Oshawott","Dewott","Samurott","Patrat","Watchog","Lillipup","Herdier","Stoutland","Purrloin","Liepard","Pansage","Simisage","Pansear","Simisear","Panpour","Simipour","Munna","Musharna","Pidove","Tranquill","Unfezant","Blitzle","Zebstrika","Roggenrola","Boldore","Gigalith","Woobat","Swoobat","Drilbur","Excadrill","Audino","Timburr","Gurdurr","Conkeldurr","Tympole","Palpitoad","Seismitoad","Throh","Sawk","Sewaddle","Swadloon","Leavanny","Venipede","Whirlipede","Scolipede","Cottonee","Whimsicott","Petilil","Lilligant","Basculin","Sandile","Krokorok","Krookodile","Darumaka","Darmanitan","Maractus","Dwebble","Crustle","Scraggy","Scrafty","Sigilyph","Yamask","Cofagrigus","Tirtouga","Carracosta","Archen","Archeops","Trubbish","Garbodor","Zorua","Zoroark","Minccino","Cinccino","Gothita","Gothorita","Gothitelle","Solosis","Duosion","Reuniclus","Ducklett","Swanna","Vanillite","Vanillish","Vanilluxe","Deerling","Sawsbuck","Emolga","Karrablast","Escavalier","Foongus","Amoonguss","Frillish","Jellicent","Alomomola","Joltik","Galvantula","Ferroseed","Ferrothorn","Klink","Klang","Klinklang","Tynamo","Eelektrik","Eelektross","Elgyem","Beheeyem","Litwick","Lampent","Chandelure","Axew","Fraxure","Haxorus","Cubchoo","Beartic","Cryogonal","Shelmet","Accelgor","Stunfisk","Mienfoo","Mienshao","Druddigon","Golett","Golurk","Pawniard","Bisharp","Bouffalant","Rufflet","Braviary","Vullaby","Mandibuzz","Heatmor","Durant","Deino","Zweilous","Hydreigon","Larvesta","Volcarona","Cobalion","Terrakion","Virizion","Tornadus","Thundurus","Reshiram","Zekrom","Landorus","Kyurem","Keldeo","Meloetta","Genesect"],"growth":[0,4,4,4,4,4,4,4,4,4,2,2,2,2,2,2,4,4,4,2,2,2,2,2,2,2,2,2,2,4,4,4,4,4,4,3,3,2,2,3,3,2,2,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,1,1,4,4,4,4,4,4,4,4,4,4,4,4,1,1,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,4,4,4,2,2,2,2,2,2,2,1,1,2,2,2,2,2,2,2,1,1,3,2,2,2,2,2,2,1,1,2,2,2,2,2,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,1,1,4,4,4,4,4,4,4,4,4,4,2,2,2,2,3,3,3,3,2,1,1,2,3,3,3,3,2,2,4,4,4,4,3,3,2,4,4,4,4,3,4,4,2,2,2,2,2,4,2,3,2,2,2,2,2,2,4,2,3,3,2,2,4,1,4,2,2,2,2,1,1,3,2,2,3,1,1,1,1,2,2,2,2,1,3,2,2,2,2,2,1,3,1,1,1,1,1,1,1,1,4,4,4,4,4,4,4,4,4,4,2,2,2,2,2,2,2,2,2,4,4,4,4,4,4,4,4,2,2,1,1,1,2,2,6,6,1,1,1,5,5,5,4,4,4,6,6,3,2,3,3,4,3,1,1,1,2,2,1,1,2,2,5,6,4,6,6,1,1,6,6,2,2,2,3,3,3,4,4,4,4,4,5,5,5,6,3,3,2,2,6,6,2,2,5,5,5,5,5,5,2,4,3,3,3,3,1,3,4,2,2,2,4,4,4,5,5,5,1,3,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,4,4,4,4,4,4,4,4,4,4,4,4,2,2,4,4,4,4,4,4,4,5,5,5,5,2,2,2,4,4,2,2,2,2,2,2,2,3,6,6,2,2,3,4,3,3,3,2,2,2,2,2,2,3,4,2,1,1,1,1,4,4,1,1,1,1,2,2,1,5,5,1,1,1,4,2,2,1,2,2,2,3,2,2,2,4,1,2,1,2,3,2,2,1,1,1,1,1,1,1,1,1,1,1,1,4,1,1,4,4,4,4,4,4,4,4,4,2,2,4,4,4,2,2,2,2,2,2,2,2,3,3,4,4,4,2,2,4,4,4,2,2,2,2,3,4,4,4,4,4,4,2,2,4,4,4,4,4,4,2,2,2,2,2,4,4,4,4,4,2,2,2,2,2,2,2,2,2,2,2,2,2,2,4,4,3,3,4,4,4,4,4,4,2,2,1,1,1,2,2,2,2,2,2,2,2,2,3,2,2,2,2,4,4,4,1,1,1,2,2,4,4,4,1,1,1,2,2,2,2,2,2,4,4,2,2,2,2,2,2,1,1,1,1,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]};
+diff --git a/Source/Android/app/src/main/assets/transfer/index.html b/Source/Android/app/src/main/assets/transfer/index.html
+new file mode 100644
+index 0000000..aa71fdf
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/index.html
+@@ -0,0 +1,59 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Transfer Pokémon</title>
++<link rel="stylesheet" href="transfer.css">
++</head>
++<body>
++<header>
++  <button id="close" class="small">Back</button>
++  <h1>Transfer Pokémon</h1>
++  <p id="status">Nothing moved yet</p>
++</header>
++
++<main>
++  <section id="game">
++    <div class="title">
++      <button id="previous" class="small" aria-label="Previous box">◀</button>
++      <h2 id="boxname">DS game</h2>
++      <button id="next" class="small" aria-label="Next box">▶</button>
++    </div>
++    <div id="gameempty" class="empty">
++      <p id="gamehint">Choose a save from Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2. Close the game in your DS emulator first.</p>
++      <button id="choose">Choose DS save</button>
++    </div>
++    <div id="box" class="grid"></div>
++  </section>
++
++  <section id="ranch">
++    <div class="title">
++      <h2 id="ranchname">Ranch</h2>
++      <button id="filter" class="small"></button>
++    </div>
++    <div id="ranchempty" class="empty"><p id="ranchhint"></p></div>
++    <div id="list" class="grid"></div>
++  </section>
++</main>
++
++<footer>
++  <div id="details"></div>
++  <button id="change" class="small">Other save</button>
++  <button id="undo" class="small">Undo</button>
++  <button id="move">Move</button>
++  <button id="save" class="main">Save</button>
++</footer>
++
++<div id="dialog" hidden>
++  <div class="card" role="dialog" aria-modal="true">
++    <div id="message"></div>
++    <div id="answers"></div>
++  </div>
++</div>
++
++<script src="data.js"></script>
++<script src="ranch_core.js"></script>
++<script src="transfer.js"></script>
++</body>
++</html>
+diff --git a/Source/Android/app/src/main/assets/transfer/ranch_core.js b/Source/Android/app/src/main/assets/transfer/ranch_core.js
+new file mode 100644
+index 0000000..61fc49b
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/ranch_core.js
+@@ -0,0 +1,578 @@
++/* Gen 4 (Diamond/Pearl, Platinum, HeartGold/SoulSilver) and Gen 5 (Black/White, Black 2/White 2)
++ * <-> My Pokemon Ranch transfer logic.
++ *
++ * Save formats and conversion rules follow PKHeX (read as documentation):
++ *  - Gen 4/5 Pokemon: 136-byte box records, block-shuffled by PID, XOR-encrypted with an LCG
++ *    seeded by the checksum. PK4 and PK5 share the same layout for almost every field.
++ *  - BW / B2W2 save: 24 boxes of 30 at 0x400 + box*0x1000. Each block has a CRC16-CCITT footer
++ *    that is mirrored in a checksum table, which has its own checksum.
++ *  - Ranch save: SHA-1 over [0x14:], a block table, and a Pokemon list of 0xA4-byte slots
++ *    (0x88 encrypted PK4 + 0x1C Ranch bytes), followed by an end marker.
++ *
++ * Deposit (BW -> Ranch): every byte of the Pokemon is kept; only the nickname and trainer name
++ * are re-encoded from Gen 5 UTF-16 to the Gen 4 character table so the Ranch can show them. Name
++ * lengths and the bytes after the terminator are untouched, so a withdrawal restores the original.
++ * Withdraw (Ranch -> BW): Pokemon that came from a Gen 5 game come back byte-for-byte; Gen 1-4
++ * Pokemon get the Poke Transfer conversion (PKHeX PK4.ConvertToPK5).
++ */
++(function (root, factory) {
++  if (typeof module === "object" && module.exports) module.exports = factory();
++  else root.BWRanch = factory();
++})(typeof self !== "undefined" ? self : this, function () {
++  "use strict";
++
++  const PK_SIZE = 0x88;
++  const BLOCK_ORDER = ["ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC", "BCAD", "BCDA", "BDAC", "BDCA",
++    "CABD", "CADB", "CBAD", "CBDA", "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA"];
++
++  let G4TABLE = null, G4INDEX = null, SPECIES = null;
++  function init(g4table, species) {
++    G4TABLE = g4table;
++    G4INDEX = new Map();
++    g4table.forEach((c, i) => { if (c !== 0xFFFF && !G4INDEX.has(c)) G4INDEX.set(c, i); });
++    SPECIES = species;
++  }
++
++  // ------------------------------------------------------------------ little helpers
++  const u16 = (b, o) => b[o] | (b[o + 1] << 8);
++  const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
++  const w16 = (b, o, v) => { b[o] = v & 0xFF; b[o + 1] = (v >>> 8) & 0xFF; };
++  const w32 = (b, o, v) => { b[o] = v & 0xFF; b[o + 1] = (v >>> 8) & 0xFF; b[o + 2] = (v >>> 16) & 0xFF; b[o + 3] = (v >>> 24) & 0xFF; };
++  const be32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
++  const wbe32 = (b, o, v) => { b[o] = (v >>> 24) & 0xFF; b[o + 1] = (v >>> 16) & 0xFF; b[o + 2] = (v >>> 8) & 0xFF; b[o + 3] = v & 0xFF; };
++
++  // ------------------------------------------------------------------ Gen 4/5 Pokemon records
++  function checksum(dec) {
++    let s = 0;
++    for (let i = 8; i < PK_SIZE; i += 2) s = (s + u16(dec, i)) & 0xFFFF;
++    return s;
++  }
++  function crypt(data, seed) {          // XOR 0x08..0x87 with the LCG stream (in place)
++    for (let i = 8; i < PK_SIZE; i += 2) {
++      seed = (Math.imul(seed, 0x41C64E6D) + 0x6073) >>> 0;
++      w16(data, i, u16(data, i) ^ (seed >>> 16));
++    }
++  }
++  function decrypt(enc) {
++    const d = Uint8Array.from(enc.subarray(0, PK_SIZE));
++    crypt(d, u16(d, 6));
++    const order = BLOCK_ORDER[((u32(d, 0) & 0x3E000) >>> 13) % 24];
++    const out = Uint8Array.from(d);
++    for (let i = 0; i < 4; i++) {
++      const blk = "ABCD".indexOf(order[i]);
++      out.set(d.subarray(8 + i * 32, 8 + i * 32 + 32), 8 + blk * 32);
++    }
++    return out;
++  }
++  function encrypt(dec) {
++    const order = BLOCK_ORDER[((u32(dec, 0) & 0x3E000) >>> 13) % 24];
++    const out = Uint8Array.from(dec);
++    for (let i = 0; i < 4; i++) {
++      const blk = "ABCD".indexOf(order[i]);
++      out.set(dec.subarray(8 + blk * 32, 8 + blk * 32 + 32), 8 + i * 32);
++    }
++    crypt(out, u16(dec, 6));
++    return out;
++  }
++  function fixChecksum(dec) { w16(dec, 6, checksum(dec)); return dec; }
++
++  function info(dec) {
++    const species = u16(dec, 8), iv = u32(dec, 0x38);
++    return {
++      pid: u32(dec, 0), species, form: dec[0x40] >> 3, egg: ((iv >>> 30) & 1) === 1,
++      gender: dec[0x40] & 4 ? 2 : (dec[0x40] & 2 ? 1 : 0),
++      tid: u16(dec, 0x0C), sid: u16(dec, 0x0E), exp: u32(dec, 0x10), version: dec[0x5F], language: dec[0x17],
++      shiny: ((u16(dec, 0x0C) ^ u16(dec, 0x0E) ^ (u32(dec, 0) >>> 16) ^ (u32(dec, 0) & 0xFFFF)) >>> 0) < 8,
++      speciesName: SPECIES && SPECIES.names[species] || `#${species}`,
++      level: levelOf(species, u32(dec, 0x10)),
++    };
++  }
++  const isGen5Origin = dec => dec[0x5F] >= 20 && dec[0x5F] <= 23;   // White, Black, White 2, Black 2
++
++  // ------------------------------------------------------------------ levels
++  function growthExp(g, n) {
++    if (g === 1) return Math.floor(5 * n ** 3 / 4);
++    if (g === 2) return n ** 3;
++    if (g === 3) return Math.floor(4 * n ** 3 / 5);
++    if (g === 4) return Math.max(0, Math.floor(6 * n ** 3 / 5) - 15 * n * n + 100 * n - 140);
++    if (g === 5) {
++      if (n < 50) return Math.floor(n ** 3 * (100 - n) / 50);
++      if (n < 68) return Math.floor(n ** 3 * (150 - n) / 100);
++      if (n < 98) return Math.floor(n ** 3 * Math.floor((1911 - 10 * n) / 3) / 500);
++      return Math.floor(n ** 3 * (160 - n) / 100);
++    }
++    if (n < 15) return Math.floor(n ** 3 * (Math.floor((n + 1) / 3) + 24) / 50);
++    if (n < 36) return Math.floor(n ** 3 * (n + 14) / 50);
++    return Math.floor(n ** 3 * (Math.floor(n / 2) + 32) / 50);
++  }
++  function levelOf(species, exp) {
++    const g = SPECIES && SPECIES.growth[species];
++    if (!g) return 0;
++    let lv = 1;
++    while (lv < 100 && growthExp(g, lv + 1) <= exp) lv++;
++    return lv;
++  }
++
++  // ------------------------------------------------------------------ text
++  const G5_HALF_MALE = 0xE08E, G5_HALF_FEMALE = 0xE08F, G4_HALF_MALE = 0x246D, G4_HALF_FEMALE = 0x246E;
++  function readG5(b, o, n) {
++    const s = [];
++    for (let i = 0; i < n; i++) { const c = u16(b, o + 2 * i); if (c === 0xFFFF || c === 0) break; s.push(c); }
++    return s;
++  }
++  function readG4(b, o, n) {
++    const s = [];
++    for (let i = 0; i < n; i++) { const c = u16(b, o + 2 * i); if (c === 0xFFFF || c === 0) break; s.push(c); }
++    return s;
++  }
++  const g5ToChar = c => c === G5_HALF_MALE ? "♂" : c === G5_HALF_FEMALE ? "♀" : String.fromCharCode(c);
++  const nameG5 = (b, o, n) => readG5(b, o, n).map(g5ToChar).join("");
++  const nameG4 = (b, o, n) => readG4(b, o, n).map(v => {
++    const c = G4TABLE[v];
++    return c === undefined || c === 0xFFFF ? "?" : c === G4_HALF_MALE ? "♂" : c === G4_HALF_FEMALE ? "♀" : String.fromCharCode(c);
++  }).join("");
++
++  /** Re-encode a Gen 5 name field to Gen 4 in place, keeping its length and the bytes after the
++   *  terminator. Returns the characters that have no Gen 4 equivalent (written as '?'). */
++  function g5FieldToG4(b, o, n) {
++    const lost = [];
++    for (let i = 0; i < n; i++) {
++      let c = u16(b, o + 2 * i);
++      if (c === 0xFFFF || c === 0) break;
++      if (c === G5_HALF_MALE) c = G4_HALF_MALE; else if (c === G5_HALF_FEMALE) c = G4_HALF_FEMALE;
++      let v = G4INDEX.get(c);
++      if (v === undefined) { lost.push(String.fromCharCode(c)); v = 0x1AC; }
++      w16(b, o + 2 * i, v);
++    }
++    return lost;
++  }
++  /** Inverse of g5FieldToG4. */
++  function g4FieldToG5(b, o, n) {
++    for (let i = 0; i < n; i++) {
++      const v = u16(b, o + 2 * i);
++      if (v === 0xFFFF) break;
++      let c = G4TABLE[v];
++      if (c === undefined || c === 0xFFFF) c = 0x3F;
++      if (c === G4_HALF_MALE) c = G5_HALF_MALE; else if (c === G4_HALF_FEMALE) c = G5_HALF_FEMALE;
++      w16(b, o + 2 * i, c);
++    }
++  }
++  /** Poke Transfer text conversion (PKHeX TransferTrash): Gen 4 -> Gen 5, zero-filled, with
++   *  glyphs Gen 5 can't show turned into '?'. */
++  const INVALID45 = new Set(Array.from("$_ª°ºÂÃÅÆÊËÎÏÐÔÕØÛÝÞãåæðõøýþÿŒœŞş←↑→↓⑧⑨⑩⑪⑫⒅⒆⒇⒈⒉⒊⒋⒌⒍⒎⒏►♈♉♊♋♌♍♎♏円＆＿").map(c => c.charCodeAt(0)));
++  function transferName45(src, dst, o, n) {
++    const chars = [];
++    for (let i = 0; i < n; i++) {
++      const v = u16(src, o + 2 * i);
++      if (v === 0xFFFF) break;
++      let c = G4TABLE[v];
++      if (c === undefined || c === 0xFFFF || INVALID45.has(c)) c = 0x3F;
++      if (c === G4_HALF_MALE) c = G5_HALF_MALE; else if (c === G4_HALF_FEMALE) c = G5_HALF_FEMALE;
++      chars.push(c);
++    }
++    dst.fill(0, o, o + 2 * n);
++    chars.slice(0, n - 1).forEach((c, i) => w16(dst, o + 2 * i, c));
++    if (chars.length < n) w16(dst, o + 2 * Math.min(chars.length, n - 1), 0xFFFF);
++  }
++  const NICK = [0x48, 11], OT = [0x68, 8];
++
++  // ------------------------------------------------------------------ conversions
++  /** BW box record (decrypted PK5) -> Ranch PK4 (decrypted). */
++  function pk5ToRanch(dec5) {
++    const d = Uint8Array.from(dec5);
++    const lost = [...g5FieldToG4(d, ...NICK), ...g5FieldToG4(d, ...OT)];
++    return { dec: fixChecksum(d), lost };
++  }
++  const HMS_DPPT = [15, 19, 57, 70, 432, 249, 127, 431];          // Cut Fly Surf Strength Defog RockSmash Waterfall RockClimb
++  const HMS_HGSS = [15, 19, 57, 70, 250, 249, 127, 431];          // ... Whirlpool instead of Defog
++  /** Ranch PK4 (decrypted) -> BW box record (decrypted PK5). */
++  function ranchToPk5(dec4) {
++    const d = Uint8Array.from(dec4);
++    const notes = [];
++    if (isGen5Origin(d)) {                                       // deposited from Black/White: restore
++      g4FieldToG5(d, ...NICK);
++      g4FieldToG5(d, ...OT);
++      return { dec: fixChecksum(d), notes };
++    }
++    // Poke Transfer (PKHeX PK4.ConvertToPK5)
++    const src = dec4;
++    const species = u16(d, 8);
++    d[0x8D] = 0;                                                  // junk byte (party area; harmless)
++    d[0x14] = 70;                                                 // OT friendship
++    const ball = Math.max(src[0x86], src[0x83]);
++    const item = u16(d, 0x0A);
++    if (species === 493) { d[0x40] &= 0x07; w16(d, 0x0A, 0); }    // Arceus: plate removed
++    else if ((item >= 137 && item <= 148) || item > 536) { w16(d, 0x0A, 0); if (item) notes.push("held item removed"); }
++    d[0x41] = u32(d, 0) % 25;                                     // nature byte (Gen 4 uses PID % 25)
++    d.fill(0, 0x44, 0x48);                                        // Pt/HGSS met data
++    const fateful = d[0x40] & 1;
++    w16(d, 0x80, fateful && (species === 243 || species === 244 || species === 245) ? 30012
++                : fateful && species === 251 ? 30010 : 30001); // Poke Transfer Lab
++    d.fill(0, 0x86, 0x88);                                        // HGSS ball / unused
++    d[0x83] = ball;
++    transferName45(src, d, ...NICK);
++    transferName45(src, d, ...OT);
++    d[0x84] = (d[0x84] & 0x80) | levelOf(species, u32(d, 0x10)); // met level = current level
++    const moves = [0, 1, 2, 3].map(i => u16(d, 0x28 + 2 * i));
++    const banned = moves.includes(432) ? HMS_HGSS : HMS_DPPT;
++    const kept = [];
++    moves.forEach((m, i) => { if (m && !banned.includes(m)) kept.push([m, d[0x30 + i], d[0x34 + i]]); else if (m) notes.push("HM move removed"); });
++    for (let i = 0; i < 4; i++) {
++      const [m, pp, up] = kept[i] || [0, 0, 0];
++      w16(d, 0x28 + 2 * i, m); d[0x30 + i] = pp; d[0x34 + i] = up;
++    }
++    if (species === 292) d[0x40] = (d[0x40] & 0xF9) | 4;          // Shedinja: genderless
++    return { dec: fixChecksum(d), notes: [...new Set(notes)] };
++  }
++
++  // ------------------------------------------------------------------ CRC16-CCITT (Gen 5 blocks)
++  function crc16(b, o, n) {
++    let top = 0xFF, bot = 0xFF;
++    for (let i = 0; i < n; i++) {
++      let x = b[o + i] ^ top;
++      x ^= x >> 4;
++      top = (bot ^ (x >> 3) ^ (x << 4)) & 0xFF;
++      bot = (x ^ (x << 5)) & 0xFF;
++    }
++    return (top << 8) | bot;
++  }
++
++  // ------------------------------------------------------------------ Black / White save
++  const DSV_FOOTER = 0x7A;
++  const G5 = {
++    BW: { name: "Black/White", table: 0x23F00, tableLen: 0x8C, tableChk: 0x23F9A, backup: 0x24000 },
++    B2W2: { name: "Black 2/White 2", table: 0x25F00, tableLen: 0x94, tableChk: 0x25FA2, backup: 0x26000 },
++  };
++  class BWSave {
++    constructor(bytes) {
++      let b = bytes;
++      this.trailer = null;
++      if (b.length === 0x80000 + DSV_FOOTER) { this.trailer = b.slice(0x80000); b = b.subarray(0, 0x80000); }
++      if (b.length !== 0x80000) throw new Error(`not a Black/White save (size ${b.length} bytes, expected 524288)`);
++      this.d = Uint8Array.from(b);
++      this.kind = null;
++      for (const k of ["B2W2", "BW"]) {
++        const g = G5[k];
++        if (crc16(this.d, g.table, g.tableLen) === u16(this.d, g.tableChk)) { this.kind = k; break; }
++      }
++      if (!this.kind) throw new Error("couldn't recognise this save (checksum table not found) - is it a Black/White or Black 2/White 2 save?");
++      this.g = G5[this.kind];
++      // The game also keeps a second copy of the save right after the first. Box blocks that are
++      // identical in both copies when the file is loaded are kept identical when they change.
++      const g = this.g, bk = g.backup;
++      this.synced = new Set();
++      if (crc16(this.d, bk + g.table, g.tableLen) === u16(this.d, bk + g.tableChk))
++        for (let box = 0; box < 24; box++) {
++          const o = 0x400 + box * 0x1000;
++          let same = true;
++          for (let i = 0; i < 0x1000 && same; i++) same = this.d[o + i] === this.d[bk + o + i];
++          if (same) this.synced.add(box);
++        }
++      const t = 0x19400;                                          // trainer data block
++      this.trainer = { name: nameG5(this.d, t + 4, 8), nameRaw: this.d.slice(t + 4, t + 0x14), tid: u16(this.d, t + 0x14), sid: u16(this.d, t + 0x16) };
++    }
++    slotOffset(box, slot) { return 0x400 + box * 0x1000 + slot * PK_SIZE; }
++    boxName(box) { return nameG5(this.d, 4 + 0x28 * box, 20) || `Box ${box + 1}`; }
++    get(box, slot) {
++      const o = this.slotOffset(box, slot);
++      const raw = this.d.subarray(o, o + PK_SIZE);
++      if (raw.every(x => x === 0)) return null;
++      const dec = decrypt(raw);
++      if (u16(dec, 8) === 0 || checksum(dec) !== u16(dec, 6)) return null;
++      return dec;
++    }
++    boxes() {
++      const out = [];
++      for (let box = 0; box < 24; box++)
++        for (let slot = 0; slot < 30; slot++) {
++          const dec = this.get(box, slot);
++          if (dec) out.push({ box, slot, dec, ...info(dec), nickname: nameG5(dec, 0x48, 11), ot: nameG5(dec, 0x68, 8) });
++        }
++      return out;
++    }
++    firstEmpty() {
++      for (let box = 0; box < 24; box++)
++        for (let slot = 0; slot < 30; slot++) if (!this.get(box, slot)) return [box, slot];
++      return null;
++    }
++    put(box, slot, dec) {
++      this.d.set(encrypt(dec), this.slotOffset(box, slot));
++      this.fixBox(box);
++    }
++    clear(box, slot) {                                            // the encrypted blank record PKHeX writes
++      const blank = new Uint8Array(PK_SIZE);
++      this.d.set(encrypt(blank), this.slotOffset(box, slot));
++      this.fixBox(box);
++    }
++    fixBox(box) {
++      const off = 0x400 + box * 0x1000;
++      const c = crc16(this.d, off, 0xFF0);
++      w16(this.d, off + 0xFF2, c);
++      w16(this.d, this.g.table + 2 * (box + 1), c);
++      w16(this.d, this.g.tableChk, crc16(this.d, this.g.table, this.g.tableLen));
++      if (this.synced.has(box)) {
++        const bk = this.g.backup;
++        this.d.copyWithin(bk + off, off, off + 0x1000);
++        w16(this.d, bk + this.g.table + 2 * (box + 1), c);
++        w16(this.d, bk + this.g.tableChk, crc16(this.d, bk + this.g.table, this.g.tableLen));
++      }
++    }
++    bytes() {
++      if (!this.trailer) return Uint8Array.from(this.d);
++      const out = new Uint8Array(0x80000 + this.trailer.length);
++      out.set(this.d); out.set(this.trailer, 0x80000);
++      return out;
++    }
++  }
++
++  // ------------------------------------------------------------------ Gen 4 saves (DP, Pt, HGSS)
++  // Two 0x40000 partitions, each holding a General block and a Storage block. Each block ends in a
++  // footer whose first two words are save counters and whose last two bytes are a CRC16-CCITT of
++  // everything before the footer. The copy with the higher counters is the one the game loads.
++  // Boxes: 18 of 30 PK4 records. Pokemon are already Gen 4 records, so nothing is converted.
++  const G4 = {
++    HGSS: { name: "HeartGold/SoulSilver", gSize: 0xF628, sStart: 0xF700, sSize: 0x12310, footer: 0x10,
++            trainer: 0x64, box: b => b * 0x1000, boxNames: 0x12008 },
++    Pt: { name: "Platinum", gSize: 0xCF2C, sStart: 0xCF2C, sSize: 0x121E4, footer: 0x14,
++          trainer: 0x68, box: b => 4 + b * 0xFF0, boxNames: 4 + 18 * 0xFF0 },
++    DP: { name: "Diamond/Pearl", gSize: 0xC100, sStart: 0xC100, sSize: 0x121E0, footer: 0x14,
++          trainer: 0x64, box: b => 4 + b * 0xFF0, boxNames: 4 + 18 * 0xFF0 },
++  };
++  const PART = 0x40000;
++  function g4Newer(d, at) {                                       // 0 = first partition, 1 = second
++    const cmp = (a, b) => (a === 0xFFFFFFFF && b !== 0xFFFFFFFE) ? 1 : (b === 0xFFFFFFFF && a !== 0xFFFFFFFE) ? 0 : a > b ? 0 : a < b ? 1 : 2;
++    const r = cmp(u32(d, at), u32(d, at + PART));
++    if (r !== 2) return r;
++    return cmp(u32(d, at + 4), u32(d, at + PART + 4)) === 1 ? 1 : 0;
++  }
++  class Gen4Save {
++    constructor(bytes, kind) {
++      let b = bytes;
++      this.trailer = null;
++      if (b.length === 0x80000 + DSV_FOOTER) { this.trailer = b.slice(0x80000); b = b.subarray(0, 0x80000); }
++      if (b.length !== 0x80000) throw new Error(`not a Gen 4 save (size ${b.length} bytes, expected 524288)`);
++      this.d = Uint8Array.from(b);
++      const d = this.d, L = G4[kind];
++      const ok = (o, n) => crc16(d, o, n - L.footer) === u16(d, o + n - 2);
++      const pick = (start, size) => {
++        const v = [ok(start, size), ok(start + PART, size)];
++        if (!v[0] && !v[1]) return -1;
++        if (v[0] !== v[1]) return v[0] ? start : start + PART;
++        return start + (g4Newer(d, start + size - 0x14) ? PART : 0);
++      };
++      this.g0 = pick(0, L.gSize);
++      this.s0 = pick(L.sStart, L.sSize);
++      if (this.g0 < 0 || this.s0 < 0) throw new Error(`not a ${L.name} save`);
++      this.kind = kind; this.gen = 4; this.L = L;
++      this.g = { name: L.name };
++      const t = this.g0 + L.trainer;
++      this.trainer = { name: nameG4(d, t, 8), nameRaw: d.slice(t, t + 0x10), tid: u16(d, t + 0x10), sid: u16(d, t + 0x12) };
++    }
++    slotOffset(box, slot) { return this.s0 + this.L.box(box) + slot * PK_SIZE; }
++    boxName(box) { return nameG4(this.d, this.s0 + this.L.boxNames + 0x28 * box, 20) || `Box ${box + 1}`; }
++    get(box, slot) {
++      const o = this.slotOffset(box, slot);
++      const raw = this.d.subarray(o, o + PK_SIZE);
++      if (raw.every(x => x === 0)) return null;
++      const dec = decrypt(raw);
++      if (u16(dec, 8) === 0 || checksum(dec) !== u16(dec, 6)) return null;
++      return dec;
++    }
++    boxes() {
++      const out = [];
++      for (let box = 0; box < 18; box++)
++        for (let slot = 0; slot < 30; slot++) {
++          const dec = this.get(box, slot);
++          if (dec) out.push({ box, slot, dec, ...info(dec), nickname: nameG4(dec, 0x48, 11), ot: nameG4(dec, 0x68, 8) });
++        }
++      return out;
++    }
++    firstEmpty() {
++      for (let box = 0; box < 18; box++)
++        for (let slot = 0; slot < 30; slot++) if (!this.get(box, slot)) return [box, slot];
++      return null;
++    }
++    put(box, slot, dec) { this.d.set(encrypt(dec), this.slotOffset(box, slot)); this.fix(); }
++    clear(box, slot) { this.d.set(encrypt(new Uint8Array(PK_SIZE)), this.slotOffset(box, slot)); this.fix(); }
++    fix() { w16(this.d, this.s0 + this.L.sSize - 2, crc16(this.d, this.s0, this.L.sSize - this.L.footer)); }
++    bytes() {
++      if (!this.trailer) return Uint8Array.from(this.d);
++      const out = new Uint8Array(0x80000 + this.trailer.length);
++      out.set(this.d); out.set(this.trailer, 0x80000);
++      return out;
++    }
++  }
++  const HGSSSave = class extends Gen4Save { constructor(bytes) { super(bytes, "HGSS"); } };
++  /** Reads a DS save from Diamond/Pearl, Platinum, HeartGold/SoulSilver, Black/White or Black 2/White 2. */
++  function openDSSave(bytes) {
++    try { const s = new BWSave(bytes); s.gen = 5; return s; } catch (e5) { /* not Gen 5 */ }
++    for (const k of ["HGSS", "Pt", "DP"]) {
++      try { return new Gen4Save(bytes, k); } catch (e4) { /* try the next layout */ }
++    }
++    throw new Error("couldn't recognise this save - it should be from Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2");
++  }
++  const MAX_ITEM_PT = 467;                                        // items after this are HeartGold/SoulSilver only
++
++  // ------------------------------------------------------------------ Ranch save
++  const SLOT = 0xA4;
++  const TRAINER = 0x2C;
++  const MAX_TRAINERS = 8;
++  async function sha1(bytes) {
++    const c = (typeof crypto !== "undefined" && crypto.subtle) ? crypto : require("crypto").webcrypto;
++    return new Uint8Array(await c.subtle.digest("SHA-1", bytes));
++  }
++  class RanchSave {
++    constructor(bytes) {
++      this.d = Uint8Array.from(bytes);
++      this.pkOff = be32(this.d, 0x18 + 3 * 8 + 4);
++      if (be32(this.d, this.pkOff) !== SLOT) throw new Error("not a My Pokémon Ranch save (Pokémon list not found)");
++      this.count = be32(this.d, this.pkOff + 4);
++      this.start = this.pkOff + 8;
++      if (this.start + this.count * SLOT !== be32(this.d, 0x3C))
++        throw new Error("unexpected Ranch save layout (the Pokémon list isn't the last block)");
++    }
++    async hashOk() {
++      const h = await sha1(this.d.subarray(0x14));
++      return h.every((x, i) => x === this.d[i]);
++    }
++    list() {
++      const out = [];
++      for (let i = 0; i < this.count; i++) {
++        const o = this.start + i * SLOT;
++        const dec = decrypt(this.d.subarray(o, o + PK_SIZE));
++        const extra = this.d.slice(o + PK_SIZE, o + SLOT);
++        out.push({ index: i, dec, extra, owner: extra[0], ...info(dec), gen5: isGen5Origin(dec),
++          nickname: nameG4(dec, 0x48, 11), ot: nameG4(dec, 0x68, 8) });
++      }
++      return out;
++    }
++    /** The DS trainers the Ranch knows: [{tid, sid}] */
++    trainers() {
++      const at = be32(this.d, 0x18 + 2 * 8 + 4), count = be32(this.d, at + 4);
++      return Array.from({ length: count }, (_, i) => {
++        const o = at + 8 + i * TRAINER;
++        return { tid: u16(this.d, o + 0x0C), sid: u16(this.d, o + 0x0E) };
++      });
++    }
++    /** Adds a DS trainer, as the Ranch does when a DS connects for the first time. Without it, the
++     *  Ranch forgets who deposited a Pokemon and leaves it out of "Friends at the Ranch".
++     *  The first Mii on the Ranch becomes the caretaker, which can be changed in the game. */
++    addTrainer(trainer, gen = 5) {
++      if (this.trainers().some(t => t.tid === trainer.tid && t.sid === trainer.sid)) return;
++      const miis = be32(this.d, 0x18 + 8 + 4), at = be32(this.d, 0x18 + 2 * 8 + 4);
++      const count = be32(this.d, at + 4), end = be32(this.d, 0x3C) + 4;
++      if (be32(this.d, at) !== TRAINER || be32(this.d, miis) !== 0x28) throw new Error("unexpected Ranch save layout");
++      if (!be32(this.d, miis + 4)) throw new Error("there's no Mii on the Ranch to look after them");
++      if (count >= MAX_TRAINERS) throw new Error(`the Ranch already knows ${MAX_TRAINERS} DS trainers`);
++      if (end + TRAINER > this.d.length) throw new Error("the Ranch save is full");
++      const entry = new Uint8Array(TRAINER);
++      entry.set(this.d.subarray(miis + 8, miis + 16), 0);        // which Mii, and from which console
++      w16(entry, 0x0C, trainer.tid); w16(entry, 0x0E, trainer.sid);
++      const name = Uint8Array.from(trainer.nameRaw);
++      if (gen === 5) g5FieldToG4(name, 0, 8);
++      entry.set(name.subarray(0, 16), 0x10);
++      const spot = at + 8 + count * TRAINER;
++      this.d.copyWithin(spot + TRAINER, spot, end);
++      this.d.set(entry, spot);
++      wbe32(this.d, at + 4, count + 1);
++      for (let i = 3; i < 5; i++) wbe32(this.d, 0x18 + i * 8 + 4, be32(this.d, 0x18 + i * 8 + 4) + TRAINER);
++      this.pkOff += TRAINER;
++      this.start += TRAINER;
++    }
++    append(dec, extra) {
++      const end = be32(this.d, 0x3C);
++      const marker = this.d.slice(end, end + 4);
++      const nend = end + SLOT;
++      if (nend + 4 > this.d.length) throw new Error("the Ranch save is full");
++      this.d.set(encrypt(dec), end);
++      this.d.set(extra, end + PK_SIZE);
++      this.d.set(marker, nend);
++      this.setCount(this.count + 1, nend);
++    }
++    remove(indices) {
++      const keep = new Set(indices);
++      const end = be32(this.d, 0x3C);
++      const marker = this.d.slice(end, end + 4);
++      const slots = [];
++      for (let i = 0; i < this.count; i++) if (!keep.has(i)) slots.push(this.d.slice(this.start + i * SLOT, this.start + (i + 1) * SLOT));
++      this.d.fill(0, this.start, end + 4);
++      slots.forEach((s, i) => this.d.set(s, this.start + i * SLOT));
++      const nend = this.start + slots.length * SLOT;
++      this.d.set(marker, nend);
++      this.setCount(slots.length, nend);
++    }
++    setCount(n, end) {
++      this.count = n;
++      wbe32(this.d, this.pkOff + 4, n);
++      wbe32(this.d, 0x3C, end);
++    }
++    async bytes() {
++      this.d.set(await sha1(this.d.subarray(0x14)), 0);
++      return Uint8Array.from(this.d);
++    }
++  }
++
++  /** Ranch record bytes for a Pokemon deposited by `trainer` (owner 1 = the player). */
++  function ranchExtra(trainer, gen = 5) {
++    const e = new Uint8Array(SLOT - PK_SIZE);
++    e[0] = 1;
++    w16(e, 4, trainer.tid); w16(e, 6, trainer.sid);
++    const nm = Uint8Array.from(trainer.nameRaw);
++    if (gen === 5) g5FieldToG4(nm, 0, 8);
++    e.set(nm.subarray(0, 16), 8);
++    return e;
++  }
++
++  // ------------------------------------------------------------------ operations
++  /** Move Pokemon from BW boxes into the Ranch. picks: [{box, slot}] */
++  function deposit(bw, ranch, picks) {
++    const report = [];
++    for (const { box, slot } of picks) {
++      const dec5 = bw.get(box, slot);
++      if (!dec5) continue;
++      const i5 = info(dec5);
++      if (i5.egg) { report.push({ name: i5.speciesName, skipped: "eggs can't go to the Ranch" }); continue; }
++      if (bw.gen === 4 && u16(dec5, 0x0A) > MAX_ITEM_PT) {
++        report.push({ name: i5.speciesName, skipped: "it's holding a HeartGold/SoulSilver-only item the Ranch doesn't know - take it off first" }); continue;
++      }
++      const { dec, lost } = bw.gen === 4 ? { dec: Uint8Array.from(dec5), lost: [] } : pk5ToRanch(dec5);
++      ranch.addTrainer(bw.trainer, bw.gen || 5);
++      ranch.append(dec, ranchExtra(bw.trainer, bw.gen || 5));
++      bw.clear(box, slot);
++      report.push({ name: i5.speciesName, lost });
++    }
++    return report;
++  }
++  /** Move Pokemon from the Ranch into the first empty BW box slots. indices: Ranch list indices */
++  function withdraw(bw, ranch, indices) {
++    const list = ranch.list();
++    const report = [], done = [];
++    for (const i of indices) {
++      const p = list[i];
++      const spot = bw.firstEmpty();
++      if (!spot) { report.push({ name: p.speciesName, skipped: `your ${bw.g.name} boxes are full` }); continue; }
++      if (p.egg) { report.push({ name: p.speciesName, skipped: "eggs stay on the Ranch" }); continue; }
++      if (bw.gen === 4) {
++        if (p.species > 493) { report.push({ name: p.speciesName, skipped: `it's a Gen 5 Pokémon, so it can't go to ${bw.g.name}` }); continue; }
++        if (bw.kind !== "HGSS" && u16(p.dec, 0x0A) > MAX_ITEM_PT) { report.push({ name: p.speciesName, skipped: `it's holding a HeartGold/SoulSilver-only item, which ${bw.g.name} doesn't have` }); continue; }
++        if (p.gen5) { report.push({ name: p.speciesName, skipped: "it came from a Gen 5 game, so it can only go back there" }); continue; }
++        bw.put(spot[0], spot[1], Uint8Array.from(p.dec));
++        done.push(i);
++        report.push({ name: p.speciesName, box: spot[0], slot: spot[1], notes: [], restored: true });
++        continue;
++      }
++      if (bw.kind === "BW" && p.form && [641, 642, 645, 646, 647].includes(p.species)) {
++        report.push({ name: p.speciesName, skipped: "that form only exists in Black 2/White 2" }); continue;
++      }
++      const { dec, notes } = ranchToPk5(p.dec);
++      bw.put(spot[0], spot[1], dec);
++      done.push(i);
++      report.push({ name: p.speciesName, box: spot[0], slot: spot[1], notes, restored: p.gen5 });
++    }
++    ranch.remove(done);
++    return report;
++  }
++
++  return { init, decrypt, encrypt, checksum, info, crc16, BWSave, Gen4Save, HGSSSave, openDSSave, RanchSave, ranchExtra, pk5ToRanch, ranchToPk5,
++    deposit, withdraw, nameG4, nameG5, levelOf, isGen5Origin, _w16: w16, _u16: u16 };
++});
+diff --git a/Source/Android/app/src/main/assets/transfer/transfer.css b/Source/Android/app/src/main/assets/transfer/transfer.css
+new file mode 100644
+index 0000000..818f1ce
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/transfer.css
+@@ -0,0 +1,121 @@
++:root {
++  --night: #123a4a;
++  --cream: #fbe9c8;
++  --barn: #b5482f;
++  --panel: #1f5348;
++  --ink: #3a2210;
++  --grass: #2b6a45;
++}
++
++* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
++[hidden] { display: none !important; }
++
++html, body { height: 100%; margin: 0; overflow: hidden; }
++
++body {
++  display: grid;
++  grid-template-rows: auto minmax(0, 1fr) auto;
++  gap: 8px;
++  padding: 8px 12px;
++  background: linear-gradient(#123a4a, #1d5a4c);
++  color: var(--cream);
++  font: 15px/1.35 sans-serif;
++  user-select: none;
++  -webkit-user-select: none;
++}
++
++h1, h2, p { margin: 0; }
++h1 { font-size: 20px; }
++h2 { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++
++button {
++  min-height: 44px;
++  padding: 0 16px;
++  border: 3px solid var(--cream);
++  border-radius: 14px;
++  background: var(--panel);
++  color: var(--cream);
++  font: bold 15px sans-serif;
++}
++button.small { min-height: 38px; padding: 0 12px; border-width: 2px; border-radius: 12px; font-size: 14px; }
++button.main { background: var(--barn); }
++button:disabled { opacity: .4; }
++button:active:not(:disabled) { filter: brightness(1.25); }
++
++:focus { outline: none; }
++.pad :focus { outline: 4px solid #ffd54a; outline-offset: 1px; }
++.pad .slot:focus { outline: 3px solid #fff; outline-offset: -3px; }
++
++header, footer, .title { display: flex; align-items: center; gap: 10px; }
++#status { margin-left: auto; opacity: .85; text-align: right; }
++
++main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 0; }
++
++section {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++  min-height: 0;
++  padding: 8px;
++  border: 3px solid #7a4a1e;
++  border-radius: 14px;
++  background: var(--grass);
++}
++#game { background: #35506a; }
++.title { justify-content: space-between; }
++
++.grid { display: grid; gap: 4px; min-height: 0; overflow-y: auto; align-content: start; }
++#box { flex: 1; grid-template: repeat(5, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr)); align-content: stretch; overflow: hidden; }
++#list { grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); }
++
++.slot {
++  position: relative;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  min-height: 48px;
++  padding: 0;
++  border: 2px solid transparent;
++  border-radius: 10px;
++  background: #ffffff1f;
++  font-size: 11px;
++  overflow: hidden;
++}
++#box .slot { min-height: 0; }
++.slot.none { background: #00000026; }
++.slot.blocked img, .slot.blocked span { opacity: .35; }
++.slot.picked { border-color: #ffd54a; background: #ffd54a59; }
++.slot img { image-rendering: pixelated; display: block; }
++.slot .shiny { position: absolute; top: 0; right: 3px; color: #ffd54a; font-size: 12px; }
++
++.empty { margin: auto; padding: 12px; max-width: 36ch; text-align: center; display: grid; gap: 14px; justify-items: center; }
++
++footer { min-height: 52px; }
++#details { flex: 1; display: flex; align-items: center; gap: 10px; line-height: 1.25; }
++#details img { image-rendering: pixelated; flex: none; }
++#details b { font-size: 16px; }
++#details small { opacity: .85; display: block; }
++
++#dialog { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #000a; padding: 16px; }
++.card {
++  display: grid;
++  gap: 14px;
++  max-width: 520px;
++  max-height: 100%;
++  overflow-y: auto;
++  padding: 18px;
++  border: 4px solid #7a4a1e;
++  border-radius: 14px;
++  background: #f6ecd2;
++  color: var(--ink);
++}
++#message { display: grid; gap: 8px; font-size: 16px; }
++#message ul { margin: 0; padding-left: 20px; font-size: 14px; max-height: 40vh; overflow-y: auto; }
++#answers { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
++
++@media (orientation: portrait) {
++  main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
++  footer { flex-wrap: wrap; }
++  #details { flex-basis: 100%; min-height: 48px; }
++  footer button { flex: 1; }
++}
+diff --git a/Source/Android/app/src/main/assets/transfer/transfer.js b/Source/Android/app/src/main/assets/transfer/transfer.js
+new file mode 100644
+index 0000000..b141c28
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/transfer.js
+@@ -0,0 +1,386 @@
++"use strict";
++
++BWRanch.init(G4TABLE, SPECIES);
++
++const RANCH_LIMIT = 1000;
++const LAST_GEN4_SPECIES = 493;
++const NATURES = ["Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish", "Lax", "Timid",
++  "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet", "Bashful", "Rash", "Calm", "Gentle", "Sassy", "Careful",
++  "Quirky"];
++const FILTERS = [
++  ["Yours", p => p.owner === 1],
++  ["From Gen 5", p => p.gen5],
++  ["Everyone", () => true],
++];
++
++const $ = id => document.getElementById(id);
++const el = (tag, className, text) => {
++  const node = document.createElement(tag);
++  if (className) node.className = className;
++  if (text !== undefined) node.textContent = text;
++  return node;
++};
++
++const hasGen5 = RanchApp.hasGen5();
++let ranch = null;
++let game = null;
++let box = 0;
++let filter = 0;
++let side = "";                  // where the picked Pokémon are: "game" or "ranch"
++const picked = new Set();
++let history = [];               // both saves as they were before each move
++let movedCount = 0;
++
++// ---------------------------------------------------------------- saves as text, for the app
++function toBytes(text) {
++  const raw = atob(text);
++  const bytes = new Uint8Array(raw.length);
++  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
++  return bytes;
++}
++function toText(bytes) {
++  let raw = "";
++  for (let i = 0; i < bytes.length; i += 0x8000) raw += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
++  return btoa(raw);
++}
++
++// ---------------------------------------------------------------- pictures
++/** Whole steps only, so that every dot of the picture is the same size. */
++function picture(pokemon, room) {
++  const image = el("img");
++  const pad = (n, length) => String(n).padStart(length, "0");
++  const address = form => `art/p${pad(pokemon.species, 3)}_${pad(form, 2)}.png`;
++  image.alt = pokemon.speciesName;
++  image.loading = "lazy";
++  image.onload = () => {
++    const step = Math.max(1, Math.floor(room * devicePixelRatio / 34));
++    image.width = image.naturalWidth * step / devicePixelRatio;
++    image.height = image.naturalHeight * step / devicePixelRatio;
++  };
++  image.onerror = () => {
++    if (pokemon.form && !image.dataset.usual) {
++      image.dataset.usual = "1";
++      image.src = address(0);
++    } else {
++      image.replaceWith(el("span", "", pokemon.speciesName));
++    }
++  };
++  image.src = address(pokemon.form);
++  return image;
++}
++
++// ---------------------------------------------------------------- what can move
++function whyNot(from, p) {
++  if (from === "game") {
++    if (p.egg) return "Eggs can't go to the Ranch.";
++    if (p.species > LAST_GEN4_SPECIES && !hasGen5) return "Turn on Gen 5 on the home screen first.";
++    return "";
++  }
++  if (p.owner !== 1) return "This one belongs to Hayley.";
++  if (p.egg) return "Eggs stay on the Ranch.";
++  return "";
++}
++
++function describe(from, p) {
++  const details = $("details");
++  details.replaceChildren();
++  if (!p) return;
++  const gender = p.gender === 0 ? " ♂" : p.gender === 1 ? " ♀" : "";
++  const text = el("div");
++  text.append(el("b", "", (p.nickname || p.speciesName) + gender + (p.shiny ? " ★" : "")));
++  const reason = whyNot(from, p);
++  const parts = [p.nickname && p.nickname.toUpperCase() !== p.speciesName.toUpperCase() ? p.speciesName : "",
++    p.exp ? `Lv. ${p.level}` : "", NATURES[natureOf(p)], p.ot ? `OT ${p.ot}` : ""];
++  text.append(el("small", "", reason || parts.filter(Boolean).join("  ·  ")));
++  details.append(picture(p, 48), text);
++}
++// Gen 5 keeps the nature in a byte of its own. Before that, it follows from the personality value.
++const natureOf = p => p.version >= 20 && p.version <= 23 ? p.dec[0x41] % 25 : p.pid % 25;
++
++// ---------------------------------------------------------------- drawing
++function slot(from, key, p) {
++  const button = el("button", "slot");
++  button.dataset.key = key;
++  button.dataset.side = from;
++  if (!p) {
++    button.className = "slot none";
++    button.disabled = true;
++    return button;
++  }
++  button.setAttribute("aria-label", p.nickname || p.speciesName);
++  button.append(picture(p, from === "game" ? 48 : 46));
++  if (p.shiny) button.append(el("span", "shiny", "★"));
++  const isBlocked = !!whyNot(from, p);
++  button.classList.toggle("blocked", isBlocked);
++  button.onfocus = () => describe(from, p);
++  button.onclick = () => {
++    describe(from, p);
++    if (!isBlocked) pick(from, key);
++  };
++  return button;
++}
++
++function pick(from, key) {
++  // Only one direction at a time, so that it's always clear what Move does.
++  if (side !== from) picked.clear();
++  side = from;
++  picked.has(key) ? picked.delete(key) : picked.add(key);
++  drawPicks();
++}
++
++function drawPicks() {
++  document.querySelectorAll(".slot").forEach(node =>
++    node.classList.toggle("picked", node.dataset.side === side && picked.has(node.dataset.key)));
++  const count = picked.size;
++  $("move").disabled = !count || !game || !ranch;
++  $("move").textContent = !count ? "Move" : side === "game" ? `Move ${count} to Ranch ▶` : `◀ Move ${count} to DS`;
++}
++
++function keepingFocus(draw) {
++  const active = document.activeElement;
++  const was = active && active.dataset && active.dataset.key ? [active.dataset.side, active.dataset.key] : null;
++  draw();
++  if (!was) return;
++  const all = [...document.querySelectorAll(`.slot[data-side="${was[0]}"]`)];
++  const same = all.find(node => node.dataset.key === was[1] && !node.disabled);
++  (same || all.find(node => !node.disabled) || $("move")).focus();
++}
++
++function drawGame() {
++  $("gameempty").hidden = !!game;
++  $("box").hidden = $("previous").hidden = $("next").hidden = !game;
++  $("change").hidden = !game;
++  if (!game) { $("boxname").textContent = "DS game"; return; }
++  $("boxname").textContent = `${game.g.name}  ·  ${game.boxName(box)}`;
++  const here = new Map(game.boxes().filter(p => p.box === box).map(p => [p.slot, p]));
++  $("box").replaceChildren(...Array.from({ length: 30 }, (_, i) => slot("game", `${box}:${i}`, here.get(i))));
++}
++
++function drawRanch() {
++  const all = ranch ? ranch.list() : [];
++  const shown = all.filter(FILTERS[filter][1]);
++  $("ranchname").textContent = ranch ? `Ranch  ·  ${ranch.count} Pokémon` : "Ranch";
++  $("filter").hidden = !ranch;
++  $("filter").textContent = FILTERS[filter][0];
++  $("ranchempty").hidden = shown.length > 0;
++  if (ranch) $("ranchhint").textContent = filter === 0 ? "None of your own Pokémon are on the Ranch yet." : "There's nothing to show here.";
++  $("list").hidden = !shown.length;
++  $("list").replaceChildren(...shown.map(p => slot("ranch", String(p.index), p)));
++}
++
++function draw() {
++  keepingFocus(() => { drawGame(); drawRanch(); });
++  drawPicks();
++  $("undo").disabled = !history.length;
++  $("save").disabled = !history.length;
++  $("status").textContent = !history.length ? "Nothing to save" : `${movedCount} moved  ·  not saved yet`;
++}
++
++// ---------------------------------------------------------------- moving
++const snapshot = () => ({ game: game.bytes(), ranch: ranch.d.slice(), movedCount });
++function restore(saved) {
++  game = BWRanch.openDSSave(saved.game);
++  ranch = new BWRanch.RanchSave(saved.ranch);
++  movedCount = saved.movedCount;
++}
++
++function move() {
++  const before = snapshot();
++  let report;
++  try {
++    if (side === "game") {
++      if (ranch.count + picked.size > RANCH_LIMIT) throw new Error(`the Ranch holds up to ${RANCH_LIMIT} Pokémon`);
++      report = BWRanch.deposit(game, ranch, [...picked].map(key => {
++        const [boxNumber, slotNumber] = key.split(":").map(Number);
++        return { box: boxNumber, slot: slotNumber };
++      }));
++    } else {
++      report = BWRanch.withdraw(game, ranch, [...picked].map(Number).sort((a, b) => a - b));
++    }
++  } catch (error) {
++    restore(before);
++    picked.clear();
++    draw();
++    ask([`Nothing was moved: ${error.message}.`], [["OK"]]);
++    return;
++  }
++
++  const moved = report.filter(r => !r.skipped);
++  if (moved.length) {
++    history.push(before);
++    movedCount += moved.length;
++    if (side === "ranch") box = moved[0].box;
++  }
++  picked.clear();
++  draw();
++
++  const notes = report.filter(r => r.skipped).map(r => `${r.name} stayed: ${r.skipped}.`);
++  for (const r of moved) {
++    if (r.lost && r.lost.length) notes.push(`${r.name}: the Ranch can't show ${r.lost.join(" ")} in its name.`);
++    if (r.notes && r.notes.length) notes.push(`${r.name}: ${r.notes.join(", ")}, as in a Poké Transfer.`);
++  }
++  if (notes.length) ask([moved.length ? `${moved.length} moved.` : "Nothing was moved."], [["OK"]], notes);
++}
++
++async function save() {
++  const answer = await ask(["Save both games now?",
++    "Make sure this DS game is closed in your emulator, or it can overwrite the change. Your old saves are kept in RanchBackups."],
++    [["Not yet"], ["Save", "save"]]);
++  if (answer !== "save") return false;
++  const error = RanchApp.save(toText(await ranch.bytes()), toText(game.bytes()));
++  if (error) {
++    await ask([error], [["OK"]]);
++    return false;
++  }
++  const count = movedCount;
++  history = [];
++  movedCount = 0;
++  draw();
++  await ask([`Saved. ${count} Pokémon moved.`], [["OK"]]);
++  return true;
++}
++
++async function leave() {
++  if (history.length) {
++    const answer = await ask(["Leave without saving?", "The Pokémon you moved will go back to where they were."],
++      [["Stay"], ["Leave", "leave"]]);
++    if (answer !== "leave") return;
++  }
++  RanchApp.close();
++}
++
++async function choose() {
++  if (history.length) {
++    const answer = await ask(["Open another save without saving this one?"], [["Stay"], ["Open", "open"]]);
++    if (answer !== "open") return;
++    restore(history[0]);
++    history = [];
++    movedCount = 0;
++    draw();
++  }
++  RanchApp.chooseGameSave();
++}
++
++/** Called by the app once a file has been chosen. */
++function onGameSave(name, text) {
++  let opened;
++  try {
++    if (!text) throw new Error("couldn't read that file");
++    opened = BWRanch.openDSSave(toBytes(text));
++  } catch (error) {
++    ask([`That didn't work: ${error.message}.`], [["OK"]]);
++    return;
++  }
++  game = opened;
++  const first = game.boxes()[0];
++  box = first ? first.box : 0;
++  history = [];
++  movedCount = 0;
++  picked.clear();
++  draw();
++  const start = document.querySelector("#box .slot:not(:disabled)") || $("next");
++  start.focus();
++}
++
++// ---------------------------------------------------------------- questions
++let answerQuestion = null;
++function ask(lines, answers, items) {
++  const before = document.activeElement;
++  const message = $("message");
++  message.replaceChildren(...lines.map((line, i) => el(i ? "p" : "b", "", line)));
++  if (items && items.length) {
++    const list = el("ul");
++    items.forEach(item => list.append(el("li", "", item)));
++    message.append(list);
++  }
++  $("dialog").hidden = false;
++  return new Promise(resolve => {
++    answerQuestion = value => {
++      answerQuestion = null;
++      $("dialog").hidden = true;
++      if (before && before.isConnected) before.focus();
++      resolve(value || "");
++    };
++    $("answers").replaceChildren(...answers.map(([label, value], i) => {
++      const button = el("button", i === answers.length - 1 ? "main" : "", label);
++      button.onclick = () => answerQuestion(value);
++      return button;
++    }));
++    $("answers").lastElementChild.focus();
++  });
++}
++
++// ---------------------------------------------------------------- controller
++/** Goes to the nearest button in a direction. Being in line matters more than being close. */
++function go(direction) {
++  const area = $("dialog").hidden ? document.body : $("dialog");
++  const all = [...area.querySelectorAll("button:not(:disabled)")].filter(node => node.offsetParent);
++  const active = document.activeElement;
++  if (!all.includes(active)) { if (all.length) all[0].focus(); return; }
++  const from = active.getBoundingClientRect();
++  const isVertical = direction === "up" || direction === "down";
++  const sign = direction === "down" || direction === "right" ? 1 : -1;
++  const center = r => [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
++  const [fromX, fromY] = center(from);
++  let best = null, bestScore = Infinity;
++  for (const node of all) {
++    if (node === active) continue;
++    const [x, y] = center(node.getBoundingClientRect());
++    const ahead = (isVertical ? y - fromY : x - fromX) * sign;
++    const aside = Math.abs(isVertical ? x - fromX : y - fromY);
++    if (ahead < 8) continue;
++    const score = ahead + aside * 2.5;
++    if (score < bestScore) { best = node; bestScore = score; }
++  }
++  if (best) {
++    best.focus({ preventScroll: true });
++    best.scrollIntoView({ block: "nearest" });
++  }
++}
++
++function turn(by) {
++  if (!game) return;
++  const boxCount = game.gen === 5 ? 24 : 18;
++  box = (box + by + boxCount) % boxCount;
++  draw();
++}
++
++/** Called by the app for the controller's buttons. */
++function onButton(button) {
++  document.body.classList.add("pad");
++  if (["up", "down", "left", "right"].includes(button)) return go(button);
++  if (button === "a") {
++    const active = document.activeElement;
++    if (active && active !== document.body) active.click(); else go("down");
++  } else if (button === "b") {
++    answerQuestion ? answerQuestion("") : leave();
++  } else if ($("dialog").hidden) {
++    turn(button === "l" ? -1 : 1);
++  }
++}
++document.addEventListener("pointerdown", () => document.body.classList.remove("pad"));
++
++// ---------------------------------------------------------------- start
++$("close").onclick = leave;
++$("choose").onclick = $("change").onclick = choose;
++$("previous").onclick = () => turn(-1);
++$("next").onclick = () => turn(1);
++$("filter").onclick = () => { filter = (filter + 1) % FILTERS.length; picked.clear(); draw(); };
++$("move").onclick = move;
++$("save").onclick = save;
++$("undo").onclick = () => { restore(history.pop()); picked.clear(); draw(); };
++
++(async () => {
++  const text = RanchApp.getRanchSave();
++  try {
++    if (!text) throw new Error("Play the game until it has saved once. Your ranch will show up here after that.");
++    const opened = new BWRanch.RanchSave(toBytes(text));
++    if (!await opened.hashOk()) throw new Error("The ranch save is damaged, so nothing can be moved.");
++    ranch = opened;
++  } catch (error) {
++    $("ranchhint").textContent = error.message;
++    $("choose").disabled = true;
++  }
++  draw();
++  ($("choose").disabled ? $("close") : $("choose")).focus();
++})();
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..3419296 100644
+index 2ead4b5..20b1840 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-@@ -282,6 +282,36 @@ object NativeLibrary {
+@@ -282,6 +282,43 @@ object NativeLibrary {
      @JvmStatic
      external fun SetCacheDirectory(directory: String)
  
@@ -115,13 +1312,20 @@ index 2ead4b5..3419296 100644
 +    @JvmStatic
 +    external fun GetRanchState(): String
 +
-+    /** The game's own picture for a menu button: width, height, then ARGB pixels. */
++    /** Whether the game's pictures and fonts can be read. */
 +    @JvmStatic
-+    external fun GetRanchButtonIcon(button: Int): IntArray?
++    external fun IsRanchArtReady(): Boolean
 +
-+    /** The game's own picture of the Pokémon in focus, in the same form. */
++    /** One of the game's own pictures: width, height, then ARGB pixels. Null if there is none. */
 +    @JvmStatic
-+    external fun GetRanchPokemonPicture(): IntArray?
++    external fun GetRanchArt(name: String): IntArray?
++
++    @JvmStatic
++    external fun GetRanchPokemonPicture(species: Int, form: Int): IntArray?
++
++    /** White text in the game's title (0) or body (1) font. */
++    @JvmStatic
++    external fun GetRanchText(font: Int, text: String): IntArray?
 +
      @JvmStatic
      external fun GetCacheDirectory(): String
@@ -195,40 +1399,28 @@ index 78e36f7..e997b7e 100644
              StringSingleChoiceSetting(
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..c3cf813
+index 0000000..64fd90a
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,305 @@
+@@ -0,0 +1,192 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
 +
 +import android.app.Activity
 +import android.app.Presentation
-+import android.content.res.ColorStateList
-+import android.graphics.Bitmap
-+import android.graphics.drawable.BitmapDrawable
 +import android.hardware.display.DisplayManager
 +import android.os.Bundle
 +import android.os.Handler
 +import android.os.Looper
-+import android.text.format.DateFormat
 +import android.view.Display
 +import android.view.KeyEvent
 +import android.view.MotionEvent
 +import android.view.View
 +import android.view.WindowManager
-+import android.widget.ImageView
-+import android.widget.LinearLayout
-+import android.widget.TextView
 +import androidx.core.view.WindowCompat
 +import androidx.core.view.WindowInsetsCompat
 +import androidx.core.view.WindowInsetsControllerCompat
-+import androidx.core.view.isVisible
-+import com.google.android.material.button.MaterialButton
-+import java.text.SimpleDateFormat
-+import java.util.Date
-+import java.util.Locale
 +import org.dolphinemu.dolphinemu.NativeLibrary
 +import org.dolphinemu.dolphinemu.R
 +
@@ -243,17 +1435,30 @@ index 0000000..c3cf813
 +    private val displayManager = activity.getSystemService(DisplayManager::class.java)
 +    private var panel: Panel? = null
 +    private var started = false
++    private val handler = Handler(Looper.getMainLooper())
++
++    /** The transfer screen needs the game's pictures, with or without a second display. */
++    private val saveArt = object : Runnable {
++        override fun run() {
++            if (NativeLibrary.IsRunning() && NativeLibrary.IsRanchArtReady())
++                TransferArt.save(activity.applicationContext)
++            else
++                handler.postDelayed(this, ART_CHECK_MS)
++        }
++    }
 +
 +    fun start() {
 +        if (started) return
 +        started = true
-+        displayManager.registerDisplayListener(this, Handler(Looper.getMainLooper()))
++        handler.postDelayed(saveArt, ART_CHECK_MS)
++        displayManager.registerDisplayListener(this, handler)
 +        update()
 +    }
 +
 +    fun stop() {
 +        if (!started) return
 +        started = false
++        handler.removeCallbacks(saveArt)
 +        displayManager.unregisterDisplayListener(this)
 +        dismiss()
 +    }
@@ -298,12 +1503,7 @@ index 0000000..c3cf813
 +
 +    private class Panel(private val owner: Activity, display: Display) :
 +        Presentation(owner, display, R.style.Theme_Dolphin_Main) {
-+
 +        private val handler = Handler(Looper.getMainLooper())
-+        private var shownPokemon: RanchState.Pokemon? = null
-+        private var hasShownPokemon = false
-+        private var shownPicture: Pair<Int, Int>? = null
-+        private var shownIconMode = -1
 +        private val refresh = object : Runnable {
 +            override fun run() {
 +                showState()
@@ -314,14 +1514,19 @@ index 0000000..c3cf813
 +        override fun onCreate(savedInstanceState: Bundle?) {
 +            super.onCreate(savedInstanceState)
 +            setContentView(R.layout.ranch_bottom_screen)
-+            MENU_BUTTONS.forEachIndexed { button, id ->
-+                findViewById<View>(id).setOnClickListener {
-+                    if (NativeLibrary.IsRunning())
-+                        NativeLibrary.PressRanchButton(button)
++            findViewById<View>(R.id.ranch_panel).background =
++                RanchBackground(context.resources.displayMetrics.density)
++            MENU_BUTTONS.forEachIndexed { index, (id, art) ->
++                findViewById<RanchButton>(id).apply {
++                    this.art = art
++                    setOnClickListener {
++                        if (NativeLibrary.IsRunning())
++                            NativeLibrary.PressRanchButton(index)
++                    }
 +                }
 +            }
 +            // There's no DS to find from an emulated console.
-+            setEnabled(R.id.ranch_menu_records, false)
++            findViewById<View>(R.id.ranch_menu_ds).isEnabled = false
 +            window?.let {
 +                // Touches still reach the panel, but keys stay with the game's window.
 +                it.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -348,133 +1553,20 @@ index 0000000..c3cf813
 +        }
 +
 +        private fun showState() {
-+            // The game runs on the device's own time.
-+            val now = Date()
-+            setText(R.id.ranch_clock, DateFormat.getTimeFormat(context).format(now))
-+            val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd")
-+            setText(R.id.ranch_day, SimpleDateFormat(pattern, Locale.getDefault()).format(now))
++            if (RanchArt.update()) {
++                findViewById<View>(R.id.ranch_panel).invalidate()
++                findViewById<View>(R.id.ranch_selected).invalidate()
++                MENU_BUTTONS.forEach { (id, _) -> findViewById<View>(id).invalidate() }
++            }
 +
 +            val state = RanchState.read()
-+            setText(
-+                R.id.ranch_count,
-+                state?.count?.toString() ?: context.getString(R.string.ranch_bottom_count_unknown)
-+            )
-+            showPokemon(state?.pokemon)
-+            showIcons(state?.mode ?: RanchState.MODE_NONE)
-+            setEnabled(R.id.ranch_menu_diary, state?.isAlbumAvailable == true)
-+            setEnabled(R.id.ranch_menu_mode, (state?.mode ?: 0) != RanchState.MODE_NONE)
-+        }
-+
-+        private fun showPokemon(pokemon: RanchState.Pokemon?) {
-+            showPicture(pokemon)
-+            if (pokemon == shownPokemon && hasShownPokemon)
-+                return
-+            shownPokemon = pokemon
-+            hasShownPokemon = true
-+
-+            val types = findViewById<LinearLayout>(R.id.ranch_types)
-+            types.removeAllViews()
-+            findViewById<View>(R.id.ranch_selected_level).isVisible = pokemon != null
-+            if (pokemon == null) {
-+                setText(
-+                    R.id.ranch_selected_name,
-+                    context.getString(R.string.ranch_bottom_nothing_selected)
-+                )
-+                setText(
-+                    R.id.ranch_selected_details,
-+                    context.getString(R.string.ranch_bottom_select_hint)
-+                )
-+                return
++            findViewById<RanchCard>(R.id.ranch_selected).show(state)
++            val mode = state?.mode ?: RanchState.MODE_NONE
++            findViewById<RanchButton>(R.id.ranch_menu_mode).apply {
++                isEnabled = mode != RanchState.MODE_NONE
++                art = if (mode == RanchState.MODE_TO_AUTO) "icon_cinema" else "icon_remocon"
 +            }
-+
-+            val gender = when (pokemon.gender) {
-+                "M" -> " ♂"
-+                "F" -> " ♀"
-+                else -> ""
-+            }
-+            val natures = context.resources.getStringArray(R.array.ranch_natures)
-+            val owner = context.getString(
-+                if (pokemon.isHayleys) R.string.ranch_bottom_hayleys else R.string.ranch_bottom_yours
-+            )
-+            setText(R.id.ranch_selected_name, pokemon.name + gender)
-+            setText(
-+                R.id.ranch_selected_level,
-+                context.getString(R.string.ranch_bottom_level, pokemon.level)
-+            )
-+            setText(
-+                R.id.ranch_selected_details,
-+                context.getString(
-+                    R.string.ranch_bottom_details,
-+                    pokemon.species,
-+                    natures.getOrElse(pokemon.nature) { "" },
-+                    owner
-+                )
-+            )
-+
-+            val names = context.resources.getStringArray(R.array.ranch_types)
-+            val colors = context.resources.getIntArray(R.array.ranch_type_colors)
-+            for (type in pokemon.types) {
-+                if (type !in names.indices || type !in colors.indices)
-+                    continue
-+                val chip = layoutInflater.inflate(R.layout.ranch_type, types, false) as TextView
-+                chip.text = names[type]
-+                chip.backgroundTintList = ColorStateList.valueOf(colors[type])
-+                types.addView(chip)
-+            }
-+        }
-+
-+        /** The picture can arrive a moment after the rest, so it's checked every time. */
-+        private fun showPicture(pokemon: RanchState.Pokemon?) {
-+            val key = pokemon?.let { it.species to it.form }
-+            if (key == shownPicture)
-+                return
-+            val view = findViewById<ImageView>(R.id.ranch_picture)
-+            val picture = if (key == null) null else toDrawable(NativeLibrary.GetRanchPokemonPicture())
-+            view.setImageDrawable(picture)
-+            if (key == null || (picture != null && pokemon == shownPokemon))
-+                shownPicture = key
-+        }
-+
-+        private fun showIcons(mode: Int) {
-+            if (mode == shownIconMode)
-+                return
-+            for ((button, id) in MENU_BUTTONS.withIndex()) {
-+                // Until the game has loaded its pictures, the app's own icons stay.
-+                val icon = toDrawable(NativeLibrary.GetRanchButtonIcon(button), ICON_FRAME) ?: return
-+                findViewById<MaterialButton>(id).apply {
-+                    iconTint = null
-+                    this.icon = icon
-+                }
-+            }
-+            shownIconMode = mode
-+        }
-+
-+        /** Turns one of the game's pictures into a drawable, centered in a square of [frame]. */
-+        private fun toDrawable(picture: IntArray?, frame: Int = 0): BitmapDrawable? {
-+            if (picture == null || picture.size < 2)
-+                return null
-+            val (width, height) = picture
-+            if (width <= 0 || height <= 0 || picture.size != 2 + width * height)
-+                return null
-+            val side = maxOf(frame, width, height)
-+            val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-+            bitmap.setPixels(
-+                picture, 2, width, (side - width) / 2, (side - height) / 2, width, height
-+            )
-+            // Icons are smooth artwork. The Pokémon are pixel art, and stay sharp.
-+            return BitmapDrawable(context.resources, bitmap).apply { isFilterBitmap = frame > 0 }
-+        }
-+
-+        private fun setEnabled(id: Int, isEnabled: Boolean) {
-+            val view = findViewById<View>(id)
-+            view.isEnabled = isEnabled
-+            view.alpha = if (isEnabled) 1f else DISABLED_ALPHA
-+        }
-+
-+        private fun setText(id: Int, text: String) {
-+            val view = findViewById<TextView>(id)
-+            if (view.text.toString() != text)
-+                view.text = text
++            findViewById<View>(R.id.ranch_menu_album).isEnabled = state?.isAlbumAvailable == true
 +        }
 +
 +        // If the panel ever does get focus, controller input still goes to the game.
@@ -486,30 +1578,617 @@ index 0000000..c3cf813
 +
 +    private companion object {
 +        const val REFRESH_MS = 500L
-+        const val ICON_FRAME = 64
-+        const val DISABLED_ALPHA = 0.45f
++        const val ART_CHECK_MS = 3000L
 +
-+        // In the order of RanchPanel::Button.
-+        val MENU_BUTTONS = intArrayOf(
-+            R.id.ranch_menu_back,
-+            R.id.ranch_menu_records,
-+            R.id.ranch_menu_sign,
-+            R.id.ranch_menu_miis,
-+            R.id.ranch_menu_help,
-+            R.id.ranch_menu_mode,
-+            R.id.ranch_menu_home,
-+            R.id.ranch_menu_diary,
-+            R.id.ranch_menu_photos,
-+            R.id.ranch_menu_call
++        /** In the order of RanchPanel::Button, with the game's picture for each. */
++        val MENU_BUTTONS = listOf(
++            R.id.ranch_menu_back to "icon_back",
++            R.id.ranch_menu_ds to "icon_ds",
++            R.id.ranch_menu_bbs to "icon_keijiban",
++            R.id.ranch_menu_options to "icon_option2",
++            R.id.ranch_menu_help to "icon_help",
++            R.id.ranch_menu_mode to "icon_remocon",
++            R.id.ranch_menu_details to "icon_farm",
++            R.id.ranch_menu_album to "icon_album",
++            R.id.ranch_menu_photo to "icon_camera",
++            R.id.ranch_menu_call to "icon_look_me"
++        )
++    }
++}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchArt.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchArt.kt
+new file mode 100644
+index 0000000..94739a2
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchArt.kt
+@@ -0,0 +1,181 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.PorterDuff
++import android.graphics.PorterDuffColorFilter
++import android.graphics.Rect
++import android.graphics.RectF
++import android.graphics.Typeface
++import android.util.LruCache
++import org.dolphinemu.dolphinemu.NativeLibrary
++
++/**
++ * The game's own pictures and lettering, read from the running game. Nothing is available until
++ * the ranch has appeared on screen, so everything here has a plain stand-in for the time before.
++ *
++ * Only for use on the main thread.
++ */
++object RanchArt {
++    enum class Font { TITLE, BODY }
++    enum class Align { LEFT, CENTER }
++
++    /** The size that the fonts' letters are drawn at, and the rows above them that stay empty. */
++    private const val FONT_UNITS = 24f
++    private const val FONT_TOP_GAP = 4
++
++    private val pictures = HashMap<String, Bitmap>()
++    private val texts = LruCache<String, Bitmap>(64)
++    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
++    private val plainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
++    private val source = Rect()
++    private val target = RectF()
++
++    var isReady = false
++        private set
++
++    /** Returns true when the pictures have just become available or have gone away. */
++    fun update(): Boolean {
++        val wasReady = isReady
++        isReady = NativeLibrary.IsRunning() && NativeLibrary.IsRanchArtReady()
++        if (!isReady && wasReady) {
++            pictures.clear()
++            texts.evictAll()
++        }
++        return isReady != wasReady
++    }
++
++    fun getPicture(name: String): Bitmap? {
++        if (!isReady)
++            return null
++        pictures[name]?.let { return it }
++        val bitmap = toBitmap(NativeLibrary.GetRanchArt("$name.tpl")) ?: return null
++        pictures[name] = bitmap
++        return bitmap
++    }
++
++    fun getPokemon(species: Int, form: Int): Bitmap? {
++        if (!isReady)
++            return null
++        return toBitmap(NativeLibrary.GetRanchPokemonPicture(species, form))
++            ?: toBitmap(NativeLibrary.GetRanchPokemonPicture(species, 0))
++    }
++
++    /** The native side gives a width, a height and then the pixels as ARGB. */
++    fun toBitmap(picture: IntArray?): Bitmap? {
++        if (picture == null || picture.size < 2)
++            return null
++        val (width, height) = picture
++        if (width <= 0 || height <= 0 || picture.size != 2 + width * height)
++            return null
++        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
++        bitmap.setPixels(picture, 2, width, 0, 0, width, height)
++        return bitmap
++    }
++
++    private fun getText(font: Font, text: String): Bitmap? {
++        if (!isReady || text.isEmpty())
++            return null
++        val key = "${font.ordinal}$text"
++        texts.get(key)?.let { return it }
++        val bitmap = toBitmap(NativeLibrary.GetRanchText(font.ordinal, text)) ?: return null
++        texts.put(key, bitmap)
++        return bitmap
++    }
++
++    /** How tall a line of text is at [size]. */
++    fun getLineHeight(size: Float): Float = size * 38 / FONT_UNITS
++
++    fun measureText(text: String, font: Font, size: Float): Float {
++        val bitmap = getText(font, text)
++        if (bitmap != null)
++            return bitmap.width * size / FONT_UNITS
++        plainPaint.textSize = size
++        return plainPaint.measureText(text)
++    }
++
++    /**
++     * Draws a line of text with its top at [top]. It gets smaller if it wouldn't fit [maxWidth].
++     * Returns the width it took.
++     */
++    fun drawText(
++        canvas: Canvas,
++        text: String,
++        font: Font,
++        x: Float,
++        top: Float,
++        size: Float,
++        color: Int,
++        outline: Int = Color.TRANSPARENT,
++        align: Align = Align.LEFT,
++        maxWidth: Float = Float.MAX_VALUE
++    ): Float {
++        val fullWidth = measureText(text, font, size)
++        if (fullWidth <= 0f)
++            return 0f
++        val fit = minOf(1f, maxWidth / fullWidth)
++        val width = fullWidth * fit
++        val left = if (align == Align.CENTER) x - width / 2 else x
++        val lineTop = top + getLineHeight(size) * (1 - fit) / 2
++
++        val bitmap = getText(font, text)
++        if (bitmap == null) {
++            plainPaint.textSize = size * fit
++            plainPaint.color = color
++            canvas.drawText(text, left, lineTop + size * fit * 1.1f, plainPaint)
++            return width
++        }
++
++        val scale = size / FONT_UNITS * fit
++        source.set(0, FONT_TOP_GAP, bitmap.width, bitmap.height)
++        val height = source.height() * scale
++        if (Color.alpha(outline) != 0) {
++            // The game draws its outlines the same way, with eight shifted copies.
++            bitmapPaint.colorFilter = PorterDuffColorFilter(outline, PorterDuff.Mode.SRC_IN)
++            val reach = 2 * scale
++            for (direction in OUTLINE_DIRECTIONS) {
++                val dx = direction.first * reach
++                val dy = direction.second * reach
++                target.set(left + dx, lineTop + dy, left + width + dx, lineTop + height + dy)
++                canvas.drawBitmap(bitmap, source, target, bitmapPaint)
++            }
++        }
++        bitmapPaint.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
++        target.set(left, lineTop, left + width, lineTop + height)
++        canvas.drawBitmap(bitmap, source, target, bitmapPaint)
++        bitmapPaint.colorFilter = null
++        return width
++    }
++
++    fun drawPicture(canvas: Canvas, bitmap: Bitmap, bounds: RectF, alpha: Int = 255) {
++        bitmapPaint.alpha = alpha
++        canvas.drawBitmap(bitmap, null, bounds, bitmapPaint)
++        bitmapPaint.alpha = 255
++    }
++
++    /** Stretches the middle of a picture. The corners keep their shape, [corner] pixels wide. */
++    fun drawStretched(canvas: Canvas, bitmap: Bitmap, bounds: RectF, slice: Int, corner: Float) {
++        val sourceX = intArrayOf(0, slice, bitmap.width - slice, bitmap.width)
++        val sourceY = intArrayOf(0, slice, bitmap.height - slice, bitmap.height)
++        val targetX =
++            floatArrayOf(bounds.left, bounds.left + corner, bounds.right - corner, bounds.right)
++        val targetY =
++            floatArrayOf(bounds.top, bounds.top + corner, bounds.bottom - corner, bounds.bottom)
++        for (row in 0 until 3) {
++            for (column in 0 until 3) {
++                source.set(sourceX[column], sourceY[row], sourceX[column + 1], sourceY[row + 1])
++                target.set(targetX[column], targetY[row], targetX[column + 1], targetY[row + 1])
++                canvas.drawBitmap(bitmap, source, target, bitmapPaint)
++            }
++        }
++    }
++
++    private val OUTLINE_DIRECTIONS = listOf(
++        1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f,
++        0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f, -0.7f to -0.7f
++    )
++}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt
+new file mode 100644
+index 0000000..bb77992
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt
+@@ -0,0 +1,395 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.ColorFilter
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.PixelFormat
++import android.graphics.RectF
++import android.graphics.Shader
++import android.graphics.drawable.Drawable
++import android.util.AttributeSet
++import android.view.View
++import androidx.core.content.ContextCompat
++import androidx.core.content.withStyledAttributes
++import androidx.core.graphics.ColorUtils
++import androidx.core.graphics.withSave
++import kotlin.math.roundToInt
++import org.dolphinemu.dolphinemu.R
++
++private const val INK = 0xFF3A2210.toInt()
++private const val INK_LEVEL = 0xFF964E0E.toInt()
++private const val TEXT_OUTLINE = 0xFF1E180E.toInt()
++
++/** The green backdrop of the game's help pages, put together from the same quarter of a ball. */
++class RanchBackground(private val density: Float) : Drawable() {
++    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
++    private val corners = Bitmap.createBitmap(
++        intArrayOf(
++            Color.rgb(0, 70, 32), Color.rgb(6, 108, 50), Color.rgb(36, 86, 48), Color.rgb(40, 92, 54)
++        ), 2, 2, Bitmap.Config.ARGB_8888
++    )
++
++    override fun draw(canvas: Canvas) {
++        val width = bounds.width().toFloat()
++        val height = bounds.height().toFloat()
++        canvas.withSave {
++            clipRect(bounds)
++            translate(bounds.left.toFloat(), bounds.top.toFloat())
++            // Twice the size, so that the middle of each color lands on a corner.
++            paint.alpha = 255
++            drawBitmap(
++                corners, null, RectF(-width / 2, -height / 2, width * 1.5f, height * 1.5f), paint
++            )
++
++            val quarter = RanchArt.getPicture("ball_w_l") ?: return@withSave
++            val step = 118 * density
++            for (row in 0..(height / step).toInt() + 1) {
++                for (column in 0..(width / step).toInt() + 1) {
++                    val left = column * step - (if (row % 2 == 1) 60 else 0) * density
++                    drawBall(this, quarter, left - 10 * density, row * step - 20 * density, 95f, 100)
++                }
++            }
++            drawBall(this, quarter, -115 * density, height - 200 * density, 320f, 140)
++        }
++    }
++
++    private fun drawBall(
++        canvas: Canvas, quarter: Bitmap, left: Float, top: Float, size: Float, alpha: Int
++    ) {
++        val half = size * density / 2
++        paint.alpha = alpha
++        for (x in intArrayOf(1, -1)) {
++            for (y in intArrayOf(1, -1)) {
++                canvas.withSave {
++                    translate(left + half, top + half)
++                    scale(x.toFloat(), y.toFloat())
++                    drawBitmap(quarter, null, RectF(-half, -half, 0f, 0f), paint)
++                }
++            }
++        }
++    }
++
++    override fun setAlpha(alpha: Int) = Unit
++    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
++
++    @Deprecated("Deprecated in Java")
++    override fun getOpacity(): Int = PixelFormat.OPAQUE
++}
++
++/** The notice board with the Pokémon that the camera follows, and the number of Pokémon below. */
++class RanchCard(context: Context, attributes: AttributeSet?) : View(context, attributes) {
++    private val density = resources.displayMetrics.density
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val spritePaint = Paint()
++    private val natures = resources.getStringArray(R.array.ranch_natures)
++    private val typeNames = resources.getStringArray(R.array.ranch_types)
++    private val typeColors = resources.getIntArray(R.array.ranch_type_colors)
++
++    private var state: RanchState? = null
++    private var sprite: Bitmap? = null
++    private var spriteKey: Triple<Int, Int, Boolean>? = null
++
++    fun show(newState: RanchState?) {
++        val pokemon = newState?.pokemon
++        val key = pokemon?.let { Triple(it.species, it.form, RanchArt.isReady) }
++        if (newState == state && key == spriteKey)
++            return
++        if (key != spriteKey) {
++            spriteKey = key
++            sprite = pokemon?.let { RanchArt.getPokemon(it.species, it.form) }
++        }
++        state = newState
++        contentDescription = pokemon?.name ?: context.getString(R.string.ranch_bottom_nothing_selected)
++        invalidate()
++    }
++
++    private fun dp(value: Float) = value * density
++
++    override fun onDraw(canvas: Canvas) {
++        val countHeight = dp(30f)
++        val board = RectF(0f, 0f, width.toFloat(), height - countHeight)
++        drawBoard(canvas, board)
++
++        val pokemon = state?.pokemon
++        if (pokemon == null)
++            drawEmpty(canvas, board)
++        else
++            drawPokemon(canvas, board, pokemon)
++        drawCount(canvas, board.bottom + dp(5f))
++    }
++
++    private fun drawBoard(canvas: Canvas, board: RectF) {
++        val wood = RanchArt.getPicture("window_ita")
++        val paper = RanchArt.getPicture("window_paper")
++        if (wood == null || paper == null) {
++            ContextCompat.getDrawable(context, R.drawable.ranch_card)?.run {
++                setBounds(0, 0, board.right.roundToInt(), board.bottom.roundToInt())
++                draw(canvas)
++            }
++            return
++        }
++        RanchArt.drawStretched(canvas, wood, board, 12, dp(12f))
++        val sheet = RectF(board).apply { inset(dp(9f), dp(9f)) }
++        RanchArt.drawStretched(canvas, paper, sheet, 22, dp(18f))
++
++        val pin = RanchArt.getPicture("window_pin") ?: return
++        val size = dp(22f)
++        for (left in floatArrayOf(dp(26f), board.right - dp(24f) - size)) {
++            for (top in floatArrayOf(dp(24f), board.bottom - dp(21f) - size))
++                RanchArt.drawPicture(canvas, pin, RectF(left, top, left + size, top + size))
++        }
++    }
++
++    private fun drawEmpty(canvas: Canvas, board: RectF) {
++        val maxWidth = board.width() - dp(110f)
++        RanchArt.drawText(
++            canvas, context.getString(R.string.ranch_bottom_nothing_selected), RanchArt.Font.TITLE,
++            board.centerX(), board.centerY() - dp(32f), dp(20f), INK,
++            align = RanchArt.Align.CENTER, maxWidth = maxWidth
++        )
++        RanchArt.drawText(
++            canvas, context.getString(R.string.ranch_bottom_select_hint), RanchArt.Font.BODY,
++            board.centerX(), board.centerY() + dp(4f), dp(14f), INK,
++            align = RanchArt.Align.CENTER, maxWidth = maxWidth
++        )
++    }
++
++    private fun drawPokemon(canvas: Canvas, board: RectF, pokemon: RanchState.Pokemon) {
++        val frameSize = minOf(dp(100f), board.height() - dp(44f))
++        val frameTop = board.centerY() - frameSize / 2
++        val frame = RectF(dp(52f), frameTop, dp(52f) + frameSize, frameTop + frameSize)
++        drawFrame(canvas, frame)
++
++        val left = frame.right + dp(16f)
++        val maxWidth = board.right - dp(48f) - left
++        val gender = when (pokemon.gender) {
++            "M" -> "♂"
++            "F" -> "♀"
++            else -> ""
++        }
++        val owner = context.getString(
++            if (pokemon.isHayleys) R.string.ranch_bottom_hayleys else R.string.ranch_bottom_yours
++        )
++        val number = context.getString(
++            R.string.ranch_bottom_number, pokemon.species, natures.getOrElse(pokemon.nature) { "" }
++        )
++
++        val sizes = floatArrayOf(dp(24f), dp(16.5f), dp(14f), dp(14f))
++        val gap = dp(3f)
++        val total = sizes.sumOf { RanchArt.getLineHeight(it).toDouble() }.toFloat() + gap * 3
++        val shrink = minOf(1f, (board.height() - dp(28f)) / total)
++        var top = board.centerY() - total * shrink / 2
++        fun nextLine(index: Int): Pair<Float, Float> {
++            val size = sizes[index] * shrink
++            val lineTop = top
++            top += RanchArt.getLineHeight(size) + gap * shrink
++            return lineTop to size
++        }
++
++        var (lineTop, size) = nextLine(0)
++        RanchArt.drawText(
++            canvas, pokemon.name + gender, RanchArt.Font.TITLE, left, lineTop, size, INK,
++            maxWidth = maxWidth
++        )
++        nextLine(1).let { (y, s) -> drawTypes(canvas, pokemon, left, y, s, maxWidth) }
++        nextLine(2).let { lineTop = it.first; size = it.second }
++        RanchArt.drawText(
++            canvas, number, RanchArt.Font.BODY, left, lineTop, size, INK, maxWidth = maxWidth
++        )
++        nextLine(3).let { lineTop = it.first; size = it.second }
++        RanchArt.drawText(
++            canvas, owner, RanchArt.Font.BODY, left, lineTop, size, INK, maxWidth = maxWidth
++        )
++    }
++
++    private fun drawFrame(canvas: Canvas, frame: RectF) {
++        val inner = RectF(frame).apply { inset(dp(2f), dp(2f)) }
++        paint.style = Paint.Style.FILL
++        paint.shader = LinearGradient(
++            0f, inner.top, 0f, inner.bottom, 0xFF17643A.toInt(), 0xFF2D7D4A.toInt(),
++            Shader.TileMode.CLAMP
++        )
++        canvas.drawRoundRect(inner, dp(10f), dp(10f), paint)
++        paint.shader = null
++        RanchArt.getPicture("button_normal")
++            ?.let { RanchArt.drawStretched(canvas, it, frame, 14, dp(11f)) }
++
++        // Whole steps and whole pixels, so that every dot of the picture is the same size.
++        val picture = sprite ?: return
++        val scale = maxOf(1, (frame.width() / SPRITE_ROOM).toInt())
++        val width = picture.width * scale
++        val height = picture.height * scale
++        val left = (frame.centerX() - width / 2f).roundToInt().toFloat()
++        val top = (frame.centerY() - height / 2f).roundToInt().toFloat()
++        canvas.drawBitmap(picture, null, RectF(left, top, left + width, top + height), spritePaint)
++    }
++
++    /** The types as badges, and the level. They shrink together if there isn't enough room. */
++    private fun drawTypes(
++        canvas: Canvas, pokemon: RanchState.Pokemon, left: Float, top: Float, size: Float,
++        maxWidth: Float
++    ) {
++        val level =
++            if (pokemon.level > 0) context.getString(R.string.ranch_bottom_level, pokemon.level) else ""
++        val types = pokemon.types.filter { it in typeNames.indices && it in typeColors.indices }
++        val textSize = size * 0.76f
++        val padding = size * 0.55f
++        val gap = size * 0.5f
++        fun badgeWidth(type: Int) =
++            RanchArt.measureText(typeNames[type], RanchArt.Font.TITLE, textSize) + padding * 2
++
++        val levelWidth = if (level.isEmpty()) 0f else
++            RanchArt.measureText(level, RanchArt.Font.TITLE, size) + gap
++        val width = types.sumOf { (badgeWidth(it) + gap).toDouble() }.toFloat() + levelWidth
++        val fit = if (width > maxWidth) maxWidth / width else 1f
++        val lineHeight = RanchArt.getLineHeight(size)
++        canvas.withSave {
++            translate(left, top + lineHeight * (1 - fit) / 2)
++            scale(fit, fit)
++            var x = 0f
++            for (type in types) {
++                val badge = RectF(x, 0f, x + badgeWidth(type), lineHeight)
++                drawBadge(this, badge, typeColors[type])
++                RanchArt.drawText(
++                    this, typeNames[type], RanchArt.Font.TITLE, badge.centerX(),
++                    badge.centerY() - RanchArt.getLineHeight(textSize) / 2, textSize, Color.WHITE,
++                    outline = ColorUtils.blendARGB(typeColors[type], Color.BLACK, 0.6f),
++                    align = RanchArt.Align.CENTER
++                )
++                x = badge.right + gap
++            }
++            if (level.isNotEmpty())
++                RanchArt.drawText(this, level, RanchArt.Font.TITLE, x, 0f, size, INK_LEVEL)
++        }
++    }
++
++    private fun drawBadge(canvas: Canvas, badge: RectF, color: Int) {
++        paint.style = Paint.Style.FILL
++        paint.shader = LinearGradient(
++            0f, badge.top, 0f, badge.bottom, ColorUtils.blendARGB(color, Color.WHITE, 0.2f), color,
++            Shader.TileMode.CLAMP
++        )
++        canvas.drawRoundRect(badge, dp(6f), dp(6f), paint)
++        paint.shader = null
++        paint.style = Paint.Style.STROKE
++        paint.strokeWidth = dp(1.5f)
++        paint.color = Color.WHITE
++        canvas.drawRoundRect(badge, dp(6f), dp(6f), paint)
++    }
++
++    private fun drawCount(canvas: Canvas, top: Float) {
++        val count = state?.count ?: return
++        val text = context.getString(R.string.ranch_bottom_count, count)
++        val size = dp(14.5f)
++        val ball = RanchArt.getPicture("icon_32_ball")
++        val ballSize = if (ball == null) 0f else dp(20f)
++        val gap = if (ball == null) 0f else dp(7f)
++        val textWidth = RanchArt.measureText(text, RanchArt.Font.TITLE, size)
++        val left = (width - textWidth - ballSize - gap) / 2
++        val lineHeight = RanchArt.getLineHeight(size)
++        if (ball != null) {
++            val ballTop = top + (lineHeight - ballSize) / 2
++            RanchArt.drawPicture(
++                canvas, ball, RectF(left, ballTop, left + ballSize, ballTop + ballSize)
++            )
++        }
++        RanchArt.drawText(
++            canvas, text, RanchArt.Font.TITLE, left + ballSize + gap, top, size, Color.WHITE,
++            outline = TEXT_OUTLINE
++        )
++    }
++
++    private companion object {
++        /** The pictures are up to 32 dots wide and need a little room around them. */
++        const val SPRITE_ROOM = 40
++    }
++}
++
++/** One of the game's glass buttons. */
++class RanchButton(context: Context, attributes: AttributeSet?) : View(context, attributes) {
++    private val density = resources.displayMetrics.density
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++    private var label = ""
++    private var plainIcon: Drawable? = null
++
++    /** The name of the game's picture for this button. */
++    var art: String? = null
++        set(value) {
++            if (field != value) {
++                field = value
++                invalidate()
++            }
++        }
++
++    init {
++        context.withStyledAttributes(attributes, R.styleable.RanchButton) {
++            label = getString(R.styleable.RanchButton_ranchLabel) ?: ""
++            plainIcon = getDrawable(R.styleable.RanchButton_ranchIcon)?.mutate()
++        }
++        contentDescription = label
++        isClickable = true
++    }
++
++    private fun dp(value: Float) = value * density
++
++    override fun setEnabled(enabled: Boolean) {
++        super.setEnabled(enabled)
++        alpha = if (enabled) 1f else 0.42f
++    }
++
++    override fun drawableStateChanged() {
++        super.drawableStateChanged()
++        invalidate()
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        val bounds = RectF(0f, 0f, width.toFloat(), height.toFloat())
++        val frame = RanchArt.getPicture(if (isPressed) "button_hover" else "button_normal")
++        if (frame != null) {
++            RanchArt.drawStretched(canvas, frame, bounds, 14, dp(11f))
++        } else {
++            paint.style = if (isPressed) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
++            paint.strokeWidth = dp(3f)
++            paint.color = if (isPressed) 0x66FFFFFF else Color.WHITE
++            bounds.inset(dp(2f), dp(2f))
++            canvas.drawRoundRect(bounds, dp(12f), dp(12f), paint)
++        }
++
++        val iconSize = minOf(dp(48f), height * 0.52f)
++        val textSize = minOf(dp(13f), height * 0.15f)
++        val lineHeight = RanchArt.getLineHeight(textSize)
++        val top = (height - iconSize - lineHeight) / 2
++        val icon = art?.let { RanchArt.getPicture(it) }
++        if (icon != null) {
++            // The pictures belong in a square of 64, though some are cut closer.
++            val scale = iconSize / 64
++            val halfWidth = icon.width * scale / 2
++            val halfHeight = icon.height * scale / 2
++            val x = width / 2f
++            val y = top + iconSize / 2
++            RanchArt.drawPicture(
++                canvas, icon, RectF(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight)
++            )
++        } else {
++            plainIcon?.run {
++                val left = ((width - iconSize) / 2).roundToInt()
++                setBounds(
++                    left, top.roundToInt(), left + iconSize.roundToInt(),
++                    (top + iconSize).roundToInt()
++                )
++                draw(canvas)
++            }
++        }
++        RanchArt.drawText(
++            canvas, label, RanchArt.Font.TITLE, width / 2f, top + iconSize, textSize, Color.WHITE,
++            outline = if (RanchArt.isReady) TEXT_OUTLINE else Color.TRANSPARENT,
++            align = RanchArt.Align.CENTER, maxWidth = width - dp(10f)
 +        )
 +    }
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchState.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchState.kt
 new file mode 100644
-index 0000000..3c7bc16
+index 0000000..30c9c2d
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchState.kt
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,54 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -536,6 +2215,7 @@ index 0000000..3c7bc16
 +
 +    companion object {
 +        const val MODE_NONE = 0
++        const val MODE_TO_AUTO = 2
 +
 +        private const val FIELD_COUNT = 12
 +
@@ -560,6 +2240,408 @@ index 0000000..3c7bc16
 +                name = fields[11]
 +            )
 +            return RanchState(number(0).takeIf { it >= 0 }, pokemon, number(9) == 1, number(10))
++        }
++    }
++}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt
+new file mode 100644
+index 0000000..1ca8f15
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt
+@@ -0,0 +1,205 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.annotation.SuppressLint
++import android.net.Uri
++import android.os.Bundle
++import android.util.Base64
++import android.view.KeyEvent
++import android.webkit.JavascriptInterface
++import android.webkit.WebResourceRequest
++import android.webkit.WebResourceResponse
++import android.webkit.WebView
++import android.webkit.WebViewClient
++import androidx.activity.addCallback
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.appcompat.app.AppCompatActivity
++import androidx.core.view.WindowCompat
++import androidx.core.view.WindowInsetsCompat
++import androidx.core.view.WindowInsetsControllerCompat
++import java.io.ByteArrayInputStream
++import java.io.File
++import java.io.IOException
++import java.io.InputStream
++import kotlin.concurrent.thread
++import org.dolphinemu.dolphinemu.NativeLibrary
++import org.dolphinemu.dolphinemu.R
++import org.dolphinemu.dolphinemu.utils.ContentHandler
++import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
++import org.dolphinemu.dolphinemu.utils.RanchGame
++import org.json.JSONObject
++
++/**
++ * Moves Pokémon between the ranch and a save from a DS game. The screen and the rules are a page in
++ * the app's assets. This class gives it the saves, and the controller's buttons.
++ */
++class TransferActivity : AppCompatActivity() {
++    private lateinit var page: WebView
++    private lateinit var files: TransferFiles
++
++    private val requestSave =
++        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
++            if (uri != null)
++                openGame(uri)
++        }
++
++    @SuppressLint("SetJavaScriptEnabled")
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        if (!DirectoryInitialization.areDolphinDirectoriesReady() || NativeLibrary.IsRunning()) {
++            finish()
++            return
++        }
++        files = TransferFiles(contentResolver, File(DirectoryInitialization.getUserDirectory()))
++
++        page = WebView(this)
++        page.setBackgroundColor(getColor(R.color.ranch_night))
++        page.settings.javaScriptEnabled = true
++        page.settings.allowFileAccess = false
++        page.settings.allowContentAccess = false
++        page.webViewClient = PageClient()
++        page.addJavascriptInterface(Bridge(), "RanchApp")
++        setContentView(page)
++        WindowCompat.getInsetsController(window, page).apply {
++            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
++            hide(WindowInsetsCompat.Type.systemBars())
++        }
++        page.loadUrl("${ORIGIN}index.html")
++
++        // Gestures don't arrive as a key.
++        onBackPressedDispatcher.addCallback(this) { run("onButton('b')") }
++    }
++
++    override fun onDestroy() {
++        if (::page.isInitialized)
++            page.destroy()
++        super.onDestroy()
++    }
++
++    /** The page works the same with a controller, so the buttons go there. */
++    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
++        val button = BUTTONS[event.keyCode]
++        if (button == null || !::page.isInitialized)
++            return super.dispatchKeyEvent(event)
++        // Holding a direction keeps moving. Anything else counts once.
++        val isDirection = button in DIRECTIONS
++        if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || isDirection))
++            run("onButton('$button')")
++        return true
++    }
++
++    private fun run(script: String) = page.evaluateJavascript(script, null)
++
++    private fun openGame(uri: Uri) {
++        thread {
++            val script = try {
++                val name = ContentHandler.getDisplayName(uri) ?: "game.sav"
++                val bytes = files.openGame(uri, name)
++                "onGameSave(${JSONObject.quote(name)}, '${encode(bytes)}')"
++            } catch (_: Exception) {
++                "onGameSave('', '')"
++            }
++            runOnUiThread {
++                if (!isDestroyed)
++                    run(script)
++            }
++        }
++    }
++
++    private fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
++
++    /** What the page can ask for. These run on a thread of their own. */
++    private inner class Bridge {
++        /** The ranch save, or an empty string if the game hasn't made one yet. */
++        @JavascriptInterface
++        fun getRanchSave(): String = try {
++            files.openRanch()?.let(::encode) ?: ""
++        } catch (_: IOException) {
++            ""
++        }
++
++        @JavascriptInterface
++        fun hasGen5(): Boolean = RanchGame.isGen5On(this@TransferActivity)
++
++        @JavascriptInterface
++        fun chooseGameSave() = runOnUiThread { requestSave.launch(arrayOf("*/*")) }
++
++        /** Returns an empty string, or what went wrong. */
++        @JavascriptInterface
++        fun save(ranch: String, game: String): String = try {
++            if (NativeLibrary.IsRunning())
++                throw TransferFiles.ChangedException()
++            files.save(Base64.decode(ranch, Base64.DEFAULT), Base64.decode(game, Base64.DEFAULT))
++            ""
++        } catch (_: TransferFiles.ChangedException) {
++            getString(R.string.transfer_changed)
++        } catch (_: TransferFiles.NotWritableException) {
++            getString(R.string.transfer_not_writable)
++        } catch (_: Exception) {
++            getString(R.string.transfer_failed)
++        }
++
++        @JavascriptInterface
++        fun close() = runOnUiThread { finish() }
++    }
++
++    /** Serves the page from the app itself. Nothing is ever loaded from the internet. */
++    private inner class PageClient : WebViewClient() {
++        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
++
++        override fun shouldInterceptRequest(
++            view: WebView, request: WebResourceRequest
++        ): WebResourceResponse {
++            val url = request.url.toString()
++            val name = url.removePrefix(ORIGIN)
++            val content: InputStream? = try {
++                when {
++                    !url.startsWith(ORIGIN) -> null
++                    PICTURE_NAME.matches(name) ->
++                        File(TransferArt.getDirectory(this@TransferActivity), name.removePrefix("art/"))
++                            .takeIf { it.isFile }?.inputStream()
++                    PAGE_NAME.matches(name) -> assets.open("transfer/$name")
++                    else -> null
++                }
++            } catch (_: IOException) {
++                null
++            }
++            if (content == null) {
++                return WebResourceResponse(
++                    "text/plain", "utf-8", 404, "Not Found", emptyMap(),
++                    ByteArrayInputStream(ByteArray(0))
++                )
++            }
++            val type = when (name.substringAfterLast('.')) {
++                "html" -> "text/html"
++                "js" -> "text/javascript"
++                "css" -> "text/css"
++                else -> "image/png"
++            }
++            return WebResourceResponse(type, "utf-8", content)
++        }
++    }
++
++    private companion object {
++        /** Never looked up. It has to be https for the page to be allowed to calculate hashes. */
++        const val ORIGIN = "https://transfer.invalid/"
++
++        val PICTURE_NAME = Regex("art/p\\d{3}_\\d{2}\\.png")
++        val PAGE_NAME = Regex("[a-z_]+\\.(html|js|css)")
++
++        val DIRECTIONS = setOf("up", "down", "left", "right")
++        val BUTTONS = mapOf(
++            KeyEvent.KEYCODE_DPAD_UP to "up",
++            KeyEvent.KEYCODE_DPAD_DOWN to "down",
++            KeyEvent.KEYCODE_DPAD_LEFT to "left",
++            KeyEvent.KEYCODE_DPAD_RIGHT to "right",
++            KeyEvent.KEYCODE_BUTTON_A to "a",
++            KeyEvent.KEYCODE_DPAD_CENTER to "a",
++            KeyEvent.KEYCODE_BUTTON_B to "b",
++            KeyEvent.KEYCODE_BACK to "b",
++            KeyEvent.KEYCODE_BUTTON_L1 to "l",
++            KeyEvent.KEYCODE_BUTTON_R1 to "r"
++        )
++    }
++}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt
+new file mode 100644
+index 0000000..9c5054b
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt
+@@ -0,0 +1,57 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.content.Context
++import android.graphics.Bitmap
++import java.io.File
++import java.io.IOException
++import kotlin.concurrent.thread
++import org.dolphinemu.dolphinemu.NativeLibrary
++
++/**
++ * Keeps the game's Pokémon pictures for the transfer screen, which is used while the game isn't
++ * running. They stay in private app storage, made from the player's own copy of the game.
++ */
++object TransferArt {
++    private const val VERSION = 1
++    private const val LAST_SPECIES = 649
++    private const val LAST_FORM = 27
++    private const val FIRST_GEN5_SPECIES = 494
++
++    fun getDirectory(context: Context): File = File(context.filesDir, "ranch/art")
++
++    /** Saves the pictures the first time, and again once the Gen 5 ones are there as well. */
++    fun save(context: Context) {
++        thread(name = "TransferArt") {
++            try {
++                saveAll(getDirectory(context))
++            } catch (_: IOException) {
++                // The transfer screen shows names instead.
++            }
++        }
++    }
++
++    private fun saveAll(directory: File) {
++        val hasGen5 = NativeLibrary.GetRanchPokemonPicture(FIRST_GEN5_SPECIES, 0) != null
++        val marker = File(directory, "complete")
++        val saved = if (marker.isFile) marker.readText() else ""
++        if (saved == "$VERSION gen5" || saved == "$VERSION" && !hasGen5)
++            return
++
++        if (!directory.isDirectory && !directory.mkdirs())
++            throw IOException("Cannot create $directory")
++        for (species in 1..LAST_SPECIES) {
++            for (form in 0..LAST_FORM) {
++                val picture = RanchArt.toBitmap(NativeLibrary.GetRanchPokemonPicture(species, form))
++                    ?: continue
++                File(directory, "p%03d_%02d.png".format(species, form)).outputStream().use {
++                    picture.compress(Bitmap.CompressFormat.PNG, 100, it)
++                }
++            }
++        }
++        // The game can be closed halfway through, and then there's nothing left to read.
++        if (NativeLibrary.IsRanchArtReady())
++            marker.writeText(if (hasGen5) "$VERSION gen5" else "$VERSION")
++    }
++}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferFiles.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferFiles.kt
+new file mode 100644
+index 0000000..05bd9f4
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferFiles.kt
+@@ -0,0 +1,122 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.content.ContentResolver
++import android.net.Uri
++import java.io.File
++import java.io.IOException
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++
++/**
++ * Reads and writes the two saves of a transfer. Pokémon are moved and not copied, so either both
++ * saves are written or neither is.
++ */
++class TransferFiles(private val resolver: ContentResolver, private val userDirectory: File) {
++    class ChangedException : IOException()
++    class NotWritableException : IOException()
++
++    private val dataDirectory = File(userDirectory, "Wii/title/00010001/57424d45/data")
++    private val ranchFile = File(dataDirectory, "savedata.bin")
++    private val ranchBackupFile = File(dataDirectory, "backup/savedata.bin")
++
++    private var ranchBytes: ByteArray? = null
++    private var gameUri: Uri? = null
++    private var gameName = ""
++    private var gameBytes: ByteArray? = null
++
++    fun openRanch(): ByteArray? {
++        ranchBytes = if (ranchFile.isFile) ranchFile.readBytes() else null
++        return ranchBytes
++    }
++
++    @Throws(IOException::class)
++    fun openGame(uri: Uri, name: String): ByteArray {
++        val bytes = read(uri)
++        gameUri = uri
++        gameName = name
++        gameBytes = bytes
++        return bytes
++    }
++
++    @Throws(IOException::class)
++    fun save(newRanch: ByteArray, newGame: ByteArray) {
++        val uri = gameUri ?: throw IOException("No game save is open")
++        val oldRanch = ranchBytes ?: throw IOException("No ranch save is open")
++        val oldGame = gameBytes ?: throw IOException("No game save is open")
++        if (newRanch.size != oldRanch.size || newGame.size != oldGame.size)
++            throw IOException("The saves changed size")
++
++        // Something else may have written to them in the meantime.
++        if (!ranchFile.readBytes().contentEquals(oldRanch) || !read(uri).contentEquals(oldGame))
++            throw ChangedException()
++
++        backUp(oldRanch, oldGame)
++
++        try {
++            write(uri, newGame)
++            if (!read(uri).contentEquals(newGame))
++                throw NotWritableException()
++        } catch (e: Exception) {
++            restoreGame(uri, oldGame)
++            throw if (e is SecurityException) NotWritableException() else e
++        }
++
++        try {
++            replace(ranchFile, newRanch)
++            replace(ranchBackupFile, newRanch)
++        } catch (e: IOException) {
++            restoreGame(uri, oldGame)
++            replace(ranchFile, oldRanch)
++            throw e
++        }
++
++        ranchBytes = newRanch
++        gameBytes = newGame
++    }
++
++    private fun backUp(ranch: ByteArray, game: ByteArray) {
++        val time = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
++        val directory = File(userDirectory, "RanchBackups/${time}_before_transfer")
++        if (!directory.isDirectory && !directory.mkdirs())
++            throw IOException("Cannot create $directory")
++        File(directory, "savedata.bin").writeBytes(ranch)
++        File(directory, gameName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "game.sav" })
++            .writeBytes(game)
++    }
++
++    private fun restoreGame(uri: Uri, bytes: ByteArray) {
++        try {
++            if (!read(uri).contentEquals(bytes))
++                write(uri, bytes)
++        } catch (_: Exception) {
++            // The copy in the backup folder is still there.
++        }
++    }
++
++    private fun read(uri: Uri): ByteArray =
++        resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open $uri")
++
++    private fun write(uri: Uri, bytes: ByteArray) {
++        val output = resolver.openOutputStream(uri, "wt") ?: throw NotWritableException()
++        output.use { it.write(bytes) }
++    }
++
++    /** The old file stays until the new one is complete. */
++    private fun replace(file: File, bytes: ByteArray) {
++        file.parentFile?.mkdirs()
++        val temporary = File(file.parentFile, "${file.name}.new")
++        try {
++            temporary.outputStream().use {
++                it.write(bytes)
++                it.fd.sync()
++            }
++            if (!temporary.renameTo(file))
++                throw IOException("Cannot write $file")
++        } finally {
++            temporary.delete()
 +        }
 +    }
 +}
@@ -634,10 +2716,10 @@ index 893d6a1..bbf1aaa 100644
                  activity
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/RanchActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/RanchActivity.kt
 new file mode 100644
-index 0000000..5251a56
+index 0000000..9a52aa3
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/RanchActivity.kt
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,274 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ui.main
@@ -667,6 +2749,7 @@ index 0000000..5251a56
 +import org.dolphinemu.dolphinemu.features.settings.model.NativeConfig
 +import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
 +import org.dolphinemu.dolphinemu.features.settings.ui.SettingsActivity
++import org.dolphinemu.dolphinemu.ranch.TransferActivity
 +import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 +import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 +import org.dolphinemu.dolphinemu.utils.RanchGame
@@ -675,8 +2758,9 @@ index 0000000..5251a56
 +import kotlin.concurrent.thread
 +
 +/**
-+ * The app's front door. The first time, it asks for the game files. After that it opens the game
-+ * straight away, and is the screen the player comes back to when they leave the game.
++ * The app's front door, and the screen the player comes back to when they leave the game. The first
++ * time, it asks for the game files. After that, Play is ready to press, or the game can be set to
++ * open straight away.
 + */
 +class RanchActivity : AppCompatActivity() {
 +    private lateinit var binding: ActivityRanchBinding
@@ -714,6 +2798,15 @@ index 0000000..5251a56
 +        binding.ranchGen5.setOnClickListener {
 +            AfterDirectoryInitializationRunner().runWithLifecycle(this) { switchGen5() }
 +        }
++        binding.ranchTransfer.setOnClickListener {
++            AfterDirectoryInitializationRunner().runWithLifecycle(this) {
++                startActivity(Intent(this, TransferActivity::class.java))
++            }
++        }
++        binding.ranchSkipHome.isChecked = preferences().getBoolean(SKIP_HOME, false)
++        binding.ranchSkipHome.setOnCheckedChangeListener { _, isChecked ->
++            preferences().edit { putBoolean(SKIP_HOME, isChecked) }
++        }
 +        binding.ranchPlay.setOnClickListener { play() }
 +        binding.ranchFiles.setOnClickListener {
 +            isEditingFiles = !isEditingFiles
@@ -730,7 +2823,7 @@ index 0000000..5251a56
 +
 +        if (savedInstanceState != null) {
 +            isEditingFiles = savedInstanceState.getBoolean(STATE_EDITING_FILES)
-+        } else if (isSetUp()) {
++        } else if (isSetUp() && preferences().getBoolean(SKIP_HOME, false)) {
 +            // If the game stopped moments after it last opened, something is wrong. Opening it
 +            // again by itself would leave no way to reach the settings.
 +            stoppedEarly = didGameStopEarly()
@@ -831,6 +2924,8 @@ index 0000000..5251a56
 +                else R.string.ranch_gen5_off
 +            )
 +        }
++        binding.ranchTransfer.isVisible = hasGame
++        binding.ranchSkipHome.isVisible = isSetUp
 +        binding.ranchFiles.isVisible = isSetUp
 +        binding.ranchFiles.setText(if (isEditingFiles) R.string.ranch_done else R.string.ranch_files)
 +
@@ -838,6 +2933,7 @@ index 0000000..5251a56
 +        binding.ranchAddModule.isEnabled = !isCopying
 +        binding.ranchAddGen5.isEnabled = !isCopying
 +        binding.ranchGen5.isEnabled = !isCopying
++        binding.ranchTransfer.isEnabled = !isCopying
 +        binding.ranchPlay.isEnabled = hasGame && !isCopying
 +    }
 +
@@ -894,6 +2990,7 @@ index 0000000..5251a56
 +    companion object {
 +        private const val STATE_EDITING_FILES = "editing_files"
 +        private const val LAST_LAUNCH = "ranch_last_launch"
++        private const val SKIP_HOME = "ranch_skip_home"
 +        private const val EARLY_STOP_MS = 30_000L
 +    }
 +}
@@ -912,10 +3009,10 @@ index 6d83254..c5fec66 100644
      }
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RanchGame.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RanchGame.kt
 new file mode 100644
-index 0000000..b07a697
+index 0000000..05d21bb
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/utils/RanchGame.kt
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,164 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.utils
@@ -926,6 +3023,7 @@ index 0000000..b07a697
 +import java.io.File
 +import java.io.IOException
 +import java.nio.ByteBuffer
++import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 +
 +/**
 + * The player's own copies of My Pokémon Ranch. They're copied into private app storage so the game
@@ -965,6 +3063,16 @@ index 0000000..b07a697
 +
 +    /** Whether the game can switch between the plain and the Gen 5 version. */
 +    fun canSwitchGen5(context: Context): Boolean = isAdded(context) && getGen5File(context).isFile
++
++    /** Whether the game that Play opens knows the Gen 5 Pokémon. */
++    fun isGen5On(context: Context): Boolean {
++        val isOriginal = try {
++            readInfo(getFile(context)).isOriginal
++        } catch (_: IOException) {
++            return false
++        }
++        return !isOriginal || canSwitchGen5(context) && BooleanSetting.MAIN_RANCH_GEN5.boolean
++    }
 +
 +    /** Whether a recompiled module has been imported for the region of the added game. */
 +    fun hasModule(context: Context): Boolean {
@@ -1160,36 +3268,6 @@ index 0000000..5f9ce83
 +    <item android:state_enabled="false" android:alpha="0.45" android:color="@color/ranch_cream"/>
 +    <item android:color="@color/ranch_cream"/>
 +</selector>
-diff --git a/Source/Android/app/src/main/res/color/ranch_menu_content.xml b/Source/Android/app/src/main/res/color/ranch_menu_content.xml
-new file mode 100644
-index 0000000..26354da
---- /dev/null
-+++ b/Source/Android/app/src/main/res/color/ranch_menu_content.xml
-@@ -0,0 +1,4 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<selector xmlns:android="http://schemas.android.com/apk/res/android">
-+    <item android:color="#FFFFFF" />
-+</selector>
-diff --git a/Source/Android/app/src/main/res/color/ranch_menu_fill.xml b/Source/Android/app/src/main/res/color/ranch_menu_fill.xml
-new file mode 100644
-index 0000000..2a4291b
---- /dev/null
-+++ b/Source/Android/app/src/main/res/color/ranch_menu_fill.xml
-@@ -0,0 +1,4 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<selector xmlns:android="http://schemas.android.com/apk/res/android">
-+    <item android:color="#2B6A45" />
-+</selector>
-diff --git a/Source/Android/app/src/main/res/color/ranch_menu_outline.xml b/Source/Android/app/src/main/res/color/ranch_menu_outline.xml
-new file mode 100644
-index 0000000..eb38ef2
---- /dev/null
-+++ b/Source/Android/app/src/main/res/color/ranch_menu_outline.xml
-@@ -0,0 +1,4 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<selector xmlns:android="http://schemas.android.com/apk/res/android">
-+    <item android:color="#E8F0EA" />
-+</selector>
 diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml
 new file mode 100644
 index 0000000..40e4567
@@ -1254,6 +3332,25 @@ index 0000000..e792ac8
 +    <path android:fillColor="#F3DDB3" android:pathData="M106.6,88.0 L106.6,73.0 L108.0,71.3 L109.4,73.0 L109.4,88.0 Z"/>
 +    <path android:fillColor="#153D37" android:pathData="M0,87 C36,83 72,88 108,84 L108,108 L0,108 Z"/>
 +</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_album.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_album.xml
+new file mode 100644
+index 0000000..5aa5470
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_album.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M10,6h18a2,2 0,0 1,2 2v26H12a2,2 0,0 1,-2 -2zM15,13h10v8H15z"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
 diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_back.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_back.xml
 new file mode 100644
 index 0000000..0246fff
@@ -1268,6 +3365,25 @@ index 0000000..0246fff
 +    android:viewportHeight="40">
 +    <path
 +        android:pathData="M30,20a10,10 0,1 1,-4 -8M26,6v7h7"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_bbs.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_bbs.xml
+new file mode 100644
+index 0000000..4db6694
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_bbs.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M7,10h26v14H7zM12,24v10M28,24v10"
 +        android:strokeColor="#FFFFFFFF"
 +        android:strokeWidth="3"
 +        android:strokeLineCap="round"
@@ -1292,11 +3408,11 @@ index 0000000..62d8f1c
 +        android:strokeLineCap="round"
 +        android:strokeLineJoin="round" />
 +</vector>
-diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_diary.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_diary.xml
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_details.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_details.xml
 new file mode 100644
-index 0000000..5aa5470
+index 0000000..e6bbb30
 --- /dev/null
-+++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_diary.xml
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_details.xml
 @@ -0,0 +1,13 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1305,7 +3421,26 @@ index 0000000..5aa5470
 +    android:viewportWidth="40"
 +    android:viewportHeight="40">
 +    <path
-+        android:pathData="M10,6h18a2,2 0,0 1,2 2v26H12a2,2 0,0 1,-2 -2zM15,13h10v8H15z"
++        android:pathData="M6,19L20,7l14,12M10,16v18h20V16M17,34v-9h6v9"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_ds.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_ds.xml
+new file mode 100644
+index 0000000..956bcb5
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_ds.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M10,6h20v28H10zM10,20h20M15,13h10M15,27h10"
 +        android:strokeColor="#FFFFFFFF"
 +        android:strokeWidth="3"
 +        android:strokeLineCap="round"
@@ -1330,44 +3465,6 @@ index 0000000..8178274
 +        android:strokeLineCap="round"
 +        android:strokeLineJoin="round" />
 +</vector>
-diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_home.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_home.xml
-new file mode 100644
-index 0000000..e6bbb30
---- /dev/null
-+++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_home.xml
-@@ -0,0 +1,13 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<vector xmlns:android="http://schemas.android.com/apk/res/android"
-+    android:width="40dp"
-+    android:height="40dp"
-+    android:viewportWidth="40"
-+    android:viewportHeight="40">
-+    <path
-+        android:pathData="M6,19L20,7l14,12M10,16v18h20V16M17,34v-9h6v9"
-+        android:strokeColor="#FFFFFFFF"
-+        android:strokeWidth="3"
-+        android:strokeLineCap="round"
-+        android:strokeLineJoin="round" />
-+</vector>
-diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_miis.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_miis.xml
-new file mode 100644
-index 0000000..3dd23ec
---- /dev/null
-+++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_miis.xml
-@@ -0,0 +1,13 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<vector xmlns:android="http://schemas.android.com/apk/res/android"
-+    android:width="40dp"
-+    android:height="40dp"
-+    android:viewportWidth="40"
-+    android:viewportHeight="40">
-+    <path
-+        android:pathData="M13,15a4,4 0,1 0,0 -8a4,4 0,1 0,0 8M27,15a4,4 0,1 0,0 -8a4,4 0,1 0,0 8M6,33v-8a7,7 0,0 1,14 0v8M20,33v-8a7,7 0,0 1,14 0v8"
-+        android:strokeColor="#FFFFFFFF"
-+        android:strokeWidth="3"
-+        android:strokeLineCap="round"
-+        android:strokeLineJoin="round" />
-+</vector>
 diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_mode.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_mode.xml
 new file mode 100644
 index 0000000..d95eeab
@@ -1387,11 +3484,30 @@ index 0000000..d95eeab
 +        android:strokeLineCap="round"
 +        android:strokeLineJoin="round" />
 +</vector>
-diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photos.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photos.xml
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_options.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_options.xml
+new file mode 100644
+index 0000000..3dd23ec
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_options.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="40dp"
++    android:height="40dp"
++    android:viewportWidth="40"
++    android:viewportHeight="40">
++    <path
++        android:pathData="M13,15a4,4 0,1 0,0 -8a4,4 0,1 0,0 8M27,15a4,4 0,1 0,0 -8a4,4 0,1 0,0 8M6,33v-8a7,7 0,0 1,14 0v8M20,33v-8a7,7 0,0 1,14 0v8"
++        android:strokeColor="#FFFFFFFF"
++        android:strokeWidth="3"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photo.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photo.xml
 new file mode 100644
 index 0000000..4731149
 --- /dev/null
-+++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photos.xml
++++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_photo.xml
 @@ -0,0 +1,13 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1401,44 +3517,6 @@ index 0000000..4731149
 +    android:viewportHeight="40">
 +    <path
 +        android:pathData="M6,13h7l3,-4h8l3,4h7v19H6zM20,28a6,6 0,1 0,0 -12a6,6 0,1 0,0 12"
-+        android:strokeColor="#FFFFFFFF"
-+        android:strokeWidth="3"
-+        android:strokeLineCap="round"
-+        android:strokeLineJoin="round" />
-+</vector>
-diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_records.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_records.xml
-new file mode 100644
-index 0000000..956bcb5
---- /dev/null
-+++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_records.xml
-@@ -0,0 +1,13 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<vector xmlns:android="http://schemas.android.com/apk/res/android"
-+    android:width="40dp"
-+    android:height="40dp"
-+    android:viewportWidth="40"
-+    android:viewportHeight="40">
-+    <path
-+        android:pathData="M10,6h20v28H10zM10,20h20M15,13h10M15,27h10"
-+        android:strokeColor="#FFFFFFFF"
-+        android:strokeWidth="3"
-+        android:strokeLineCap="round"
-+        android:strokeLineJoin="round" />
-+</vector>
-diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_menu_sign.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_sign.xml
-new file mode 100644
-index 0000000..4db6694
---- /dev/null
-+++ b/Source/Android/app/src/main/res/drawable/ic_ranch_menu_sign.xml
-@@ -0,0 +1,13 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<vector xmlns:android="http://schemas.android.com/apk/res/android"
-+    android:width="40dp"
-+    android:height="40dp"
-+    android:viewportWidth="40"
-+    android:viewportHeight="40">
-+    <path
-+        android:pathData="M7,10h26v14H7zM12,24v10M28,24v10"
 +        android:strokeColor="#FFFFFFFF"
 +        android:strokeWidth="3"
 +        android:strokeLineCap="round"
@@ -1471,17 +3549,6 @@ index 0000000..4d71716
 +    <solid android:color="@color/ranch_card" />
 +    <stroke android:width="3dp" android:color="@color/ranch_wood" />
 +    <corners android:radius="14dp" />
-+</shape>
-diff --git a/Source/Android/app/src/main/res/drawable/ranch_picture.xml b/Source/Android/app/src/main/res/drawable/ranch_picture.xml
-new file mode 100644
-index 0000000..0a25654
---- /dev/null
-+++ b/Source/Android/app/src/main/res/drawable/ranch_picture.xml
-@@ -0,0 +1,5 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-+    <solid android:color="#DDE7C4" />
-+    <corners android:radius="10dp" />
 +</shape>
 diff --git a/Source/Android/app/src/main/res/drawable/ranch_scene.xml b/Source/Android/app/src/main/res/drawable/ranch_scene.xml
 new file mode 100644
@@ -1575,25 +3642,15 @@ index 0000000..b8b2e89
 +        android:centerX="0.55"
 +        android:endColor="#00123A4A"/>
 +</shape>
-diff --git a/Source/Android/app/src/main/res/drawable/ranch_type.xml b/Source/Android/app/src/main/res/drawable/ranch_type.xml
-new file mode 100644
-index 0000000..21678f7
---- /dev/null
-+++ b/Source/Android/app/src/main/res/drawable/ranch_type.xml
-@@ -0,0 +1,5 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-+    <solid android:color="#FFFFFF" />
-+    <corners android:radius="5dp" />
-+</shape>
 diff --git a/Source/Android/app/src/main/res/layout/activity_ranch.xml b/Source/Android/app/src/main/res/layout/activity_ranch.xml
 new file mode 100644
-index 0000000..81c5e73
+index 0000000..4502747
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/layout/activity_ranch.xml
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,184 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
 +    xmlns:tools="http://schemas.android.com/tools"
 +    android:layout_width="match_parent"
 +    android:layout_height="match_parent"
@@ -1684,14 +3741,35 @@ index 0000000..81c5e73
 +                android:layout_marginTop="8dp"
 +                android:text="@string/ranch_play"/>
 +
-+            <com.google.android.material.button.MaterialButton
-+                android:id="@+id/ranch_gen5"
-+                style="@style/Widget.Ranch.Button"
++            <LinearLayout
 +                android:layout_width="match_parent"
 +                android:layout_height="wrap_content"
-+                android:layout_marginTop="8dp"
-+                android:visibility="gone"
-+                tools:text="@string/ranch_gen5_on"/>
++                android:baselineAligned="false"
++                android:orientation="horizontal">
++
++                <com.google.android.material.button.MaterialButton
++                    android:id="@+id/ranch_transfer"
++                    style="@style/Widget.Ranch.Button"
++                    android:layout_width="0dp"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="8dp"
++                    android:layout_marginEnd="8dp"
++                    android:layout_weight="1"
++                    android:maxLines="1"
++                    android:text="@string/ranch_transfer"/>
++
++                <com.google.android.material.button.MaterialButton
++                    android:id="@+id/ranch_gen5"
++                    style="@style/Widget.Ranch.Button"
++                    android:layout_width="0dp"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="8dp"
++                    android:layout_marginEnd="8dp"
++                    android:layout_weight="1"
++                    android:maxLines="1"
++                    android:visibility="gone"
++                    tools:text="@string/ranch_gen5_on"/>
++            </LinearLayout>
 +
 +            <LinearLayout
 +                android:layout_width="match_parent"
@@ -1733,10 +3811,20 @@ index 0000000..81c5e73
 +                    android:text="@string/ranch_library"/>
 +            </LinearLayout>
 +
++            <com.google.android.material.checkbox.MaterialCheckBox
++                android:id="@+id/ranch_skip_home"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="4dp"
++                android:text="@string/ranch_skip_home"
++                android:textColor="@color/ranch_cream"
++                android:textSize="14sp"
++                app:buttonTint="@color/ranch_cream"/>
++
 +            <TextView
 +                android:layout_width="match_parent"
 +                android:layout_height="wrap_content"
-+                android:layout_marginTop="12dp"
++                android:layout_marginTop="4dp"
 +                android:alpha="0.75"
 +                android:text="@string/ranch_credit"
 +                android:textColor="@color/ranch_cream"
@@ -1746,250 +3834,98 @@ index 0000000..81c5e73
 +</FrameLayout>
 diff --git a/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml b/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml
 new file mode 100644
-index 0000000..11f3531
+index 0000000..b59eca5
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,88 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- The Ranch panel on a second display: ranch status, the selected Pokémon, then the touch menu. -->
++<!-- The Ranch panel on a second display: the Pokémon in focus, then the game's menu. -->
 +<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
 +    xmlns:app="http://schemas.android.com/apk/res-auto"
++    android:id="@+id/ranch_panel"
 +    android:layout_width="match_parent"
 +    android:layout_height="match_parent"
 +    android:background="@color/ranch_field"
 +    android:orientation="vertical"
-+    android:padding="14dp">
++    android:padding="12dp">
 +
-+    <LinearLayout
-+        style="@style/Ranch.Card"
-+        android:layout_width="match_parent"
-+        android:layout_height="wrap_content"
-+        android:gravity="center_vertical"
-+        android:orientation="horizontal"
-+        android:paddingStart="16dp"
-+        android:paddingEnd="16dp">
-+
-+        <LinearLayout
-+            android:layout_width="0dp"
-+            android:layout_height="wrap_content"
-+            android:layout_weight="1"
-+            android:orientation="vertical">
-+
-+            <TextView
-+                android:id="@+id/ranch_clock"
-+                android:layout_width="wrap_content"
-+                android:layout_height="wrap_content"
-+                android:text="@string/ranch_bottom_clock_unknown"
-+                android:textColor="@color/ranch_sky_text"
-+                android:textSize="26sp"
-+                android:textStyle="bold" />
-+
-+            <TextView
-+                android:id="@+id/ranch_day"
-+                android:layout_width="wrap_content"
-+                android:layout_height="wrap_content"
-+                android:text="@string/ranch_bottom_day_unknown"
-+                android:textColor="@color/ranch_wood_dark"
-+                android:textSize="14sp"
-+                android:textStyle="bold" />
-+        </LinearLayout>
-+
-+        <LinearLayout
-+            android:layout_width="wrap_content"
-+            android:layout_height="wrap_content"
-+            android:gravity="end"
-+            android:orientation="vertical">
-+
-+            <TextView
-+                android:id="@+id/ranch_count"
-+                android:layout_width="wrap_content"
-+                android:layout_height="wrap_content"
-+                android:text="@string/ranch_bottom_count_unknown"
-+                android:textColor="#1C1C1C"
-+                android:textSize="26sp"
-+                android:textStyle="bold" />
-+
-+            <TextView
-+                android:layout_width="wrap_content"
-+                android:layout_height="wrap_content"
-+                android:text="@string/ranch_bottom_count_label"
-+                android:textColor="@color/ranch_wood_dark"
-+                android:textSize="13sp"
-+                android:textStyle="bold" />
-+        </LinearLayout>
-+    </LinearLayout>
-+
-+    <LinearLayout
-+        style="@style/Ranch.Card"
-+        android:layout_width="match_parent"
-+        android:layout_height="wrap_content"
-+        android:layout_marginTop="10dp"
-+        android:baselineAligned="false"
-+        android:gravity="center_vertical"
-+        android:orientation="horizontal"
-+        android:paddingEnd="16dp">
-+
-+        <ImageView
-+            android:id="@+id/ranch_picture"
-+            android:layout_width="84dp"
-+            android:layout_height="84dp"
-+            android:background="@drawable/ranch_picture"
-+            android:importantForAccessibility="no"
-+            android:padding="5dp"
-+            android:scaleType="fitCenter" />
-+
-+        <LinearLayout
-+            android:layout_width="0dp"
-+            android:layout_height="wrap_content"
-+            android:layout_marginStart="14dp"
-+            android:layout_weight="1"
-+            android:orientation="vertical">
-+
-+            <LinearLayout
-+                android:layout_width="match_parent"
-+                android:layout_height="wrap_content"
-+                android:orientation="horizontal">
-+
-+                <TextView
-+                    android:id="@+id/ranch_selected_name"
-+                    android:layout_width="0dp"
-+                    android:layout_height="wrap_content"
-+                    android:layout_weight="1"
-+                    android:ellipsize="end"
-+                    android:maxLines="1"
-+                    android:text="@string/ranch_bottom_nothing_selected"
-+                    android:textColor="#1C1C1C"
-+                    android:textSize="24sp"
-+                    android:textStyle="bold" />
-+
-+                <TextView
-+                    android:id="@+id/ranch_selected_level"
-+                    android:layout_width="wrap_content"
-+                    android:layout_height="wrap_content"
-+                    android:layout_marginStart="8dp"
-+                    android:textColor="@color/ranch_wood"
-+                    android:textSize="20sp"
-+                    android:textStyle="bold"
-+                    android:visibility="gone" />
-+            </LinearLayout>
-+
-+            <LinearLayout
-+                android:id="@+id/ranch_types"
-+                android:layout_width="match_parent"
-+                android:layout_height="wrap_content"
-+                android:layout_marginTop="3dp"
-+                android:layout_marginBottom="4dp"
-+                android:orientation="horizontal" />
-+
-+            <TextView
-+                android:id="@+id/ranch_selected_details"
-+                android:layout_width="match_parent"
-+                android:layout_height="wrap_content"
-+                android:text="@string/ranch_bottom_select_hint"
-+                android:textColor="@color/ranch_wood_dark"
-+                android:textSize="14sp" />
-+        </LinearLayout>
-+    </LinearLayout>
-+
-+    <GridLayout
-+        android:id="@+id/ranch_menu"
++    <org.dolphinemu.dolphinemu.ranch.RanchCard
++        android:id="@+id/ranch_selected"
 +        android:layout_width="match_parent"
 +        android:layout_height="0dp"
-+        android:layout_marginTop="7dp"
-+        android:layout_weight="1"
++        android:layout_weight="196" />
++
++    <GridLayout
++        android:layout_width="match_parent"
++        android:layout_height="0dp"
++        android:layout_marginStart="-4dp"
++        android:layout_marginEnd="-4dp"
++        android:layout_marginBottom="-4dp"
++        android:layout_weight="191"
 +        android:columnCount="5"
 +        android:rowCount="2">
 +
-+        <com.google.android.material.button.MaterialButton
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
 +            android:id="@+id/ranch_menu_back"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_back"
-+            app:icon="@drawable/ic_ranch_menu_back" />
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_back"
++            app:ranchLabel="@string/ranch_menu_back" />
 +
-+        <com.google.android.material.button.MaterialButton
-+            android:id="@+id/ranch_menu_records"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_records"
-+            app:icon="@drawable/ic_ranch_menu_records" />
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
++            android:id="@+id/ranch_menu_ds"
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_ds"
++            app:ranchLabel="@string/ranch_menu_ds" />
 +
-+        <com.google.android.material.button.MaterialButton
-+            android:id="@+id/ranch_menu_sign"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_sign"
-+            app:icon="@drawable/ic_ranch_menu_sign" />
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
++            android:id="@+id/ranch_menu_bbs"
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_bbs"
++            app:ranchLabel="@string/ranch_menu_bbs" />
 +
-+        <com.google.android.material.button.MaterialButton
-+            android:id="@+id/ranch_menu_miis"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_miis"
-+            app:icon="@drawable/ic_ranch_menu_miis" />
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
++            android:id="@+id/ranch_menu_options"
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_options"
++            app:ranchLabel="@string/ranch_menu_options" />
 +
-+        <com.google.android.material.button.MaterialButton
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
 +            android:id="@+id/ranch_menu_help"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_help"
-+            app:icon="@drawable/ic_ranch_menu_help" />
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_help"
++            app:ranchLabel="@string/ranch_menu_help" />
 +
-+        <com.google.android.material.button.MaterialButton
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
 +            android:id="@+id/ranch_menu_mode"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_mode"
-+            app:icon="@drawable/ic_ranch_menu_mode" />
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_mode"
++            app:ranchLabel="@string/ranch_menu_mode" />
 +
-+        <com.google.android.material.button.MaterialButton
-+            android:id="@+id/ranch_menu_home"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_home"
-+            app:icon="@drawable/ic_ranch_menu_home" />
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
++            android:id="@+id/ranch_menu_details"
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_details"
++            app:ranchLabel="@string/ranch_menu_details" />
 +
-+        <com.google.android.material.button.MaterialButton
-+            android:id="@+id/ranch_menu_diary"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_diary"
-+            app:icon="@drawable/ic_ranch_menu_diary" />
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
++            android:id="@+id/ranch_menu_album"
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_album"
++            app:ranchLabel="@string/ranch_menu_album" />
 +
-+        <com.google.android.material.button.MaterialButton
-+            android:id="@+id/ranch_menu_photos"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_photos"
-+            app:icon="@drawable/ic_ranch_menu_photos" />
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
++            android:id="@+id/ranch_menu_photo"
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_photo"
++            app:ranchLabel="@string/ranch_menu_photo" />
 +
-+        <com.google.android.material.button.MaterialButton
++        <org.dolphinemu.dolphinemu.ranch.RanchButton
 +            android:id="@+id/ranch_menu_call"
-+            style="@style/Widget.Ranch.MenuButton"
-+            android:text="@string/ranch_menu_call"
-+            app:icon="@drawable/ic_ranch_menu_call" />
++            style="@style/Ranch.MenuButton"
++            app:ranchIcon="@drawable/ic_ranch_menu_call"
++            app:ranchLabel="@string/ranch_menu_call" />
 +    </GridLayout>
-+
-+    <TextView
-+        android:id="@+id/ranch_hint"
-+        android:layout_width="match_parent"
-+        android:layout_height="wrap_content"
-+        android:layout_marginTop="6dp"
-+        android:gravity="center"
-+        android:text="@string/ranch_bottom_hint"
-+        android:textColor="@color/ranch_hint_text"
-+        android:textSize="13sp" />
 +</LinearLayout>
-diff --git a/Source/Android/app/src/main/res/layout/ranch_type.xml b/Source/Android/app/src/main/res/layout/ranch_type.xml
-new file mode 100644
-index 0000000..925d8d3
---- /dev/null
-+++ b/Source/Android/app/src/main/res/layout/ranch_type.xml
-@@ -0,0 +1,13 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-+    android:layout_width="wrap_content"
-+    android:layout_height="wrap_content"
-+    android:layout_marginEnd="6dp"
-+    android:background="@drawable/ranch_type"
-+    android:paddingStart="10dp"
-+    android:paddingTop="1dp"
-+    android:paddingEnd="10dp"
-+    android:paddingBottom="1dp"
-+    android:textColor="#FFFFFF"
-+    android:textSize="13sp"
-+    android:textStyle="bold" />
 diff --git a/Source/Android/app/src/main/res/menu/menu_game_grid.xml b/Source/Android/app/src/main/res/menu/menu_game_grid.xml
 index 2a28219..d26a764 100644
 --- a/Source/Android/app/src/main/res/menu/menu_game_grid.xml
@@ -2032,22 +3968,28 @@ index 0000000..8b2cb6e
 +</layer-list>
 diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
 new file mode 100644
-index 0000000..20c3e83
+index 0000000..4e4d7e8
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/values/ranch.xml
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,165 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ranch_title" translatable="false">Ranch Recomp</string>
-+    <string name="ranch_setup_intro">Add your two files once, and the ranch opens by itself from then on.</string>
++    <string name="ranch_setup_intro">Add your two files once, and the ranch is ready from then on.</string>
 +    <string name="ranch_add_game">1.  Choose your WAD</string>
 +    <string name="ranch_game_added">✓  WAD added</string>
 +    <string name="ranch_add_module">2.  Choose your recompiled game file</string>
 +    <string name="ranch_module_added">✓  Recompiled game file added</string>
 +    <string name="ranch_add_gen5">Add another WAD (original or Gen 5)</string>
 +    <string name="ranch_gen5_added">✓  Original and Gen 5 WADs added</string>
-+    <string name="ranch_gen5_on">Gen 5 Pokémon: On</string>
-+    <string name="ranch_gen5_off">Gen 5 Pokémon: Off</string>
++    <string name="ranch_transfer">Transfer</string>
++    <string name="ranch_skip_home">Skip this screen and open the game</string>
++    <string name="transfer_title">Transfer Pokémon</string>
++    <string name="transfer_changed">One of the saves has changed since you opened it, so nothing was saved. Close this screen and try again.</string>
++    <string name="transfer_not_writable">The DS save couldn\'t be written there, so nothing was moved. Copy it to a normal folder on this device and choose it again.</string>
++    <string name="transfer_failed">Something went wrong, so nothing was moved. Your old saves are still there.</string>
++    <string name="ranch_gen5_on">Gen 5: On</string>
++    <string name="ranch_gen5_off">Gen 5: Off</string>
 +    <string name="ranch_gen5_off_title">Play the original game?</string>
 +    <string name="ranch_gen5_off_message">Both versions share one ranch, and the original game doesn\'t know Gen 5 Pokémon. If any live in your ranch, keep Gen 5 on. A copy of your save is kept when you switch.</string>
 +    <string name="ranch_gen5_off_confirm">Turn off</string>
@@ -2058,22 +4000,18 @@ index 0000000..20c3e83
 +    <string name="ranch_library">Library</string>
 +    <string name="ranch_tagline">Your ranch is ready.</string>
 +    <string name="ranch_no_module">Without the recompiled game file, the game runs on the emulated CPU.</string>
-+    <string name="ranch_stopped_early">The game closed right after starting last time, so it didn\'t open by itself.</string>
++    <string name="ranch_stopped_early">The game closed right after starting last time, so it wasn\'t opened by itself this time.</string>
 +    <string name="ranch_bad_wad">That file isn\'t a WAD.</string>
 +    <string name="ranch_wrong_game">That WAD isn\'t My Pokémon Ranch.</string>
 +    <string name="ranch_copy_failed">The file couldn\'t be copied. Check that there\'s enough free space.</string>
 +    <string name="ranch_60fps">60 FPS ranch</string>
 +    <string name="ranch_60fps_description">Draws the ranch twice as often, at the same game speed. It needs about twice the processing power. If the game slows down, turn this off.</string>
-+    <string name="ranch_bottom_clock_unknown">--:--</string>
-+    <string name="ranch_bottom_day_unknown">Ranch clock</string>
-+    <string name="ranch_bottom_count_unknown">—</string>
-+    <string name="ranch_bottom_count_label">on the Ranch</string>
 +    <string name="ranch_bottom_nothing_selected">No Pokémon in focus</string>
 +    <string name="ranch_bottom_select_hint">Select a Pokémon in the ranch to see it here</string>
-+    <string name="ranch_bottom_hint">The buttons work the game\'s own menu. Give each one a second.</string>
-+    <string name="ranch_bottom_details">No. %1$03d  ·  %2$s  ·  %3$s</string>
 +    <string name="ranch_bottom_hayleys">Brought by Hayley</string>
 +    <string name="ranch_bottom_yours">Yours</string>
++    <string name="ranch_bottom_count">%1$d on the Ranch</string>
++    <string name="ranch_bottom_number">No. %1$03d   %2$s</string>
 +    <string name="ranch_bottom_level">Lv. %1$d</string>
 +    <!-- In the order the DS games number them. -->
 +    <string-array name="ranch_types">
@@ -2144,14 +4082,14 @@ index 0000000..20c3e83
 +        <item>Quirky</item>
 +    </string-array>
 +    <string name="ranch_menu_back">Back</string>
-+    <string name="ranch_menu_records">DS</string>
-+    <string name="ranch_menu_sign">BBS</string>
-+    <string name="ranch_menu_miis">Options</string>
++    <string name="ranch_menu_ds">DS</string>
++    <string name="ranch_menu_bbs">BBS</string>
++    <string name="ranch_menu_options">Options</string>
 +    <string name="ranch_menu_help">Help</string>
 +    <string name="ranch_menu_mode">Mode</string>
-+    <string name="ranch_menu_home">Details</string>
-+    <string name="ranch_menu_diary">Album</string>
-+    <string name="ranch_menu_photos">Photo</string>
++    <string name="ranch_menu_details">Details</string>
++    <string name="ranch_menu_album">Album</string>
++    <string name="ranch_menu_photo">Photo</string>
 +    <string name="ranch_menu_call">Call</string>
 +    <string name="ranch_credit">Built on Dolphin and DolRecomp</string>
 +
@@ -2162,11 +4100,6 @@ index 0000000..20c3e83
 +    <color name="ranch_field">#1F3D2C</color>
 +    <color name="ranch_card">#F6ECD2</color>
 +    <color name="ranch_wood">#7A4A1E</color>
-+    <color name="ranch_wood_dark">#4F2E10</color>
-+    <color name="ranch_sky_text">#1E5F8C</color>
-+    <color name="ranch_off">#5A6B60</color>
-+    <color name="ranch_off_text">#C9D1CB</color>
-+    <color name="ranch_hint_text">#CFE3D5</color>
 +
 +    <style name="Theme.Ranch.Splash" parent="Theme.SplashScreen">
 +        <item name="windowSplashScreenBackground">@color/ranch_night</item>
@@ -2191,33 +4124,18 @@ index 0000000..20c3e83
 +        <item name="android:textStyle">bold</item>
 +    </style>
 +
-+    <style name="Widget.Ranch.MenuButton" parent="Widget.Material3.Button">
++    <style name="Ranch.MenuButton" parent="">
 +        <item name="android:layout_width">0dp</item>
 +        <item name="android:layout_height">0dp</item>
 +        <item name="android:layout_columnWeight">1</item>
 +        <item name="android:layout_rowWeight">1</item>
-+        <item name="android:layout_margin">5dp</item>
-+        <item name="android:insetTop">0dp</item>
-+        <item name="android:insetBottom">0dp</item>
-+        <item name="android:padding">4dp</item>
-+        <item name="android:textColor">@color/ranch_menu_content</item>
-+        <item name="android:textSize">15sp</item>
-+        <item name="android:textStyle">bold</item>
-+        <item name="android:textAllCaps">false</item>
-+        <item name="backgroundTint">@color/ranch_menu_fill</item>
-+        <item name="strokeColor">@color/ranch_menu_outline</item>
-+        <item name="strokeWidth">3dp</item>
-+        <item name="cornerRadius">14dp</item>
-+        <item name="iconGravity">top</item>
-+        <item name="iconSize">46dp</item>
-+        <item name="iconPadding">0dp</item>
-+        <item name="iconTint">@color/ranch_menu_content</item>
++        <item name="android:layout_margin">4dp</item>
 +    </style>
 +
-+    <style name="Ranch.Card" parent="">
-+        <item name="android:background">@drawable/ranch_card</item>
-+        <item name="android:padding">10dp</item>
-+    </style>
++    <declare-styleable name="RanchButton">
++        <attr name="ranchLabel" format="string" />
++        <attr name="ranchIcon" format="reference" />
++    </declare-styleable>
 +</resources>
 diff --git a/Source/Android/app/src/main/res/values/strings.xml b/Source/Android/app/src/main/res/values/strings.xml
 index 4e618c9..80f27f2 100644
@@ -2236,7 +4154,7 @@ index 4e618c9..80f27f2 100644
      <string name="grid_menu_import_nand_backup">Import BootMii NAND Backup</string>
      <string name="grid_menu_online_system_update">Perform Online System Update</string>
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..631e023 100644
+index a5048e0..89c3eb8 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -2290,7 +4208,7 @@ index a5048e0..631e023 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +376,71 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +376,84 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -2347,22 +4265,35 @@ index a5048e0..631e023 100644
 +  return array;
 +}
 +
-+JNIEXPORT jintArray JNICALL
-+Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchButtonIcon(JNIEnv* env, jclass, jint button)
++JNIEXPORT jboolean JNICALL
++Java_org_dolphinemu_dolphinemu_NativeLibrary_IsRanchArtReady(JNIEnv*, jclass)
 +{
-+  return ToPixelArray(env, RanchPanel::GetButtonIcon(static_cast<RanchPanel::Button>(button)));
++  return static_cast<jboolean>(RanchPanel::IsArtReady());
 +}
 +
 +JNIEXPORT jintArray JNICALL
-+Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchPokemonPicture(JNIEnv* env, jclass)
++Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchArt(JNIEnv* env, jclass, jstring name)
 +{
-+  return ToPixelArray(env, RanchPanel::GetPokemonPicture());
++  return ToPixelArray(env, RanchPanel::GetArt(GetJString(env, name)));
++}
++
++JNIEXPORT jintArray JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchPokemonPicture(
++    JNIEnv* env, jclass, jint species, jint form)
++{
++  return ToPixelArray(env, RanchPanel::GetPokemonPicture(species, form));
++}
++
++JNIEXPORT jintArray JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchText(
++    JNIEnv* env, jclass, jint font, jstring text)
++{
++  return ToPixelArray(env, RanchPanel::GetText(static_cast<RanchPanel::Font>(font),
++                                               GetJString(env, text)));
 +}
 +
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +625,115 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +638,115 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -2478,7 +4409,7 @@ index a5048e0..631e023 100644
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +754,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +767,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -2664,10 +4595,10 @@ index 0000000..b0380c5
 +}  // namespace RanchFrameRate
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..c94377b
+index 0000000..13b152e
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,818 @@
+@@ -0,0 +1,1075 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -2737,9 +4668,6 @@ index 0000000..c94377b
 +
 +std::mutex s_state_mutex;
 +State s_state;
-+std::array<std::shared_ptr<const Image>, static_cast<size_t>(Button::Count)> s_icons;
-+std::shared_ptr<const Image> s_picture;
-+std::string s_picture_name;
 +u32 s_update_count = 0;
 +
 +constexpr u32 MEM1 = 0x80000000;
@@ -2827,8 +4755,6 @@ index 0000000..c94377b
 +Finder s_save_finder{0x200000};
 +Finder s_menu_finder{0x20000};  // Used for every field
 +Finder s_count_finder{0x20000};  // Used for every field
-+Finder s_menu_art_finder{0x200000};
-+Finder s_picture_finder{0x200000};
 +
 +class Reader
 +{
@@ -3075,6 +5001,8 @@ index 0000000..c94377b
 +    return m_panes[pane] != 0 && m_reader.Read8(m_panes[pane] + PANE_ALPHA) == 0xFF;
 +  }
 +
++  bool IsFound() const { return m_panes[MENU] != 0; }
++
 +  void SetHidden(bool is_hidden) const { SetLayoutHidden(m_reader, m_panes[MENU], is_hidden); }
 +
 +private:
@@ -3099,35 +5027,101 @@ index 0000000..c94377b
 +  SetLayoutHidden(reader, count.value_or(0), is_hidden);
 +}
 +
-+// Returns the address of a file in one of the game's archives, or 0.
-+u32 FindFile(const Reader& reader, u32 archive, std::string_view file_name)
++// One of the game's archives, copied so that pictures can be read from any thread. The game turns
++// offsets inside pictures and fonts into addresses when it first uses them, so the copy keeps
++// answering to the addresses it had.
++class Archive
 +{
-+  constexpr u32 NODE_SIZE = 12;
-+  const u32 nodes = archive + 0x20;
-+  const u32 node_count = reader.Read(nodes + 8);
-+  if (reader.Read(archive) != 0x55AA382D || reader.Read(archive + 4) != 0x20 || node_count > 0x4000)
-+    return 0;
-+  const u32 names = nodes + node_count * NODE_SIZE;
-+  for (u32 i = 1; i < node_count; ++i)
++public:
++  static std::shared_ptr<const Archive> Copy(const Reader& reader, u32 address)
 +  {
-+    const u32 name = reader.Read(nodes + i * NODE_SIZE);
-+    if (name >> 24 == 0 && reader.HasText(names + (name & 0xFFFFFF), file_name))
-+      return archive + reader.Read(nodes + i * NODE_SIZE + 4);
++    constexpr u32 MAX_SIZE = 0x800000;
++    const u32 node_count = reader.Read(address + 0x28);
++    u32 size = 0;
++    for (u32 i = 1; i < node_count; ++i)
++    {
++      const u32 node = address + 0x20 + i * NODE_SIZE;
++      if (reader.Read(node) >> 24 == 0)
++        size = std::max(size, reader.Read(node + 4) + reader.Read(node + 8));
++    }
++    const u8* const data = size > MAX_SIZE ? nullptr : reader.Get(address, size);
++    if (!data)
++      return nullptr;
++    auto archive = std::make_shared<Archive>();
++    archive->m_address = address;
++    archive->m_data.assign(data, data + size);
++    return archive;
 +  }
-+  return 0;
-+}
 +
-+u32 FindArchive(const Reader& reader, Finder& finder, std::string_view file_name)
-+{
-+  return finder
-+      .Get(MEM2, reader.GetMem2Size(),
-+           [&](u32 address) {
-+             return reader.Read(address) == 0x55AA382D && FindFile(reader, address, file_name) != 0;
-+           })
-+      .value_or(0);
-+}
++  static bool IsAt(const Reader& reader, u32 address, std::string_view file_name)
++  {
++    const u32 node_count = reader.Read(address + 0x28);
++    if (reader.Read(address) != 0x55AA382D || reader.Read(address + 4) != 0x20 ||
++        node_count > 0x4000)
++    {
++      return false;
++    }
++    const u32 names = address + 0x20 + node_count * NODE_SIZE;
++    for (u32 i = 1; i < node_count; ++i)
++    {
++      const u32 name = reader.Read(address + 0x20 + i * NODE_SIZE);
++      if (name >> 24 == 0 && reader.HasText(names + (name & 0xFFFFFF), file_name))
++        return true;
++    }
++    return false;
++  }
 +
-+std::array<u8, 4> DecodeColor(u16 value, u32 format)
++  // Returns the address of a file, or 0.
++  u32 Find(std::string_view file_name) const
++  {
++    const u32 node_count = Read(m_address + 0x28);
++    const u32 names = m_address + 0x20 + node_count * NODE_SIZE;
++    for (u32 i = 1; i < node_count; ++i)
++    {
++      const u32 node = m_address + 0x20 + i * NODE_SIZE;
++      const u32 name = names + (Read(node) & 0xFFFFFF);
++      const u8* const text = Get(name, static_cast<u32>(file_name.size()) + 1);
++      if (Read(node) >> 24 == 0 && text && text[file_name.size()] == 0 &&
++          std::equal(file_name.begin(), file_name.end(), text))
++      {
++        return m_address + Read(node + 4);
++      }
++    }
++    return 0;
++  }
++
++  const u8* Get(u32 address, u32 size) const
++  {
++    const u32 offset = address - m_address;
++    return size <= m_data.size() && offset <= m_data.size() - size ? m_data.data() + offset :
++                                                                     nullptr;
++  }
++  u32 Read(u32 address) const
++  {
++    const u8* const data = Get(address, sizeof(u32));
++    return data ? Common::swap32(data) : 0;
++  }
++  u16 Read16(u32 address) const
++  {
++    const u8* const data = Get(address, sizeof(u16));
++    return data ? Common::swap16(data) : 0;
++  }
++  u8 Read8(u32 address) const
++  {
++    const u8* const data = Get(address, 1);
++    return data ? *data : 0;
++  }
++
++private:
++  static constexpr u32 NODE_SIZE = 12;
++
++  u32 m_address = 0;
++  std::vector<u8> m_data;
++};
++
++using Color = std::array<u8, 4>;
++
++Color DecodeColor(u16 value, u32 format)
 +{
 +  const auto scale = [](u32 x, u32 max) { return static_cast<u8>(x * 255 / max); };
 +  if (format == 0)
@@ -3141,107 +5135,282 @@ index 0000000..c94377b
 +          scale((value >> 12) & 7, 7)};
 +}
 +
-+// Reads a picture with a palette, the only kind needed here. Pictures hold offsets until the game
-+// uses them for the first time, and addresses afterwards.
-+std::shared_ptr<const Image> ReadImage(const Reader& reader, u32 file)
++// One pixel of a block of a compressed picture.
++Color DecodeCompressed(const Archive& archive, u32 block, int x, int y)
 +{
-+  if (file == 0 || reader.Read(file) != 0x0020AF30)
++  const u16 value0 = archive.Read16(block);
++  const u16 value1 = archive.Read16(block + 2);
++  const Color color0 = DecodeColor(value0, 1);
++  const Color color1 = DecodeColor(value1, 1);
++  const u32 index = (archive.Read(block + 4) >> (30 - 2 * (y * 4 + x))) & 3;
++  if (index == 0)
++    return color0;
++  if (index == 1)
++    return color1;
++  if (index == 3 && value0 <= value1)
++    return {};
++
++  const int weight = value0 <= value1 ? 3 : index == 2 ? 4 : 2;
++  Color color{0, 0, 0, 255};
++  for (int i = 0; i < 3; ++i)
++    color[i] = static_cast<u8>((color0[i] * weight + color1[i] * (6 - weight)) / 6);
++  return color;
++}
++
++std::shared_ptr<const Image> ReadImage(const Archive& archive, u32 file)
++{
++  if (file == 0 || archive.Read(file) != 0x0020AF30)
 +    return nullptr;
 +  const auto resolve = [file](u32 value) { return value >= MEM1 ? value : file + value; };
-+  const u32 table = resolve(reader.Read(file + 8));
-+  const u32 header = resolve(reader.Read(table));
-+  const u32 palette = resolve(reader.Read(table + 4));
-+  const int height = reader.Read16(header);
-+  const int width = reader.Read16(header + 2);
-+  const u32 format = reader.Read(header + 4);
-+  const bool has_4_bits = format == 8;
-+  if ((!has_4_bits && format != 9) || width == 0 || width > 128 || height == 0 || height > 128)
++  const u32 table = resolve(archive.Read(file + 8));
++  const u32 header = resolve(archive.Read(table));
++  const int height = archive.Read16(header);
++  const int width = archive.Read16(header + 2);
++  const u32 format = archive.Read(header + 4);
++  const u32 data = resolve(archive.Read(header + 8));
++  if (width == 0 || width > 512 || height == 0 || height > 512)
 +    return nullptr;
 +
-+  const u32 color_count = reader.Read16(palette);
-+  const u32 color_format = reader.Read(palette + 4);
-+  const u32 color_data = resolve(reader.Read(palette + 8));
-+  std::array<std::array<u8, 4>, 256> colors{};
-+  for (u32 i = 0; i < std::min<u32>(color_count, 256); ++i)
-+    colors[i] = DecodeColor(reader.Read16(color_data + i * 2), color_format);
++  enum : u32
++  {
++    I4 = 0,
++    IA4 = 2,
++    IA8 = 3,
++    CI4 = 8,
++    CI8 = 9,
++    COMPRESSED = 14,
++  };
++  int block_width = 8;
++  int block_height = 8;
++  if (format == IA4 || format == CI8)
++    block_height = 4;
++  else if (format == IA8)
++    block_width = block_height = 4;
++  else if (format != I4 && format != CI4 && format != COMPRESSED)
++    return nullptr;
 +
-+  // Stored in blocks of 32 bytes.
-+  const int block_height = has_4_bits ? 8 : 4;
-+  const u32 data = resolve(reader.Read(header + 8));
-+  const int blocks_per_row = (width + 7) / 8;
++  std::array<Color, 256> colors{};
++  if (format == CI4 || format == CI8)
++  {
++    const u32 palette = resolve(archive.Read(table + 4));
++    const u32 color_data = resolve(archive.Read(palette + 8));
++    for (u32 i = 0; i < std::min<u32>(archive.Read16(palette), 256); ++i)
++      colors[i] = DecodeColor(archive.Read16(color_data + i * 2), archive.Read(palette + 4));
++  }
++
 +  auto image = std::make_shared<Image>();
 +  image->width = width;
 +  image->height = height;
 +  image->pixels.resize(width * height * 4);
++  const int blocks_per_row = (width + block_width - 1) / block_width;
 +  for (int y = 0; y < height; ++y)
 +  {
 +    for (int x = 0; x < width; ++x)
 +    {
-+      const int block = y / block_height * blocks_per_row + x / 8;
-+      const int texel = y % block_height * 8 + x % 8;
-+      const u32 block_data = data + block * 32;
-+      const u8 index = has_4_bits ?
-+                           (reader.Read8(block_data + texel / 2) >> (texel % 2 ? 0 : 4)) & 15 :
-+                           reader.Read8(block_data + texel);
-+      std::ranges::copy(colors[index], image->pixels.begin() + (y * width + x) * 4);
++      const u32 block = data + (y / block_height * blocks_per_row + x / block_width) * 32;
++      const int texel = y % block_height * block_width + x % block_width;
++      const u8 half = (archive.Read8(block + texel / 2) >> (texel % 2 ? 0 : 4)) & 15;
++      Color color;
++      switch (format)
++      {
++      case I4:
++        color.fill(static_cast<u8>(half * 17));
++        break;
++      case IA4:
++      {
++        const u8 value = archive.Read8(block + texel);
++        color.fill(static_cast<u8>((value & 15) * 17));
++        color[3] = static_cast<u8>((value >> 4) * 17);
++        break;
++      }
++      case IA8:
++        color = DecodeColor(archive.Read16(block + texel * 2), 0);
++        break;
++      case CI4:
++        color = colors[half];
++        break;
++      case CI8:
++        color = colors[archive.Read8(block + texel)];
++        break;
++      default:
++        color = DecodeCompressed(archive, block + (y % 8 / 4 * 2 + x % 8 / 4) * 8, x % 4, y % 4);
++        break;
++      }
++      std::ranges::copy(color, image->pixels.begin() + (y * width + x) * 4);
 +    }
 +  }
 +  return image;
 +}
 +
-+void ReadIcons(const Reader& reader, Mode mode)
++// Writes text with one of the game's fonts.
++std::shared_ptr<const Image> DrawText(const Archive& archive, u32 file, std::u16string_view text)
 +{
-+  static Mode s_icon_mode = Mode::None;
-+  {
-+    std::lock_guard lock(s_state_mutex);
-+    if (s_icons[0] && s_icon_mode == mode)
-+      return;
-+  }
-+  const u32 archive = FindArchive(reader, s_menu_art_finder, "icon_look_me.tpl");
-+  if (archive == 0)
-+    return;
-+
-+  const std::array<std::string_view, static_cast<size_t>(Button::Count)> names = {
-+      "icon_back.tpl",
-+      "icon_ds.tpl",
-+      "icon_keijiban.tpl",
-+      "icon_option2.tpl",
-+      "icon_help.tpl",
-+      mode == Mode::SwitchToAuto ? "icon_cinema.tpl" : "icon_remocon.tpl",
-+      "icon_farm.tpl",
-+      "icon_album.tpl",
-+      "icon_camera.tpl",
-+      "icon_look_me.tpl",
++  // The first section starts at 0x10, and its contents at 0x18.
++  // The last letter of "RFNT" changes once the game has prepared the font.
++  if (file == 0 || (archive.Read(file) & ~1u) != 0x52464E54)
++    return nullptr;
++  const auto resolve = [file](u32 value) {
++    return value == 0 ? 0 : value >= MEM1 ? value : file + value;
 +  };
-+  decltype(s_icons) icons;
-+  for (size_t i = 0; i < names.size(); ++i)
-+    icons[i] = ReadImage(reader, FindFile(reader, archive, names[i]));
-+  std::lock_guard lock(s_state_mutex);
-+  s_icons = std::move(icons);
-+  s_icon_mode = mode;
++  const u32 fallback = archive.Read16(file + 0x1A);
++  const u32 glyphs = resolve(archive.Read(file + 0x20));
++  const u32 first_widths = resolve(archive.Read(file + 0x24));
++  const u32 first_map = resolve(archive.Read(file + 0x28));
++  const int cell_width = archive.Read8(glyphs);
++  const int cell_height = archive.Read8(glyphs + 1);
++  const u32 sheet_size = archive.Read(glyphs + 4);
++  const u32 sheet_format = archive.Read16(glyphs + 10);
++  const u32 per_row = archive.Read16(glyphs + 12);
++  const u32 per_column = archive.Read16(glyphs + 14);
++  const int sheet_width = archive.Read16(glyphs + 16);
++  const u32 sheets = resolve(archive.Read(glyphs + 20));
++  if (cell_width == 0 || cell_height == 0 || sheet_format != 0 || per_row == 0 || per_column == 0)
++    return nullptr;
++
++  constexpr int MAX_SECTIONS = 64;
++  const auto find_glyph = [&](u32 character) {
++    u32 map = first_map;
++    for (int i = 0; i < MAX_SECTIONS && map != 0; ++i, map = resolve(archive.Read(map + 8)))
++    {
++      const u32 begin = archive.Read16(map);
++      const u32 end = archive.Read16(map + 2);
++      if (character < begin || character > end)
++        continue;
++      const u32 method = archive.Read16(map + 4);
++      u32 glyph = 0xFFFF;
++      if (method == 0)
++      {
++        glyph = archive.Read16(map + 12) + character - begin;
++      }
++      else if (method == 1)
++      {
++        glyph = archive.Read16(map + 12 + (character - begin) * 2);
++      }
++      else
++      {
++        for (u32 j = 0; j < archive.Read16(map + 12); ++j)
++        {
++          if (archive.Read16(map + 14 + j * 4) == character)
++            glyph = archive.Read16(map + 16 + j * 4);
++        }
++      }
++      if (glyph != 0xFFFF)
++        return glyph;
++    }
++    return fallback;
++  };
++
++  struct Placed
++  {
++    u32 glyph;
++    int x;
++    int width;
++  };
++  std::vector<Placed> placed;
++  int width = 0;
++  for (const char16_t character : text)
++  {
++    const u32 glyph = find_glyph(character);
++    int left = 0;
++    int glyph_width = cell_width;
++    int advance = cell_width;
++    u32 widths = first_widths;
++    for (int i = 0; i < MAX_SECTIONS && widths != 0; ++i, widths = resolve(archive.Read(widths + 4)))
++    {
++      const u32 begin = archive.Read16(widths);
++      if (glyph < begin || glyph > archive.Read16(widths + 2))
++        continue;
++      const u32 entry = widths + 8 + (glyph - begin) * 3;
++      left = static_cast<s8>(archive.Read8(entry));
++      glyph_width = std::min<int>(archive.Read8(entry + 1), cell_width);
++      advance = static_cast<s8>(archive.Read8(entry + 2));
++      break;
++    }
++    placed.push_back({glyph, width + left, glyph_width});
++    width += advance;
++  }
++
++  // Glyphs may stick out on either side.
++  constexpr int MARGIN = 4;
++  auto image = std::make_shared<Image>();
++  image->width = width + MARGIN * 2;
++  image->height = cell_height;
++  if (image->width <= 0 || image->width > 4096)
++    return nullptr;
++  image->pixels.assign(image->width * image->height * 4, 0);
++  for (const Placed& glyph : placed)
++  {
++    const u32 sheet = sheets + glyph.glyph / (per_row * per_column) * sheet_size;
++    const int position = static_cast<int>(glyph.glyph % (per_row * per_column));
++    const int left = position % static_cast<int>(per_row) * (cell_width + 1) + 1;
++    const int top = position / static_cast<int>(per_row) * (cell_height + 1) + 1;
++    for (int y = 0; y < cell_height; ++y)
++    {
++      for (int x = 0; x < glyph.width; ++x)
++      {
++        const int target = glyph.x + x + MARGIN;
++        if (target < 0 || target >= image->width)
++          continue;
++        const int sheet_x = left + x;
++        const int sheet_y = top + y;
++        const u32 block = sheet + (sheet_y / 8 * (sheet_width / 8) + sheet_x / 8) * 32;
++        const int texel = sheet_y % 8 * 8 + sheet_x % 8;
++        const u8 value = (archive.Read8(block + texel / 2) >> (texel % 2 ? 0 : 4)) & 15;
++        u8* const pixel = &image->pixels[(y * image->width + target) * 4];
++        std::fill_n(pixel, 3, u8{255});
++        pixel[3] = std::max(pixel[3], static_cast<u8>(value * 17));
++      }
++    }
++  }
++  return image;
 +}
 +
-+void ReadPicture(const Reader& reader, const State& state)
++struct ArchiveSlot
 +{
-+  const std::string name =
-+      state.species == 0 ? "" : fmt::format("p{:03}_{:02}.tpl", state.species, state.form);
-+  if (name == s_picture_name)
-+    return;
++  std::string_view known_file;
++  Finder finder{0x200000};
++  std::shared_ptr<const Archive> archive;
++};
 +
-+  std::shared_ptr<const Image> picture;
-+  if (!name.empty())
-+  {
-+    const u32 archive = FindArchive(reader, s_picture_finder, "p001_00.tpl");
-+    if (archive == 0)
-+      return;
-+    u32 file = FindFile(reader, archive, name);
-+    if (file == 0)
-+      file = FindFile(reader, archive, fmt::format("p{:03}_00.tpl", state.species));
-+    picture = ReadImage(reader, file);
-+  }
-+  s_picture_name = name;
++enum ArchiveIndex
++{
++  MENU_ART,
++  POKEMON_PICTURES,
++  FONTS,
++  ARCHIVE_COUNT,
++};
++
++std::array<ArchiveSlot, ARCHIVE_COUNT> s_archives = {{
++    {"icon_look_me.tpl"},
++    {"p001_00.tpl"},
++    {"fot_rowdy.brfnt"},
++}};
++
++std::shared_ptr<const Archive> GetArchive(ArchiveIndex index)
++{
 +  std::lock_guard lock(s_state_mutex);
-+  s_picture = std::move(picture);
++  return s_archives[index].archive;
++}
++
++// One archive at a time, since looking for them takes a while.
++void CopyArchives(const Reader& reader)
++{
++  for (ArchiveSlot& slot : s_archives)
++  {
++    if (slot.archive)
++      continue;
++    const auto address = slot.finder.Get(MEM2, reader.GetMem2Size(), [&](u32 candidate) {
++      return reader.Read(candidate) == 0x55AA382D &&
++             Archive::IsAt(reader, candidate, slot.known_file);
++    });
++    if (address)
++    {
++      auto archive = Archive::Copy(reader, *address);
++      std::lock_guard lock(s_state_mutex);
++      slot.archive = std::move(archive);
++    }
++    return;
++  }
 +}
 +
 +void ReadTypes(const Reader& reader, State* state)
@@ -3306,7 +5475,9 @@ index 0000000..c94377b
 +      data[0x10] | data[0x11] << 8 | data[0x12] << 16 | static_cast<u32>(data[0x13]) << 24;
 +  const u32 base_data =
 +      ReadLoadedAddress(reader, BASE_DATA_CODE) + state->species * BASE_DATA_SIZE;
-+  state->level = GetLevel(reader.Read8(base_data + BASE_DATA_GROWTH), experience);
++  // Hayley's Pokemon don't all have a level of their own.
++  state->level =
++      experience == 0 ? 0 : GetLevel(reader.Read8(base_data + BASE_DATA_GROWTH), experience);
 +  ReadTypes(reader, state);
 +  state->nature = static_cast<int>(Common::swap32(Common::swap32(data.data())) % 25);
 +  state->gender = (data[0x40] & 4) ? '-' : (data[0x40] & 2) ? 'F' : 'M';
@@ -3413,17 +5584,32 @@ index 0000000..c94377b
 +  s_is_panel_showing = is_showing;
 +}
 +
-+std::shared_ptr<const Image> GetButtonIcon(Button button)
++bool IsArtReady()
 +{
-+  std::lock_guard lock(s_state_mutex);
-+  const size_t index = static_cast<size_t>(button);
-+  return index < s_icons.size() ? s_icons[index] : nullptr;
++  return GetArchive(MENU_ART) && GetArchive(POKEMON_PICTURES) && GetArchive(FONTS);
 +}
 +
-+std::shared_ptr<const Image> GetPokemonPicture()
++std::shared_ptr<const Image> GetArt(std::string_view name)
 +{
-+  std::lock_guard lock(s_state_mutex);
-+  return s_picture;
++  const auto archive = GetArchive(MENU_ART);
++  return archive ? ReadImage(*archive, archive->Find(name)) : nullptr;
++}
++
++std::shared_ptr<const Image> GetPokemonPicture(int species, int form)
++{
++  const auto archive = GetArchive(POKEMON_PICTURES);
++  return archive ? ReadImage(*archive, archive->Find(fmt::format("p{:03}_{:02}.tpl", species, form))) :
++                   nullptr;
++}
++
++std::shared_ptr<const Image> GetText(Font font, std::string_view text)
++{
++  const auto archive = GetArchive(FONTS);
++  if (!archive)
++    return nullptr;
++  return DrawText(*archive,
++                  archive->Find(font == Font::Title ? "fot_rowdy.brfnt" : "fot_happiness.brfnt"),
++                  UTF8ToUTF16(std::string(text)));
 +}
 +
 +State GetState()
@@ -3441,13 +5627,13 @@ index 0000000..c94377b
 +  s_save_finder.Reset();
 +  s_menu_finder.Reset();
 +  s_count_finder.Reset();
-+  s_menu_art_finder.Reset();
-+  s_picture_finder.Reset();
-+  s_picture_name.clear();
 +  std::lock_guard lock(s_state_mutex);
 +  s_state = {};
-+  s_icons = {};
-+  s_picture = nullptr;
++  for (ArchiveSlot& slot : s_archives)
++  {
++    slot.finder.Reset();
++    slot.archive = nullptr;
++  }
 +}
 +
 +void Update(const Core::CPUThreadGuard& guard, std::string_view game_id)
@@ -3471,6 +5657,10 @@ index 0000000..c94377b
 +                                                Mode::None;
 +  }
 +
++  // By the time the menu is there, everything has been loaded.
++  if (menu.IsFound() && s_update_count % 3 == 0)
++    CopyArchives(reader);
++
 +  // Four times a second is enough for a person to read.
 +  if (s_update_count++ % 15 != 0)
 +    return;
@@ -3480,18 +5670,16 @@ index 0000000..c94377b
 +  state.is_album_available = menu.IsAvailable(Menu::ALBUM);
 +  ReadFocus(reader, &state);
 +  ReadCount(reader, &state);
-+  ReadIcons(reader, state.mode);
-+  ReadPicture(reader, state);
 +  std::lock_guard lock(s_state_mutex);
 +  s_state = std::move(state);
 +}
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchPanel.h b/Source/Core/Core/Cheats/RanchPanel.h
 new file mode 100644
-index 0000000..de30f4c
+index 0000000..34a7bcd
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.h
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,99 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -3549,7 +5737,7 @@ index 0000000..de30f4c
 +  int pokemon_count = -1;  // -1 while it isn't known
 +  int species = 0;         // 0 while no Pokemon is in focus
 +  int form = 0;
-+  int level = 0;
++  int level = 0;  // 0 if it has none
 +  // Type numbers as the DS games use them. Both are the same for a single type.
 +  int type1 = 0;
 +  int type2 = 0;
@@ -3571,9 +5759,20 @@ index 0000000..de30f4c
 +
 +State GetState();
 +
-+// The game's own pictures, or null until the game has loaded them.
-+std::shared_ptr<const Image> GetButtonIcon(Button button);
-+std::shared_ptr<const Image> GetPokemonPicture();
++// The game's own pictures and fonts. They can be used from any thread once the ranch has appeared
++// on screen. Until then, and for names that don't exist, the result is null.
++bool IsArtReady();
++std::shared_ptr<const Image> GetArt(std::string_view name);
++std::shared_ptr<const Image> GetPokemonPicture(int species, int form);
++
++enum class Font : int
++{
++  Title,
++  Body,
++};
++
++// White text on a clear background.
++std::shared_ptr<const Image> GetText(Font font, std::string_view text);
 +
 +void Reset();
 +
