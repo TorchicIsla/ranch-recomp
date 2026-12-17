@@ -86,10 +86,10 @@ index 3218ed3..a7075e6 100644
              android:name=".ui.main.TvMainActivity"
              android:exported="true"
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..18488f6 100644
+index 2ead4b5..3419296 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-@@ -282,6 +282,24 @@ object NativeLibrary {
+@@ -282,6 +282,36 @@ object NativeLibrary {
      @JvmStatic
      external fun SetCacheDirectory(directory: String)
  
@@ -107,9 +107,21 @@ index 2ead4b5..18488f6 100644
 +    @JvmStatic
 +    external fun PressRanchButton(button: Int)
 +
-+    /** Count, species, nature, gender, whether it's Hayley's and name, separated by tabs. */
++    /** Stops drawing the game's own menu while its buttons are on the panel. */
++    @JvmStatic
++    external fun SetRanchPanelShowing(isShowing: Boolean)
++
++    /** What's happening on the ranch, separated by tabs. RanchState reads it. */
 +    @JvmStatic
 +    external fun GetRanchState(): String
++
++    /** The game's own picture for a menu button: width, height, then ARGB pixels. */
++    @JvmStatic
++    external fun GetRanchButtonIcon(button: Int): IntArray?
++
++    /** The game's own picture of the Pokémon in focus, in the same form. */
++    @JvmStatic
++    external fun GetRanchPokemonPicture(): IntArray?
 +
      @JvmStatic
      external fun GetCacheDirectory(): String
@@ -183,16 +195,19 @@ index 78e36f7..e997b7e 100644
              StringSingleChoiceSetting(
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..96169d0
+index 0000000..c3cf813
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,305 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
 +
 +import android.app.Activity
 +import android.app.Presentation
++import android.content.res.ColorStateList
++import android.graphics.Bitmap
++import android.graphics.drawable.BitmapDrawable
 +import android.hardware.display.DisplayManager
 +import android.os.Bundle
 +import android.os.Handler
@@ -203,15 +218,19 @@ index 0000000..96169d0
 +import android.view.MotionEvent
 +import android.view.View
 +import android.view.WindowManager
++import android.widget.ImageView
++import android.widget.LinearLayout
 +import android.widget.TextView
 +import androidx.core.view.WindowCompat
 +import androidx.core.view.WindowInsetsCompat
 +import androidx.core.view.WindowInsetsControllerCompat
-+import org.dolphinemu.dolphinemu.NativeLibrary
-+import org.dolphinemu.dolphinemu.R
++import androidx.core.view.isVisible
++import com.google.android.material.button.MaterialButton
 +import java.text.SimpleDateFormat
 +import java.util.Date
 +import java.util.Locale
++import org.dolphinemu.dolphinemu.NativeLibrary
++import org.dolphinemu.dolphinemu.R
 +
 +/**
 + * Shows the Ranch panel on a second display, such as the AYN Thor's bottom screen, while the
@@ -281,6 +300,10 @@ index 0000000..96169d0
 +        Presentation(owner, display, R.style.Theme_Dolphin_Main) {
 +
 +        private val handler = Handler(Looper.getMainLooper())
++        private var shownPokemon: RanchState.Pokemon? = null
++        private var hasShownPokemon = false
++        private var shownPicture: Pair<Int, Int>? = null
++        private var shownIconMode = -1
 +        private val refresh = object : Runnable {
 +            override fun run() {
 +                showState()
@@ -298,7 +321,7 @@ index 0000000..96169d0
 +                }
 +            }
 +            // There's no DS to find from an emulated console.
-+            findViewById<View>(R.id.ranch_menu_records).isEnabled = false
++            setEnabled(R.id.ranch_menu_records, false)
 +            window?.let {
 +                // Touches still reach the panel, but keys stay with the game's window.
 +                it.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -314,11 +337,13 @@ index 0000000..96169d0
 +
 +        override fun onStart() {
 +            super.onStart()
++            NativeLibrary.SetRanchPanelShowing(true)
 +            handler.post(refresh)
 +        }
 +
 +        override fun onStop() {
 +            handler.removeCallbacks(refresh)
++            NativeLibrary.SetRanchPanelShowing(false)
 +            super.onStop()
 +        }
 +
@@ -329,17 +354,28 @@ index 0000000..96169d0
 +            val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd")
 +            setText(R.id.ranch_day, SimpleDateFormat(pattern, Locale.getDefault()).format(now))
 +
-+            val state = if (NativeLibrary.IsRunning()) NativeLibrary.GetRanchState() else ""
-+            val parts = state.split('\t', limit = 6)
-+            val count = parts[0].toIntOrNull() ?: -1
++            val state = RanchState.read()
 +            setText(
 +                R.id.ranch_count,
-+                if (count >= 0) count.toString()
-+                else context.getString(R.string.ranch_bottom_count_unknown)
++                state?.count?.toString() ?: context.getString(R.string.ranch_bottom_count_unknown)
 +            )
++            showPokemon(state?.pokemon)
++            showIcons(state?.mode ?: RanchState.MODE_NONE)
++            setEnabled(R.id.ranch_menu_diary, state?.isAlbumAvailable == true)
++            setEnabled(R.id.ranch_menu_mode, (state?.mode ?: 0) != RanchState.MODE_NONE)
++        }
 +
-+            val species = parts.getOrNull(1)?.toIntOrNull() ?: 0
-+            if (parts.size < 6 || species == 0) {
++        private fun showPokemon(pokemon: RanchState.Pokemon?) {
++            showPicture(pokemon)
++            if (pokemon == shownPokemon && hasShownPokemon)
++                return
++            shownPokemon = pokemon
++            hasShownPokemon = true
++
++            val types = findViewById<LinearLayout>(R.id.ranch_types)
++            types.removeAllViews()
++            findViewById<View>(R.id.ranch_selected_level).isVisible = pokemon != null
++            if (pokemon == null) {
 +                setText(
 +                    R.id.ranch_selected_name,
 +                    context.getString(R.string.ranch_bottom_nothing_selected)
@@ -351,21 +387,88 @@ index 0000000..96169d0
 +                return
 +            }
 +
-+            val gender = when (parts[3]) {
++            val gender = when (pokemon.gender) {
 +                "M" -> " ♂"
 +                "F" -> " ♀"
 +                else -> ""
 +            }
 +            val natures = context.resources.getStringArray(R.array.ranch_natures)
-+            val nature = natures.getOrElse(parts[2].toIntOrNull() ?: -1) { "" }
 +            val owner = context.getString(
-+                if (parts[4] == "1") R.string.ranch_bottom_hayleys else R.string.ranch_bottom_yours
++                if (pokemon.isHayleys) R.string.ranch_bottom_hayleys else R.string.ranch_bottom_yours
 +            )
-+            setText(R.id.ranch_selected_name, parts[5] + gender)
++            setText(R.id.ranch_selected_name, pokemon.name + gender)
++            setText(
++                R.id.ranch_selected_level,
++                context.getString(R.string.ranch_bottom_level, pokemon.level)
++            )
 +            setText(
 +                R.id.ranch_selected_details,
-+                context.getString(R.string.ranch_bottom_details, species, nature, owner)
++                context.getString(
++                    R.string.ranch_bottom_details,
++                    pokemon.species,
++                    natures.getOrElse(pokemon.nature) { "" },
++                    owner
++                )
 +            )
++
++            val names = context.resources.getStringArray(R.array.ranch_types)
++            val colors = context.resources.getIntArray(R.array.ranch_type_colors)
++            for (type in pokemon.types) {
++                if (type !in names.indices || type !in colors.indices)
++                    continue
++                val chip = layoutInflater.inflate(R.layout.ranch_type, types, false) as TextView
++                chip.text = names[type]
++                chip.backgroundTintList = ColorStateList.valueOf(colors[type])
++                types.addView(chip)
++            }
++        }
++
++        /** The picture can arrive a moment after the rest, so it's checked every time. */
++        private fun showPicture(pokemon: RanchState.Pokemon?) {
++            val key = pokemon?.let { it.species to it.form }
++            if (key == shownPicture)
++                return
++            val view = findViewById<ImageView>(R.id.ranch_picture)
++            val picture = if (key == null) null else toDrawable(NativeLibrary.GetRanchPokemonPicture())
++            view.setImageDrawable(picture)
++            if (key == null || (picture != null && pokemon == shownPokemon))
++                shownPicture = key
++        }
++
++        private fun showIcons(mode: Int) {
++            if (mode == shownIconMode)
++                return
++            for ((button, id) in MENU_BUTTONS.withIndex()) {
++                // Until the game has loaded its pictures, the app's own icons stay.
++                val icon = toDrawable(NativeLibrary.GetRanchButtonIcon(button), ICON_FRAME) ?: return
++                findViewById<MaterialButton>(id).apply {
++                    iconTint = null
++                    this.icon = icon
++                }
++            }
++            shownIconMode = mode
++        }
++
++        /** Turns one of the game's pictures into a drawable, centered in a square of [frame]. */
++        private fun toDrawable(picture: IntArray?, frame: Int = 0): BitmapDrawable? {
++            if (picture == null || picture.size < 2)
++                return null
++            val (width, height) = picture
++            if (width <= 0 || height <= 0 || picture.size != 2 + width * height)
++                return null
++            val side = maxOf(frame, width, height)
++            val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
++            bitmap.setPixels(
++                picture, 2, width, (side - width) / 2, (side - height) / 2, width, height
++            )
++            // Icons are smooth artwork. The Pokémon are pixel art, and stay sharp.
++            return BitmapDrawable(context.resources, bitmap).apply { isFilterBitmap = frame > 0 }
++        }
++
++        private fun setEnabled(id: Int, isEnabled: Boolean) {
++            val view = findViewById<View>(id)
++            view.isEnabled = isEnabled
++            view.alpha = if (isEnabled) 1f else DISABLED_ALPHA
 +        }
 +
 +        private fun setText(id: Int, text: String) {
@@ -383,6 +486,8 @@ index 0000000..96169d0
 +
 +    private companion object {
 +        const val REFRESH_MS = 500L
++        const val ICON_FRAME = 64
++        const val DISABLED_ALPHA = 0.45f
 +
 +        // In the order of RanchPanel::Button.
 +        val MENU_BUTTONS = intArrayOf(
@@ -397,6 +502,65 @@ index 0000000..96169d0
 +            R.id.ranch_menu_photos,
 +            R.id.ranch_menu_call
 +        )
++    }
++}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchState.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchState.kt
+new file mode 100644
+index 0000000..3c7bc16
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchState.kt
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import org.dolphinemu.dolphinemu.NativeLibrary
++
++/** What's happening on the ranch right now. */
++data class RanchState(
++    val count: Int?,
++    val pokemon: Pokemon?,
++    val isAlbumAvailable: Boolean,
++    val mode: Int
++) {
++    data class Pokemon(
++        val species: Int,
++        val form: Int,
++        val level: Int,
++        val types: List<Int>,
++        val nature: Int,
++        val gender: String,
++        val isHayleys: Boolean,
++        val name: String
++    )
++
++    companion object {
++        const val MODE_NONE = 0
++
++        private const val FIELD_COUNT = 12
++
++        /** Returns null while the game isn't running. */
++        fun read(): RanchState? {
++            if (!NativeLibrary.IsRunning())
++                return null
++            // The name comes last, so nothing in it can shift the other fields.
++            val fields = NativeLibrary.GetRanchState().split('\t', limit = FIELD_COUNT)
++            if (fields.size < FIELD_COUNT)
++                return null
++            fun number(index: Int) = fields[index].toIntOrNull() ?: 0
++
++            val pokemon = if (number(1) == 0) null else Pokemon(
++                species = number(1),
++                form = number(2),
++                level = number(3),
++                types = listOf(number(4), number(5)).distinct(),
++                nature = number(6),
++                gender = fields[7],
++                isHayleys = number(8) == 1,
++                name = fields[11]
++            )
++            return RanchState(number(0).takeIf { it >= 0 }, pokemon, number(9) == 1, number(10))
++        }
 +    }
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
@@ -998,36 +1162,33 @@ index 0000000..5f9ce83
 +</selector>
 diff --git a/Source/Android/app/src/main/res/color/ranch_menu_content.xml b/Source/Android/app/src/main/res/color/ranch_menu_content.xml
 new file mode 100644
-index 0000000..99aa78b
+index 0000000..26354da
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/color/ranch_menu_content.xml
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,4 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<selector xmlns:android="http://schemas.android.com/apk/res/android">
-+    <item android:color="@color/ranch_off_text" android:state_enabled="false" />
-+    <item android:color="@color/ranch_wood" />
++    <item android:color="#FFFFFF" />
 +</selector>
 diff --git a/Source/Android/app/src/main/res/color/ranch_menu_fill.xml b/Source/Android/app/src/main/res/color/ranch_menu_fill.xml
 new file mode 100644
-index 0000000..7e7f729
+index 0000000..2a4291b
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/color/ranch_menu_fill.xml
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,4 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<selector xmlns:android="http://schemas.android.com/apk/res/android">
-+    <item android:color="@color/ranch_off" android:state_enabled="false" />
-+    <item android:color="@color/ranch_card" />
++    <item android:color="#2B6A45" />
 +</selector>
 diff --git a/Source/Android/app/src/main/res/color/ranch_menu_outline.xml b/Source/Android/app/src/main/res/color/ranch_menu_outline.xml
 new file mode 100644
-index 0000000..c9f1024
+index 0000000..eb38ef2
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/color/ranch_menu_outline.xml
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,4 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<selector xmlns:android="http://schemas.android.com/apk/res/android">
-+    <item android:color="#6F7D73" android:state_enabled="false" />
-+    <item android:color="@color/ranch_wood" />
++    <item android:color="#E8F0EA" />
 +</selector>
 diff --git a/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml b/Source/Android/app/src/main/res/drawable/ic_ranch_background.xml
 new file mode 100644
@@ -1311,6 +1472,17 @@ index 0000000..4d71716
 +    <stroke android:width="3dp" android:color="@color/ranch_wood" />
 +    <corners android:radius="14dp" />
 +</shape>
+diff --git a/Source/Android/app/src/main/res/drawable/ranch_picture.xml b/Source/Android/app/src/main/res/drawable/ranch_picture.xml
+new file mode 100644
+index 0000000..0a25654
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ranch_picture.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <solid android:color="#DDE7C4" />
++    <corners android:radius="10dp" />
++</shape>
 diff --git a/Source/Android/app/src/main/res/drawable/ranch_scene.xml b/Source/Android/app/src/main/res/drawable/ranch_scene.xml
 new file mode 100644
 index 0000000..20ead04
@@ -1402,6 +1574,17 @@ index 0000000..b8b2e89
 +    <gradient android:angle="0" android:startColor="#E6123A4A" android:centerColor="#40123A4A"
 +        android:centerX="0.55"
 +        android:endColor="#00123A4A"/>
++</shape>
+diff --git a/Source/Android/app/src/main/res/drawable/ranch_type.xml b/Source/Android/app/src/main/res/drawable/ranch_type.xml
+new file mode 100644
+index 0000000..21678f7
+--- /dev/null
++++ b/Source/Android/app/src/main/res/drawable/ranch_type.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
++    <solid android:color="#FFFFFF" />
++    <corners android:radius="5dp" />
 +</shape>
 diff --git a/Source/Android/app/src/main/res/layout/activity_ranch.xml b/Source/Android/app/src/main/res/layout/activity_ranch.xml
 new file mode 100644
@@ -1563,10 +1746,10 @@ index 0000000..81c5e73
 +</FrameLayout>
 diff --git a/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml b/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml
 new file mode 100644
-index 0000000..ebf3b16
+index 0000000..11f3531
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/layout/ranch_bottom_screen.xml
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,221 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- The Ranch panel on a second display: ranch status, the selected Pokémon, then the touch menu. -->
 +<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1640,36 +1823,72 @@ index 0000000..ebf3b16
 +        style="@style/Ranch.Card"
 +        android:layout_width="match_parent"
 +        android:layout_height="wrap_content"
-+        android:layout_marginTop="12dp"
-+        android:orientation="vertical"
-+        android:paddingStart="16dp"
++        android:layout_marginTop="10dp"
++        android:baselineAligned="false"
++        android:gravity="center_vertical"
++        android:orientation="horizontal"
 +        android:paddingEnd="16dp">
 +
-+        <TextView
-+            android:layout_width="wrap_content"
-+            android:layout_height="wrap_content"
-+            android:letterSpacing="0.08"
-+            android:text="@string/ranch_bottom_selected"
-+            android:textColor="@color/ranch_wood"
-+            android:textSize="12sp"
-+            android:textStyle="bold" />
++        <ImageView
++            android:id="@+id/ranch_picture"
++            android:layout_width="84dp"
++            android:layout_height="84dp"
++            android:background="@drawable/ranch_picture"
++            android:importantForAccessibility="no"
++            android:padding="5dp"
++            android:scaleType="fitCenter" />
 +
-+        <TextView
-+            android:id="@+id/ranch_selected_name"
-+            android:layout_width="wrap_content"
++        <LinearLayout
++            android:layout_width="0dp"
 +            android:layout_height="wrap_content"
-+            android:text="@string/ranch_bottom_nothing_selected"
-+            android:textColor="#1C1C1C"
-+            android:textSize="24sp"
-+            android:textStyle="bold" />
++            android:layout_marginStart="14dp"
++            android:layout_weight="1"
++            android:orientation="vertical">
 +
-+        <TextView
-+            android:id="@+id/ranch_selected_details"
-+            android:layout_width="wrap_content"
-+            android:layout_height="wrap_content"
-+            android:text="@string/ranch_bottom_select_hint"
-+            android:textColor="@color/ranch_wood_dark"
-+            android:textSize="15sp" />
++            <LinearLayout
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:orientation="horizontal">
++
++                <TextView
++                    android:id="@+id/ranch_selected_name"
++                    android:layout_width="0dp"
++                    android:layout_height="wrap_content"
++                    android:layout_weight="1"
++                    android:ellipsize="end"
++                    android:maxLines="1"
++                    android:text="@string/ranch_bottom_nothing_selected"
++                    android:textColor="#1C1C1C"
++                    android:textSize="24sp"
++                    android:textStyle="bold" />
++
++                <TextView
++                    android:id="@+id/ranch_selected_level"
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:layout_marginStart="8dp"
++                    android:textColor="@color/ranch_wood"
++                    android:textSize="20sp"
++                    android:textStyle="bold"
++                    android:visibility="gone" />
++            </LinearLayout>
++
++            <LinearLayout
++                android:id="@+id/ranch_types"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="3dp"
++                android:layout_marginBottom="4dp"
++                android:orientation="horizontal" />
++
++            <TextView
++                android:id="@+id/ranch_selected_details"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:text="@string/ranch_bottom_select_hint"
++                android:textColor="@color/ranch_wood_dark"
++                android:textSize="14sp" />
++        </LinearLayout>
 +    </LinearLayout>
 +
 +    <GridLayout
@@ -1752,6 +1971,25 @@ index 0000000..ebf3b16
 +        android:textColor="@color/ranch_hint_text"
 +        android:textSize="13sp" />
 +</LinearLayout>
+diff --git a/Source/Android/app/src/main/res/layout/ranch_type.xml b/Source/Android/app/src/main/res/layout/ranch_type.xml
+new file mode 100644
+index 0000000..925d8d3
+--- /dev/null
++++ b/Source/Android/app/src/main/res/layout/ranch_type.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<TextView xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="wrap_content"
++    android:layout_height="wrap_content"
++    android:layout_marginEnd="6dp"
++    android:background="@drawable/ranch_type"
++    android:paddingStart="10dp"
++    android:paddingTop="1dp"
++    android:paddingEnd="10dp"
++    android:paddingBottom="1dp"
++    android:textColor="#FFFFFF"
++    android:textSize="13sp"
++    android:textStyle="bold" />
 diff --git a/Source/Android/app/src/main/res/menu/menu_game_grid.xml b/Source/Android/app/src/main/res/menu/menu_game_grid.xml
 index 2a28219..d26a764 100644
 --- a/Source/Android/app/src/main/res/menu/menu_game_grid.xml
@@ -1794,10 +2032,10 @@ index 0000000..8b2cb6e
 +</layer-list>
 diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
 new file mode 100644
-index 0000000..764ac32
+index 0000000..20c3e83
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/values/ranch.xml
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,183 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ranch_title" translatable="false">Ranch Recomp</string>
@@ -1830,13 +2068,54 @@ index 0000000..764ac32
 +    <string name="ranch_bottom_day_unknown">Ranch clock</string>
 +    <string name="ranch_bottom_count_unknown">—</string>
 +    <string name="ranch_bottom_count_label">on the Ranch</string>
-+    <string name="ranch_bottom_selected">FOLLOWING</string>
 +    <string name="ranch_bottom_nothing_selected">No Pokémon in focus</string>
 +    <string name="ranch_bottom_select_hint">Select a Pokémon in the ranch to see it here</string>
 +    <string name="ranch_bottom_hint">The buttons work the game\'s own menu. Give each one a second.</string>
 +    <string name="ranch_bottom_details">No. %1$03d  ·  %2$s  ·  %3$s</string>
 +    <string name="ranch_bottom_hayleys">Brought by Hayley</string>
 +    <string name="ranch_bottom_yours">Yours</string>
++    <string name="ranch_bottom_level">Lv. %1$d</string>
++    <!-- In the order the DS games number them. -->
++    <string-array name="ranch_types">
++        <item>Normal</item>
++        <item>Fighting</item>
++        <item>Flying</item>
++        <item>Poison</item>
++        <item>Ground</item>
++        <item>Rock</item>
++        <item>Bug</item>
++        <item>Ghost</item>
++        <item>Steel</item>
++        <item>???</item>
++        <item>Fire</item>
++        <item>Water</item>
++        <item>Grass</item>
++        <item>Electric</item>
++        <item>Psychic</item>
++        <item>Ice</item>
++        <item>Dragon</item>
++        <item>Dark</item>
++    </string-array>
++    <integer-array name="ranch_type_colors">
++        <item>#9A9A78</item>
++        <item>#B83028</item>
++        <item>#8F78E0</item>
++        <item>#9840A0</item>
++        <item>#C2A04A</item>
++        <item>#A08838</item>
++        <item>#90A020</item>
++        <item>#6A5494</item>
++        <item>#8C8CAC</item>
++        <item>#68A090</item>
++        <item>#E87028</item>
++        <item>#5080E8</item>
++        <item>#58A840</item>
++        <item>#D0A800</item>
++        <item>#E85080</item>
++        <item>#58B0B0</item>
++        <item>#6838E8</item>
++        <item>#604838</item>
++    </integer-array>
 +    <string-array name="ranch_natures">
 +        <item>Hardy</item>
 +        <item>Lonely</item>
@@ -1930,8 +2209,8 @@ index 0000000..764ac32
 +        <item name="strokeWidth">3dp</item>
 +        <item name="cornerRadius">14dp</item>
 +        <item name="iconGravity">top</item>
-+        <item name="iconSize">36dp</item>
-+        <item name="iconPadding">2dp</item>
++        <item name="iconSize">46dp</item>
++        <item name="iconPadding">0dp</item>
 +        <item name="iconTint">@color/ranch_menu_content</item>
 +    </style>
 +
@@ -1957,7 +2236,7 @@ index 4e618c9..80f27f2 100644
      <string name="grid_menu_import_nand_backup">Import BootMii NAND Backup</string>
      <string name="grid_menu_online_system_update">Perform Online System Update</string>
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..f71411a 100644
+index a5048e0..631e023 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -2011,7 +2290,7 @@ index a5048e0..f71411a 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +376,34 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +376,71 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -2034,19 +2313,56 @@ index a5048e0..f71411a 100644
 +  RanchPanel::Press(static_cast<RanchPanel::Button>(button));
 +}
 +
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetRanchPanelShowing(
++    JNIEnv*, jclass, jboolean is_showing)
++{
++  RanchPanel::SetPanelShowing(is_showing == JNI_TRUE);
++}
++
 +JNIEXPORT jstring JNICALL
 +Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchState(JNIEnv* env, jclass)
 +{
 +  const RanchPanel::State state = RanchPanel::GetState();
-+  return ToJString(env, fmt::format("{}\t{}\t{}\t{}\t{}\t{}", state.pokemon_count, state.species,
-+                                    state.nature, state.gender, state.is_hayleys ? 1 : 0,
-+                                    state.name));
++  return ToJString(env, fmt::format("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
++                                    state.pokemon_count, state.species, state.form, state.level,
++                                    state.type1, state.type2, state.nature, state.gender,
++                                    state.is_hayleys ? 1 : 0, state.is_album_available ? 1 : 0,
++                                    static_cast<int>(state.mode), state.name));
++}
++
++// Returns the width, the height and then the pixels as ARGB.
++static jintArray ToPixelArray(JNIEnv* env, const std::shared_ptr<const RanchPanel::Image>& image)
++{
++  if (!image)
++    return nullptr;
++  std::vector<jint> values{image->width, image->height};
++  for (size_t i = 0; i < image->pixels.size(); i += 4)
++  {
++    const u8* const pixel = &image->pixels[i];
++    values.push_back(static_cast<jint>(static_cast<u32>(pixel[3]) << 24 | pixel[0] << 16 |
++                                       pixel[1] << 8 | pixel[2]));
++  }
++  const jintArray array = env->NewIntArray(static_cast<jsize>(values.size()));
++  env->SetIntArrayRegion(array, 0, static_cast<jsize>(values.size()), values.data());
++  return array;
++}
++
++JNIEXPORT jintArray JNICALL
++Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchButtonIcon(JNIEnv* env, jclass, jint button)
++{
++  return ToPixelArray(env, RanchPanel::GetButtonIcon(static_cast<RanchPanel::Button>(button)));
++}
++
++JNIEXPORT jintArray JNICALL
++Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchPokemonPicture(JNIEnv* env, jclass)
++{
++  return ToPixelArray(env, RanchPanel::GetPokemonPicture());
 +}
 +
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +588,115 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +625,115 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -2162,7 +2478,7 @@ index a5048e0..f71411a 100644
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +717,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +754,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -2348,10 +2664,10 @@ index 0000000..b0380c5
 +}  // namespace RanchFrameRate
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..ef1ceb4
+index 0000000..c94377b
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,818 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -2359,10 +2675,15 @@ index 0000000..ef1ceb4
 +#include <algorithm>
 +#include <array>
 +#include <atomic>
++#include <cmath>
++#include <map>
 +#include <mutex>
 +#include <optional>
 +#include <span>
 +
++#include <fmt/format.h>
++
++#include "Common/BitUtils.h"
 +#include "Common/StringUtil.h"
 +#include "Common/Swap.h"
 +#include "Core/Core.h"
@@ -2376,9 +2697,14 @@ index 0000000..ef1ceb4
 +{
 +using ciface::Touch::ControlID;
 +
-+// How long each part of a press takes, in fields. The menu slides in when the cursor moves, and
-+// only reacts once it has arrived.
-+constexpr int SETTLE_FIELDS = 70;
++// How long each part of a press takes, in fields.
++constexpr int MAX_WAIT_FIELDS = 150;
++// Other screens have an exit button in the same place as the menu's first icon. It isn't part of the
++// menu, so there's nothing to wait for.
++constexpr int EXIT_WAIT_FIELDS = 70;
++// The game lets the cursor glide, so it needs time to get there too.
++constexpr int MIN_WAIT_FIELDS = 24;
++constexpr int SETTLE_FIELDS = 10;
 +constexpr int PRESS_FIELDS = 8;
 +constexpr int RELEASE_FIELDS = 12;
 +
@@ -2404,9 +2730,16 @@ index 0000000..ef1ceb4
 +
 +std::atomic<int> s_pressed{-1};
 +int s_press_field = 0;
++int s_press_start = 0;
++int s_arrived_fields = 0;
++
++std::atomic<bool> s_is_panel_showing{false};
 +
 +std::mutex s_state_mutex;
 +State s_state;
++std::array<std::shared_ptr<const Image>, static_cast<size_t>(Button::Count)> s_icons;
++std::shared_ptr<const Image> s_picture;
++std::string s_picture_name;
 +u32 s_update_count = 0;
 +
 +constexpr u32 MEM1 = 0x80000000;
@@ -2429,10 +2762,34 @@ index 0000000..ef1ceb4
 +constexpr u32 ENTRY_OWNER = ENTRY_DATA + DATA_SIZE;
 +constexpr u32 ITEM_SIZE = 0xA4;
 +
++// Code that loads the address of a table. The Gen 5 mod moves both tables.
++constexpr u32 SPECIES_TABLE_CODE = 0x80173FF8;
++constexpr u32 SPECIES_ENTRY_SIZE = 0x3C;
++constexpr u32 SPECIES_ENTRY_TYPES = 8;
++constexpr u32 MAX_SPECIES_ENTRIES = 1000;
++constexpr u32 BASE_DATA_CODE = 0x803139A0;
++constexpr u32 BASE_DATA_SIZE = 0x2C;
++constexpr u32 BASE_DATA_GROWTH = 0x13;
++
++// A piece of a screen layout, counted from its name.
++constexpr int PANE_TO_NAME = 0xBC;
++constexpr int PANE_PARENT = -0xB0;
++constexpr int PANE_NEXT = -0xB8;
++constexpr int PANE_NEXT_TO_NAME = 0xB8;
++constexpr int PANE_FIRST_CHILD = -0xA8;
++constexpr int PANE_X = -0x90;
++constexpr int PANE_ALPHA = -0x04;
++constexpr int PANE_POSITION = -0x02;
++constexpr int PANE_FLAGS = -0x01;
++constexpr u8 PANE_POSITION_CENTER = 4;
++constexpr u8 PANE_PASSES_ALPHA = 2;
++
 +// Goes through memory a piece at a time, so looking for something never costs a frame.
 +class Finder
 +{
 +public:
++  explicit Finder(u32 piece) : m_piece(piece) {}
++
 +  template <typename F>
 +  std::optional<u32> Get(u32 base, u32 size, F&& matches)
 +  {
@@ -2440,7 +2797,7 @@ index 0000000..ef1ceb4
 +    if (m_found && matches(*m_found))
 +      return m_found;
 +
-+    for (u32 i = 0; i < PIECE && m_offset + 0x40 <= size; i += 4, m_offset += 4)
++    for (u32 i = 0; i < m_piece && m_offset + 0x40 <= size; i += 4, m_offset += 4)
 +    {
 +      if (matches(base + m_offset))
 +      {
@@ -2454,16 +2811,24 @@ index 0000000..ef1ceb4
 +    return std::nullopt;
 +  }
 +
-+  void Reset() { *this = {}; }
++  void Reset()
++  {
++    m_found.reset();
++    m_offset = 0;
++  }
 +
 +private:
-+  static constexpr u32 PIECE = 0x200000;
++  u32 m_piece;
 +  std::optional<u32> m_found;
 +  u32 m_offset = 0;
 +};
 +
-+Finder s_focus_finder;
-+Finder s_save_finder;
++Finder s_focus_finder{0x200000};
++Finder s_save_finder{0x200000};
++Finder s_menu_finder{0x20000};  // Used for every field
++Finder s_count_finder{0x20000};  // Used for every field
++Finder s_menu_art_finder{0x200000};
++Finder s_picture_finder{0x200000};
 +
 +class Reader
 +{
@@ -2490,6 +2855,32 @@ index 0000000..ef1ceb4
 +  {
 +    const u8* const data = Get(address, sizeof(u32));
 +    return data ? Common::swap32(data) : 0;
++  }
++
++  u16 Read16(u32 address) const
++  {
++    const u8* const data = Get(address, sizeof(u16));
++    return data ? Common::swap16(data) : 0;
++  }
++
++  u8 Read8(u32 address) const
++  {
++    const u8* const data = Get(address, 1);
++    return data ? *data : 0;
++  }
++
++  float ReadFloat(u32 address) const { return std::bit_cast<float>(Read(address)); }
++
++  void Write8(u32 address, u8 value) const
++  {
++    if (const u8* const data = Get(address, 1))
++      *const_cast<u8*>(data) = value;
++  }
++
++  bool HasText(u32 address, std::string_view text) const
++  {
++    const u8* const data = Get(address, static_cast<u32>(text.size()) + 1);
++    return data && std::equal(text.begin(), text.end(), data) && data[text.size()] == 0;
 +  }
 +
 +private:
@@ -2531,6 +2922,349 @@ index 0000000..ef1ceb4
 +  return sum == (data[6] | data[7] << 8);
 +}
 +
++// The address that a lis and addi pair loads.
++u32 ReadLoadedAddress(const Reader& reader, u32 code)
++{
++  const u32 high = reader.Read(code);
++  const u32 low = reader.Read(code + 4);
++  if (high >> 26 != 15 || low >> 26 != 14)
++    return 0;
++  return (high << 16) + static_cast<u32>(static_cast<s16>(low & 0xFFFF));
++}
++
++u32 GetExperience(u32 growth, u32 n)
++{
++  const u32 cube = n * n * n;
++  switch (growth)
++  {
++  case 0:
++    return cube;
++  case 1:
++    if (n < 50)
++      return cube * (100 - n) / 50;
++    if (n < 68)
++      return cube * (150 - n) / 100;
++    if (n < 98)
++      return cube * ((1911 - 10 * n) / 3) / 500;
++    return cube * (160 - n) / 100;
++  case 2:
++    if (n < 15)
++      return cube * ((n + 1) / 3 + 24) / 50;
++    if (n < 36)
++      return cube * (n + 14) / 50;
++    return cube * (n / 2 + 32) / 50;
++  case 3:
++    return static_cast<u32>(
++        std::max(0, static_cast<int>(6 * cube / 5 + 100 * n) - static_cast<int>(15 * n * n + 140)));
++  case 4:
++    return 4 * cube / 5;
++  default:
++    return 5 * cube / 4;
++  }
++}
++
++int GetLevel(u32 growth, u32 experience)
++{
++  int level = 1;
++  while (level < 100 && GetExperience(growth, level + 1) <= experience)
++    ++level;
++  return level;
++}
++
++// Makes the layout that a piece belongs to see-through, or puts it back. The game leaves the root
++// of a layout alone and keeps working everything in it. The root doesn't normally pass its own
++// transparency on, so that's switched along with it.
++void SetLayoutHidden(const Reader& reader, u32 child_name, bool is_hidden)
++{
++  const u32 root = child_name == 0 ? 0 : reader.Read(child_name + PANE_PARENT) + PANE_TO_NAME;
++  if (root == 0 || !reader.HasText(root, "RootPane"))
++    return;
++  const u8 flags = reader.Read8(root + PANE_FLAGS);
++  reader.Write8(root + PANE_FLAGS, static_cast<u8>(is_hidden ? flags | PANE_PASSES_ALPHA :
++                                                               flags & ~PANE_PASSES_ALPHA));
++  reader.Write8(root + PANE_ALPHA, is_hidden ? 0 : 0xFF);
++}
++
++// Finds the pieces of the game's menu. They're all children of one layout, linked in a ring.
++class Menu
++{
++public:
++  explicit Menu(const Reader& reader) : m_reader(reader)
++  {
++    const auto first = s_menu_finder.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
++      return reader.HasText(address, "menu_root") &&
++             reader.Read8(address + PANE_POSITION) == PANE_POSITION_CENTER &&
++             reader.HasText(Next(address), "ds_root");
++    });
++    if (!first)
++      return;
++
++    u32 name = *first;
++    for (int i = 0; i < 16; ++i)
++    {
++      for (size_t j = 0; j < NAMES.size(); ++j)
++      {
++        if (reader.HasText(name, NAMES[j]))
++          m_panes[j] = name;
++      }
++      name = Next(name);
++      if (name == *first)
++        break;
++    }
++  }
++
++  enum Pane
++  {
++    MENU,
++    DS,
++    BBS,
++    OPTION,
++    HELP,
++    FREE_MODE,
++    AUTO_MODE,
++    DETAILS,
++    ALBUM,
++    CAMERA,
++    LOOK,
++    RETURN,
++    PANE_COUNT,
++  };
++
++  // Icons wait off the edge of the screen and slide to the middle of their own place.
++  bool HasArrived(Pane pane) const
++  {
++    if (m_panes[pane] == 0)
++      return false;
++    const u32 icon = m_reader.Read(m_panes[pane] + PANE_FIRST_CHILD) + PANE_NEXT_TO_NAME;
++    return m_reader.Read8(icon + PANE_POSITION) == PANE_POSITION_CENTER &&
++           std::abs(m_reader.ReadFloat(icon + PANE_X)) < 1.0f;
++  }
++
++  bool HasArrived(Button button) const
++  {
++    switch (button)
++    {
++    case Button::Back:
++      return HasArrived(MENU) || HasArrived(RETURN);
++    case Button::ConnectToDS:
++      return HasArrived(DS);
++    case Button::BBS:
++      return HasArrived(BBS);
++    case Button::Options:
++      return HasArrived(OPTION);
++    case Button::Help:
++      return HasArrived(HELP);
++    case Button::Mode:
++      return HasArrived(FREE_MODE) || HasArrived(AUTO_MODE);
++    case Button::DepositDetails:
++      return HasArrived(DETAILS);
++    case Button::Album:
++      return HasArrived(ALBUM);
++    case Button::TakePicture:
++      return HasArrived(CAMERA);
++    case Button::LookThisWay:
++      return HasArrived(LOOK);
++    default:
++      return false;
++    }
++  }
++
++  // The game dims icons that can't be used.
++  bool IsAvailable(Pane pane) const
++  {
++    return m_panes[pane] != 0 && m_reader.Read8(m_panes[pane] + PANE_ALPHA) == 0xFF;
++  }
++
++  void SetHidden(bool is_hidden) const { SetLayoutHidden(m_reader, m_panes[MENU], is_hidden); }
++
++private:
++  u32 Next(u32 name) const { return m_reader.Read(name + PANE_NEXT) + PANE_NEXT_TO_NAME; }
++
++  static constexpr std::array<std::string_view, PANE_COUNT> NAMES = {
++      "menu_root",     "ds_root",         "bbs_root",      "option_root",
++      "help_root",     "freemode_root",   "normalmode_root", "uchiwake_root",
++      "album_root",    "camera_root",     "look_root",     "return_root",
++  };
++  const Reader& m_reader;
++  std::array<u32, PANE_COUNT> m_panes{};
++};
++
++// The number of Pokemon next to the menu is on the panel too.
++void SetCountHidden(const Reader& reader, bool is_hidden)
++{
++  const auto count = s_count_finder.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
++    return reader.HasText(address, "pii_count_set") &&
++           reader.Read8(address + PANE_POSITION) == PANE_POSITION_CENTER;
++  });
++  SetLayoutHidden(reader, count.value_or(0), is_hidden);
++}
++
++// Returns the address of a file in one of the game's archives, or 0.
++u32 FindFile(const Reader& reader, u32 archive, std::string_view file_name)
++{
++  constexpr u32 NODE_SIZE = 12;
++  const u32 nodes = archive + 0x20;
++  const u32 node_count = reader.Read(nodes + 8);
++  if (reader.Read(archive) != 0x55AA382D || reader.Read(archive + 4) != 0x20 || node_count > 0x4000)
++    return 0;
++  const u32 names = nodes + node_count * NODE_SIZE;
++  for (u32 i = 1; i < node_count; ++i)
++  {
++    const u32 name = reader.Read(nodes + i * NODE_SIZE);
++    if (name >> 24 == 0 && reader.HasText(names + (name & 0xFFFFFF), file_name))
++      return archive + reader.Read(nodes + i * NODE_SIZE + 4);
++  }
++  return 0;
++}
++
++u32 FindArchive(const Reader& reader, Finder& finder, std::string_view file_name)
++{
++  return finder
++      .Get(MEM2, reader.GetMem2Size(),
++           [&](u32 address) {
++             return reader.Read(address) == 0x55AA382D && FindFile(reader, address, file_name) != 0;
++           })
++      .value_or(0);
++}
++
++std::array<u8, 4> DecodeColor(u16 value, u32 format)
++{
++  const auto scale = [](u32 x, u32 max) { return static_cast<u8>(x * 255 / max); };
++  if (format == 0)
++    return {static_cast<u8>(value), static_cast<u8>(value), static_cast<u8>(value),
++            static_cast<u8>(value >> 8)};
++  if (format == 1)
++    return {scale(value >> 11, 31), scale((value >> 5) & 63, 63), scale(value & 31, 31), 255};
++  if (value & 0x8000)
++    return {scale((value >> 10) & 31, 31), scale((value >> 5) & 31, 31), scale(value & 31, 31), 255};
++  return {scale((value >> 8) & 15, 15), scale((value >> 4) & 15, 15), scale(value & 15, 15),
++          scale((value >> 12) & 7, 7)};
++}
++
++// Reads a picture with a palette, the only kind needed here. Pictures hold offsets until the game
++// uses them for the first time, and addresses afterwards.
++std::shared_ptr<const Image> ReadImage(const Reader& reader, u32 file)
++{
++  if (file == 0 || reader.Read(file) != 0x0020AF30)
++    return nullptr;
++  const auto resolve = [file](u32 value) { return value >= MEM1 ? value : file + value; };
++  const u32 table = resolve(reader.Read(file + 8));
++  const u32 header = resolve(reader.Read(table));
++  const u32 palette = resolve(reader.Read(table + 4));
++  const int height = reader.Read16(header);
++  const int width = reader.Read16(header + 2);
++  const u32 format = reader.Read(header + 4);
++  const bool has_4_bits = format == 8;
++  if ((!has_4_bits && format != 9) || width == 0 || width > 128 || height == 0 || height > 128)
++    return nullptr;
++
++  const u32 color_count = reader.Read16(palette);
++  const u32 color_format = reader.Read(palette + 4);
++  const u32 color_data = resolve(reader.Read(palette + 8));
++  std::array<std::array<u8, 4>, 256> colors{};
++  for (u32 i = 0; i < std::min<u32>(color_count, 256); ++i)
++    colors[i] = DecodeColor(reader.Read16(color_data + i * 2), color_format);
++
++  // Stored in blocks of 32 bytes.
++  const int block_height = has_4_bits ? 8 : 4;
++  const u32 data = resolve(reader.Read(header + 8));
++  const int blocks_per_row = (width + 7) / 8;
++  auto image = std::make_shared<Image>();
++  image->width = width;
++  image->height = height;
++  image->pixels.resize(width * height * 4);
++  for (int y = 0; y < height; ++y)
++  {
++    for (int x = 0; x < width; ++x)
++    {
++      const int block = y / block_height * blocks_per_row + x / 8;
++      const int texel = y % block_height * 8 + x % 8;
++      const u32 block_data = data + block * 32;
++      const u8 index = has_4_bits ?
++                           (reader.Read8(block_data + texel / 2) >> (texel % 2 ? 0 : 4)) & 15 :
++                           reader.Read8(block_data + texel);
++      std::ranges::copy(colors[index], image->pixels.begin() + (y * width + x) * 4);
++    }
++  }
++  return image;
++}
++
++void ReadIcons(const Reader& reader, Mode mode)
++{
++  static Mode s_icon_mode = Mode::None;
++  {
++    std::lock_guard lock(s_state_mutex);
++    if (s_icons[0] && s_icon_mode == mode)
++      return;
++  }
++  const u32 archive = FindArchive(reader, s_menu_art_finder, "icon_look_me.tpl");
++  if (archive == 0)
++    return;
++
++  const std::array<std::string_view, static_cast<size_t>(Button::Count)> names = {
++      "icon_back.tpl",
++      "icon_ds.tpl",
++      "icon_keijiban.tpl",
++      "icon_option2.tpl",
++      "icon_help.tpl",
++      mode == Mode::SwitchToAuto ? "icon_cinema.tpl" : "icon_remocon.tpl",
++      "icon_farm.tpl",
++      "icon_album.tpl",
++      "icon_camera.tpl",
++      "icon_look_me.tpl",
++  };
++  decltype(s_icons) icons;
++  for (size_t i = 0; i < names.size(); ++i)
++    icons[i] = ReadImage(reader, FindFile(reader, archive, names[i]));
++  std::lock_guard lock(s_state_mutex);
++  s_icons = std::move(icons);
++  s_icon_mode = mode;
++}
++
++void ReadPicture(const Reader& reader, const State& state)
++{
++  const std::string name =
++      state.species == 0 ? "" : fmt::format("p{:03}_{:02}.tpl", state.species, state.form);
++  if (name == s_picture_name)
++    return;
++
++  std::shared_ptr<const Image> picture;
++  if (!name.empty())
++  {
++    const u32 archive = FindArchive(reader, s_picture_finder, "p001_00.tpl");
++    if (archive == 0)
++      return;
++    u32 file = FindFile(reader, archive, name);
++    if (file == 0)
++      file = FindFile(reader, archive, fmt::format("p{:03}_00.tpl", state.species));
++    picture = ReadImage(reader, file);
++  }
++  s_picture_name = name;
++  std::lock_guard lock(s_state_mutex);
++  s_picture = std::move(picture);
++}
++
++void ReadTypes(const Reader& reader, State* state)
++{
++  const u32 table = ReadLoadedAddress(reader, SPECIES_TABLE_CODE);
++  for (u32 i = 0; i < MAX_SPECIES_ENTRIES; ++i)
++  {
++    const u32 entry = table + i * SPECIES_ENTRY_SIZE;
++    const int species = reader.Read16(entry);
++    if (species == 0xFFFF || species > state->species)
++      return;
++    if (species != state->species)
++      continue;
++    // The first entry of a species is its usual form.
++    const int form = reader.Read8(entry + 2);
++    if (form == 0 || form == state->form)
++    {
++      state->type1 = reader.Read8(entry + SPECIES_ENTRY_TYPES);
++      state->type2 = reader.Read8(entry + SPECIES_ENTRY_TYPES + 1);
++    }
++  }
++}
++
 +void ReadFocus(const Reader& reader, State* state)
 +{
 +  const auto focus =
@@ -2567,6 +3301,13 @@ index 0000000..ef1ceb4
 +  }
 +
 +  state->species = data[0x08] | data[0x09] << 8;
++  state->form = data[0x40] >> 3;
++  const u32 experience =
++      data[0x10] | data[0x11] << 8 | data[0x12] << 16 | static_cast<u32>(data[0x13]) << 24;
++  const u32 base_data =
++      ReadLoadedAddress(reader, BASE_DATA_CODE) + state->species * BASE_DATA_SIZE;
++  state->level = GetLevel(reader.Read8(base_data + BASE_DATA_GROWTH), experience);
++  ReadTypes(reader, state);
 +  state->nature = static_cast<int>(Common::swap32(Common::swap32(data.data())) % 25);
 +  state->gender = (data[0x40] & 4) ? '-' : (data[0x40] & 2) ? 'F' : 'M';
 +  state->is_hayleys = *owner != 1;
@@ -2604,32 +3345,57 @@ index 0000000..ef1ceb4
 +  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_Y, (0.43 - point.y) * 2 / 1.03);
 +}
 +
-+void UpdatePress()
++void EndPress()
 +{
-+  const int button = s_pressed.load();
-+  if (button < 0)
++  ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
++  SetCursor({0.5, 0.5});
++  s_press_field = 0;
++  s_press_start = 0;
++  s_pressed = -1;
++}
++
++void UpdatePress(const Menu& menu)
++{
++  const int index = s_pressed.load();
++  if (index < 0)
 +    return;
 +
++  const Button button = static_cast<Button>(index);
 +  const int field = s_press_field++;
 +  if (field == 0)
 +  {
 +    // On this thread, because it's the one that reads the Wii Remote.
 +    ciface::Touch::RegisterWiiInputOverrider(0);
++    s_press_start = 0;
++    s_arrived_fields = 0;
 +  }
 +
-+  // An override ends when the player's own input changes, so it's set again for every field.
-+  if (field < SETTLE_FIELDS + PRESS_FIELDS + RELEASE_FIELDS)
++  if (s_press_start == 0)
 +  {
-+    SetCursor(ICONS[button]);
-+    const bool is_pressing = field >= SETTLE_FIELDS && field < SETTLE_FIELDS + PRESS_FIELDS;
-+    ciface::Touch::SetControlState(0, ControlID::WIIMOTE_A_BUTTON, is_pressing ? 1.0 : 0.0);
++    s_arrived_fields = menu.HasArrived(button) ? s_arrived_fields + 1 : 0;
++    if ((field >= MIN_WAIT_FIELDS && s_arrived_fields >= SETTLE_FIELDS) ||
++        (button == Button::Back && field >= EXIT_WAIT_FIELDS))
++    {
++      s_press_start = field;
++    }
++    else if (field >= MAX_WAIT_FIELDS)
++    {
++      EndPress();
++      return;
++    }
++  }
++
++  const int press_field = s_press_start == 0 ? -1 : field - s_press_start;
++  if (press_field >= PRESS_FIELDS + RELEASE_FIELDS)
++  {
++    EndPress();
 +    return;
 +  }
 +
-+  ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
-+  SetCursor({0.5, 0.5});
-+  s_press_field = 0;
-+  s_pressed = -1;
++  // An override ends when the player's own input changes, so it's set again for every field.
++  SetCursor(ICONS[index]);
++  const bool is_pressing = press_field >= 0 && press_field < PRESS_FIELDS;
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_A_BUTTON, is_pressing ? 1.0 : 0.0);
 +}
 +}  // namespace
 +
@@ -2640,6 +3406,24 @@ index 0000000..ef1ceb4
 +    return;
 +  int expected = -1;
 +  s_pressed.compare_exchange_strong(expected, index);
++}
++
++void SetPanelShowing(bool is_showing)
++{
++  s_is_panel_showing = is_showing;
++}
++
++std::shared_ptr<const Image> GetButtonIcon(Button button)
++{
++  std::lock_guard lock(s_state_mutex);
++  const size_t index = static_cast<size_t>(button);
++  return index < s_icons.size() ? s_icons[index] : nullptr;
++}
++
++std::shared_ptr<const Image> GetPokemonPicture()
++{
++  std::lock_guard lock(s_state_mutex);
++  return s_picture;
 +}
 +
 +State GetState()
@@ -2655,8 +3439,15 @@ index 0000000..ef1ceb4
 +  s_press_field = 0;
 +  s_focus_finder.Reset();
 +  s_save_finder.Reset();
++  s_menu_finder.Reset();
++  s_count_finder.Reset();
++  s_menu_art_finder.Reset();
++  s_picture_finder.Reset();
++  s_picture_name.clear();
 +  std::lock_guard lock(s_state_mutex);
 +  s_state = {};
++  s_icons = {};
++  s_picture = nullptr;
 +}
 +
 +void Update(const Core::CPUThreadGuard& guard, std::string_view game_id)
@@ -2664,32 +3455,51 @@ index 0000000..ef1ceb4
 +  if (!game_id.starts_with("WBME"))
 +    return;
 +
-+  UpdatePress();
++  const Reader reader(guard.GetSystem().GetMemory());
++  const Menu menu(reader);
++  const bool is_panel_showing = s_is_panel_showing;
++  menu.SetHidden(is_panel_showing);
++  SetCountHidden(reader, is_panel_showing);
++  UpdatePress(menu);
++
++  // The menu isn't always there to look at, so the last thing it showed is kept.
++  static Mode s_mode = Mode::None;
++  if (menu.HasArrived(Menu::MENU) || menu.HasArrived(Menu::RETURN))
++  {
++    s_mode = menu.HasArrived(Menu::FREE_MODE) ? Mode::SwitchToFree :
++             menu.HasArrived(Menu::AUTO_MODE) ? Mode::SwitchToAuto :
++                                                Mode::None;
++  }
 +
 +  // Four times a second is enough for a person to read.
 +  if (s_update_count++ % 15 != 0)
 +    return;
-+  const Reader reader(guard.GetSystem().GetMemory());
 +  State state;
 +  state.pokemon_count = GetState().pokemon_count;
++  state.mode = s_mode;
++  state.is_album_available = menu.IsAvailable(Menu::ALBUM);
 +  ReadFocus(reader, &state);
 +  ReadCount(reader, &state);
++  ReadIcons(reader, state.mode);
++  ReadPicture(reader, state);
 +  std::lock_guard lock(s_state_mutex);
 +  s_state = std::move(state);
 +}
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchPanel.h b/Source/Core/Core/Cheats/RanchPanel.h
 new file mode 100644
-index 0000000..56bf1d1
+index 0000000..de30f4c
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.h
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,88 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
 +
++#include <memory>
 +#include <string>
 +#include <string_view>
++#include <vector>
 +
 +#include "Common/CommonTypes.h"
 +
@@ -2718,23 +3528,52 @@ index 0000000..56bf1d1
 +  Count,
 +};
 +
++// A picture from the game, as RGBA bytes.
++struct Image
++{
++  int width = 0;
++  int height = 0;
++  std::vector<u8> pixels;
++};
++
++// What the game's mode button would do. It isn't always there.
++enum class Mode : int
++{
++  None,
++  SwitchToFree,
++  SwitchToAuto,
++};
++
 +struct State
 +{
 +  int pokemon_count = -1;  // -1 while it isn't known
 +  int species = 0;         // 0 while no Pokemon is in focus
++  int form = 0;
++  int level = 0;
++  // Type numbers as the DS games use them. Both are the same for a single type.
++  int type1 = 0;
++  int type2 = 0;
 +  int nature = 0;
 +  char gender = '-';  // M, F or -
 +  bool is_hayleys = false;
 +  std::string name;
-+
-+  bool operator==(const State&) const = default;
++  bool is_album_available = false;
++  Mode mode = Mode::None;
 +};
 +
-+// Points the first Wii Remote at the icon, presses A and puts the cursor back in the middle.
++// Works an icon of the game's own menu: points the first Wii Remote at it, waits for it to slide in,
++// presses A and puts the cursor back in the middle. Nothing is pressed if the icon doesn't come.
 +// Ignored while another press is still running.
 +void Press(Button button);
 +
++// While a panel is showing, the game's own menu isn't drawn.
++void SetPanelShowing(bool is_showing);
++
 +State GetState();
++
++// The game's own pictures, or null until the game has loaded them.
++std::shared_ptr<const Image> GetButtonIcon(Button button);
++std::shared_ptr<const Image> GetPokemonPicture();
 +
 +void Reset();
 +
