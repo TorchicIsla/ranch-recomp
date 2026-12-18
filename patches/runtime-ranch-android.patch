@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..c341ca1
+index 0000000..cfed678
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2222 @@
+@@ -0,0 +1,2301 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19421,12 +19421,8 @@ index 0000000..c341ca1
 +constexpr u32 SERVICE_RECEIVED = 688;
 +constexpr u32 LISTENER_VTABLE = 0x805A0604;  // CMain::PokemonDeliveryServiceNotify
 +constexpr u32 LISTENER_DONE = 4;
-+// Set by the listener's "transfer finished" call (0x802edb80) when the DS has sent its Pokemon.
-+constexpr u32 LISTENER_SENT = 6;
 +constexpr u32 LISTENER_CANCELLED = 7;
-+constexpr u32 LISTENER_FINISHED = 8;
-+// How long after connecting the empty transfer is reported as finished.
-+constexpr int FINISH_DELAY_FIELDS = 300;
++constexpr u32 SERVICE_LINE_CLOSED = 497;  // read by the service's vtable +0x1c (0x80151a18)
 +constexpr u32 LISTENER_COUNT = 24;
 +constexpr u32 SAVE_POINTER = 0x805FDC2C;     // the ranch block the game keeps in memory
 +constexpr u32 WANTED = 0x540;
@@ -19452,8 +19448,71 @@ index 0000000..c341ca1
 +Step s_step = Step::Idle;
 +int s_field = 0;
 +u32 s_listener = 0;
-+bool s_has_finished = false;
++u32 s_service = 0;
 +std::string s_last_flags;
++
++std::string GetPath(std::string_view name);
++void Log(const std::string& line);
++
++// What a real DS would make the game's objects report after connecting, as writes into them.
++// RanchDebug/ds_link_steps.txt can replace the list, one step a line:
++//   <fields after connecting> <listener|service> <offset> <value> [1|4]
++// The last number is the size in bytes, 1 if it's left out. Lines starting with # are skipped.
++struct LinkStep
++{
++  int field;
++  bool is_service;
++  u32 offset;
++  u32 value;
++  u32 size;
++  bool is_done;
++};
++
++// The listener's "transfer finished" call (0x802edb80) sets +6 and +8, its "hung up" call
++// (0x802ed6c4) sets +13, and the scene then asks the service whether the line is closed.
++std::vector<LinkStep> DefaultSteps()
++{
++  return {
++      {300, false, 6, 1, 1, false},
++      {300, false, 8, 1, 1, false},
++      {360, false, 13, 1, 1, false},
++      {360, true, SERVICE_LINE_CLOSED, 1, 1, false},
++  };
++}
++
++std::vector<LinkStep> s_steps;
++
++std::vector<LinkStep> ReadSteps()
++{
++  std::string text;
++  if (!File::ReadFileToString(GetPath("ds_link_steps.txt"), text))
++    return DefaultSteps();
++  std::vector<LinkStep> steps;
++  for (const std::string& line : SplitString(text, '\n'))
++  {
++    const std::string trimmed(StripWhitespace(line));
++    if (trimmed.empty() || trimmed[0] == '#')
++      continue;
++    std::vector<std::string> parts;
++    for (const std::string& part : SplitString(trimmed, ' '))
++    {
++      if (!part.empty())
++        parts.push_back(part);
++    }
++    LinkStep step{0, false, 0, 0, 1, false};
++    if (parts.size() < 4 || !TryParse(parts[0], &step.field) ||
++        (parts[1] != "listener" && parts[1] != "service") || !TryParse(parts[2], &step.offset) ||
++        !TryParse(parts[3], &step.value) || (parts.size() > 4 && !TryParse(parts[4], &step.size)) ||
++        (step.size != 1 && step.size != 4))
++    {
++      Log(fmt::format("skipped step line: {}", trimmed));
++      continue;
++    }
++    step.is_service = parts[1] == "service";
++    steps.push_back(step);
++  }
++  return steps;
++}
 +bool s_has_looked = false;
 +std::vector<u8> s_data;
 +std::string s_last_wanted;
@@ -19602,7 +19661,9 @@ index 0000000..c341ca1
 +      s_step = ok ? Step::Watch : Step::Done;
 +      s_field = 0;
 +      s_listener = *listener;
-+      s_has_finished = false;
++      s_service = *service;
++      s_steps = ReadSteps();
++      Log(fmt::format("{} steps to run", s_steps.size()));
 +      s_last_wanted.clear();
 +      s_last_flags.clear();
 +      return false;
@@ -19618,25 +19679,43 @@ index 0000000..c341ca1
 +
 +  case Step::Watch:
 +  {
-+    // A real DS reports the end of its transfer after connecting. With no Pokemon to send, that
-+    // is all the listener's "transfer finished" call does.
-+    if (!s_has_finished && s_field >= FINISH_DELAY_FIELDS &&
-+        reader.Read(s_listener) == LISTENER_VTABLE && reader.Read8(s_listener + LISTENER_DONE) != 0 &&
-+        reader.Read8(s_listener + LISTENER_CANCELLED) == 0)
++    const bool is_listener_alive = reader.Read(s_listener) == LISTENER_VTABLE;
++    const bool is_service_alive = reader.Read(s_service) == SERVICE_VTABLE;
++    for (LinkStep& step : s_steps)
 +    {
-+      reader.Write8(s_listener + LISTENER_SENT, 1);
-+      reader.Write8(s_listener + LISTENER_FINISHED, 1);
-+      s_has_finished = true;
-+      Log(fmt::format("field {}: transfer marked finished with no Pokemon", s_field));
++      if (step.is_done || s_field < step.field)
++        continue;
++      step.is_done = true;
++      const bool is_alive = step.is_service ? is_service_alive : is_listener_alive;
++      if (!is_alive || (!step.is_service && reader.Read8(s_listener + LISTENER_CANCELLED) != 0))
++      {
++        Log(fmt::format("field {}: skipped {} +{} (object gone or link cancelled)", s_field,
++                        step.is_service ? "service" : "listener", step.offset));
++        continue;
++      }
++      const u32 address = (step.is_service ? s_service : s_listener) + step.offset;
++      if (step.size == 4)
++        reader.Write32(address, step.value);
++      else
++        reader.Write8(address, static_cast<u8>(step.value));
++      Log(fmt::format("field {}: set {} +{} to {}", s_field, step.is_service ? "service" : "listener",
++                      step.offset, step.value));
 +    }
-+    if (reader.Read(s_listener) == LISTENER_VTABLE)
++    if (is_listener_alive)
 +    {
-+      const std::string flags = fmt::format(
-+          "connected={} sent={} cancelled={} finished={}", reader.Read8(s_listener + LISTENER_DONE),
-+          reader.Read8(s_listener + LISTENER_SENT), reader.Read8(s_listener + LISTENER_CANCELLED),
-+          reader.Read8(s_listener + LISTENER_FINISHED));
++      std::string flags = "listener bytes 4-14:";
++      for (u32 offset = 4; offset <= 14; ++offset)
++        flags += fmt::format(" {}", reader.Read8(s_listener + offset));
++      flags += fmt::format(", +16={} +20={}", reader.Read(s_listener + 16), reader.Read(s_listener + 20));
++      if (is_service_alive)
++      {
++        flags += fmt::format("; service state={} received={} line closed={}",
++                             reader.Read(s_service + SERVICE_STATE),
++                             reader.Read8(s_service + SERVICE_RECEIVED),
++                             reader.Read8(s_service + SERVICE_LINE_CLOSED));
++      }
 +      if (flags != s_last_flags)
-+        Log(fmt::format("field {}: listener {}", s_field, flags));
++        Log(fmt::format("field {}: {}", s_field, flags));
 +      s_last_flags = flags;
 +    }
 +    if (s_field % 30 == 0)
