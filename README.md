@@ -135,6 +135,22 @@ The screen is drawn with the game's own pictures and lettering, read from your c
 
 The rules are in `ranch_core.js`, and `tests/transfer_test.js` checks them against a ranch save of your own.
 
+### Wanted list link test (debug)
+
+A test for feeding the Wanted Pokémon list from a DS save, the way a real DS link does. It only runs when the file
+`RanchDebug/ds_link.bin` is in the app's user folder.
+
+1. Back up the ranch save first. The game may save after the link.
+2. Build the file from a Diamond, Pearl, Platinum, HeartGold or SoulSilver save:
+   `python3 tools/make_ds_link.py your.sav --out ds_link.bin`. Copy it to `RanchDebug/` in the user folder.
+3. In the game, press the DS icon. At the page that waits for A, the test presses A, gives the game the save's trainer
+   and Pokédex records, and marks the link as finished. The transfer screen doesn't open while it runs.
+4. `RanchDebug/ds_link_log.txt` then lists the Wanted Pokémon before the link and every change for two minutes. The
+   file is renamed to `ds_link.bin.used`, so the test runs once.
+
+The trainer record's layout is partly a guess, and checking it is the point of the test. `--version`, `--flags` and
+`--pokedex-byte` change the three values that aren't known yet.
+
 `ci/debug.keystore` is a throwaway test key with the standard public password. Don't use it for a
 real release.
 

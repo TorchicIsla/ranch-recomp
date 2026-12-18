@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..dad493b
+index 0000000..546d1e3
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,1928 @@
+@@ -0,0 +1,2189 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -17707,6 +17707,8 @@ index 0000000..dad493b
 +#include <array>
 +#include <atomic>
 +#include <cmath>
++#include <cstring>
++#include <functional>
 +#include <map>
 +#include <mutex>
 +#include <optional>
@@ -17718,7 +17720,10 @@ index 0000000..dad493b
 +
 +#include "Common/BitUtils.h"
 +#include "Common/Contains.h"
++#include "Common/FileUtil.h"
 +#include "Common/Hash.h"
++#include "Common/IOFile.h"
++#include "Common/Logging/Log.h"
 +#include "Common/StringUtil.h"
 +#include "Common/Swap.h"
 +#include "Core/Core.h"
@@ -17941,6 +17946,24 @@ index 0000000..dad493b
 +  {
 +    if (const u8* const data = Get(address, 1))
 +      *const_cast<u8*>(data) = value;
++  }
++
++  void Write32(u32 address, u32 value) const
++  {
++    if (const u8* const data = Get(address, sizeof(u32)))
++    {
++      const u32 swapped = Common::swap32(value);
++      std::memcpy(const_cast<u8*>(data), &swapped, sizeof(u32));
++    }
++  }
++
++  bool WriteBytes(u32 address, std::span<const u8> bytes) const
++  {
++    const u8* const data = Get(address, static_cast<u32>(bytes.size()));
++    if (!data)
++      return false;
++    std::memcpy(const_cast<u8*>(data), bytes.data(), bytes.size());
++    return true;
 +  }
 +
 +  bool HasText(u32 address, std::string_view text) const
@@ -19381,6 +19404,242 @@ index 0000000..dad493b
 +    Press(Button::Back);
 +}
 +
++// Debug test for feeding the Wanted list from a DS save (see TECHNICAL_NOTES "Where the DS link
++// keeps its data"). It only runs when RanchDebug/ds_link.bin is in the user folder. That file holds
++// the two records a real DS sends: the 32-byte trainer record and the 316-byte Pokedex record
++// (tools/make_ds_link.py builds it from a Diamond, Pearl, Platinum, HeartGold or SoulSilver save).
++// At the DS page's prompt it presses A, waits for the game's delivery service, writes both records
++// into the buffers the service already made, and marks the link as finished. Then it logs the
++// Wanted list for two minutes. The file is renamed afterwards, so the test runs once.
++namespace DSLinkTest
++{
++constexpr u32 SERVICE_VTABLE = 0x8057F358;   // CPokemonDeliveryService
++constexpr u32 SERVICE_STATE = 12;
++constexpr u32 SERVICE_TRAINER = 640;         // {pointer, control block}
++constexpr u32 SERVICE_POKEDEX = 648;         // {pointer, control block}
++constexpr u32 SERVICE_LINK_INFO = 656;       // trainer ID, 16 bytes of name, one more value
++constexpr u32 SERVICE_RECEIVED = 688;
++constexpr u32 LISTENER_VTABLE = 0x805A0604;  // CMain::PokemonDeliveryServiceNotify
++constexpr u32 LISTENER_DONE = 4;
++constexpr u32 LISTENER_COUNT = 24;
++constexpr u32 SAVE_POINTER = 0x805FDC2C;     // the ranch block the game keeps in memory
++constexpr u32 WANTED = 0x540;
++constexpr u32 WANTED_SIZE = 32;
++constexpr u32 WANTED_COUNT = 15;
++constexpr u32 LINK_DATE = 0x888;
++// Two bytes the service clears when the data arrives (r13 - 8771 and r13 - 8772).
++constexpr u32 SERVICE_GLOBALS = 0x8076EB5C;
++constexpr size_t TRAINER_SIZE = 32;
++constexpr size_t POKEDEX_SIZE = 316;
++constexpr int SEARCH_FIELDS = 1800;
++constexpr int WATCH_FIELDS = 7200;
++
++enum class Step
++{
++  Idle,
++  PressA,
++  Search,
++  Watch,
++  Done,
++};
++
++Step s_step = Step::Idle;
++int s_field = 0;
++bool s_has_looked = false;
++std::vector<u8> s_data;
++std::string s_last_wanted;
++u16 s_last_date = 0;
++Finder s_service_finder[2] = {Finder{0x100000}, Finder{0x100000}};
++Finder s_listener_finder[2] = {Finder{0x100000}, Finder{0x100000}};
++
++std::string GetPath(std::string_view name)
++{
++  return File::GetUserPath(D_USER_IDX) + "RanchDebug/" + std::string(name);
++}
++
++void Log(const std::string& line)
++{
++  NOTICE_LOG_FMT(CORE, "DS link test: {}", line);
++  File::IOFile file(GetPath("ds_link_log.txt"), "ab");
++  if (file)
++    file.WriteString(line + "\n");
++}
++
++bool IsInRam(const Reader& reader, u32 address, u32 size)
++{
++  return reader.Get(address, size) != nullptr;
++}
++
++std::optional<u32> Find(const Reader& reader, Finder* finders, u32 vtable,
++                        const std::function<bool(u32)>& matches)
++{
++  const auto test = [&](u32 address) { return reader.Read(address) == vtable && matches(address); };
++  if (auto found = finders[0].Get(MEM1, reader.GetMem1Size(), test))
++    return found;
++  if (reader.GetMem2Size() != 0)
++    return finders[1].Get(MEM2, reader.GetMem2Size(), test);
++  return std::nullopt;
++}
++
++std::string DescribeWanted(const Reader& reader)
++{
++  const u32 block = reader.Read(SAVE_POINTER);
++  if (!IsInRam(reader, block, LINK_DATE + 2))
++    return "save block not found";
++  std::string text;
++  for (u32 i = 0; i < WANTED_COUNT; ++i)
++  {
++    const u32 entry = block + WANTED + i * WANTED_SIZE;
++    const u16 species = reader.Read16(entry + 2);
++    if (species == 0)
++      continue;
++    text += fmt::format("{}#{} done={} date={} id={:08x}", text.empty() ? "" : ", ", species,
++                        reader.Read8(entry), reader.Read16(entry + 4), reader.Read(entry + 8));
++  }
++  return text.empty() ? "empty" : text;
++}
++
++bool Start()
++{
++  std::string bytes;
++  if (!File::ReadFileToString(GetPath("ds_link.bin"), bytes))
++    return false;
++  if (bytes.size() != TRAINER_SIZE + POKEDEX_SIZE)
++  {
++    s_step = Step::Done;
++    Log(fmt::format("ds_link.bin is {} bytes, expected {}; not used", bytes.size(),
++                    TRAINER_SIZE + POKEDEX_SIZE));
++    return false;
++  }
++  s_data.assign(bytes.begin(), bytes.end());
++  for (Finder& finder : s_service_finder)
++    finder.Reset();
++  for (Finder& finder : s_listener_finder)
++    finder.Reset();
++  return true;
++}
++
++bool Inject(const Reader& reader, u32 service, u32 listener)
++{
++  const u32 trainer = reader.Read(service + SERVICE_TRAINER);
++  const u32 pokedex = reader.Read(service + SERVICE_POKEDEX);
++  const std::span<const u8> data(s_data);
++  if (!reader.WriteBytes(trainer, data.first(TRAINER_SIZE)) ||
++      !reader.WriteBytes(pokedex, data.subspan(TRAINER_SIZE, POKEDEX_SIZE)))
++  {
++    return false;
++  }
++  // What the service does itself when the data arrives (0x8014fac4 to 0x8014fb88): keep the
++  // trainer ID, the first 16 bytes of the trainer record and its byte at +24.
++  reader.Write32(service + SERVICE_LINK_INFO, reader.Read(trainer + 16));
++  reader.WriteBytes(service + SERVICE_LINK_INFO + 4, data.first(16));
++  reader.Write32(service + SERVICE_LINK_INFO + 20, data[24]);
++  reader.Write32(service + SERVICE_STATE, 1);
++  reader.Write8(SERVICE_GLOBALS, 0);
++  reader.Write8(SERVICE_GLOBALS + 1, 0);
++  reader.Write8(service + SERVICE_RECEIVED, 1);
++  // What the listener's "finished" call does (0x802edf60).
++  reader.Write8(listener + LISTENER_DONE, 1);
++  reader.Write32(listener + LISTENER_COUNT, 0);
++  return true;
++}
++
++// Returns true while the test needs the DS page to itself.
++bool Update(const Reader& reader, bool is_prompt_ready)
++{
++  switch (s_step)
++  {
++  case Step::Idle:
++    // Looks for the file once each time the prompt shows.
++    if (!is_prompt_ready)
++      s_has_looked = false;
++    if (!is_prompt_ready || std::exchange(s_has_looked, true) || !Start())
++      return false;
++    Log(fmt::format("start; Wanted before: {}", DescribeWanted(reader)));
++    s_step = Step::PressA;
++    s_field = 0;
++    return true;
++
++  case Step::PressA:
++    ciface::Touch::SetControlState(0, ControlID::WIIMOTE_A_BUTTON, s_field < PRESS_FIELDS ? 1.0 : 0.0);
++    if (++s_field >= PRESS_FIELDS + RELEASE_FIELDS)
++    {
++      ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
++      s_step = Step::Search;
++      s_field = 0;
++    }
++    return true;
++
++  case Step::Search:
++  {
++    const auto service = Find(reader, s_service_finder, SERVICE_VTABLE, [&](u32 address) {
++      return IsInRam(reader, reader.Read(address + SERVICE_TRAINER), TRAINER_SIZE) &&
++             IsInRam(reader, reader.Read(address + SERVICE_POKEDEX), POKEDEX_SIZE) &&
++             reader.Read(address + SERVICE_TRAINER + 4) != 0 &&
++             reader.Read(address + SERVICE_POKEDEX + 4) != 0 &&
++             reader.Read8(address + SERVICE_RECEIVED) == 0;
++    });
++    const auto listener = Find(reader, s_listener_finder, LISTENER_VTABLE, [&](u32 address) {
++      return reader.Read8(address + LISTENER_DONE) == 0;
++    });
++    if (service && listener)
++    {
++      const bool ok = Inject(reader, *service, *listener);
++      Log(fmt::format("service {:08x} (trainer {:08x}, Pokedex {:08x}), listener {:08x}: {}",
++                      *service, reader.Read(*service + SERVICE_TRAINER),
++                      reader.Read(*service + SERVICE_POKEDEX), *listener,
++                      ok ? "records written, link marked finished" : "couldn't write the records"));
++      File::Rename(GetPath("ds_link.bin"), GetPath("ds_link.bin.used"));
++      s_step = ok ? Step::Watch : Step::Done;
++      s_field = 0;
++      s_last_wanted.clear();
++      return false;
++    }
++    if (++s_field >= SEARCH_FIELDS)
++    {
++      Log(fmt::format("gave up after {} fields: service {}, listener {}", SEARCH_FIELDS,
++                      service ? "found" : "not found", listener ? "found" : "not found"));
++      s_step = Step::Done;
++    }
++    return true;
++  }
++
++  case Step::Watch:
++  {
++    if (s_field % 30 == 0)
++    {
++      const std::string wanted = DescribeWanted(reader);
++      const u32 block = reader.Read(SAVE_POINTER);
++      const u16 date = IsInRam(reader, block, LINK_DATE + 2) ? reader.Read16(block + LINK_DATE) : 0;
++      if (wanted != s_last_wanted || date != s_last_date)
++        Log(fmt::format("field {}: link date {}, Wanted: {}", s_field, date, wanted));
++      s_last_wanted = wanted;
++      s_last_date = date;
++    }
++    if (++s_field >= WATCH_FIELDS)
++    {
++      Log("done watching");
++      s_step = Step::Done;
++    }
++    return false;
++  }
++
++  case Step::Done:
++    return false;
++  }
++  return false;
++}
++
++void Reset()
++{
++  if (s_step == Step::PressA)
++    ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_A_BUTTON);
++  if (s_step != Step::Watch && s_step != Step::Done)
++    s_step = Step::Idle;
++  s_field = 0;
++}
++}  // namespace DSLinkTest
++
 +void UpdateDS(const Reader& reader, const Menu& menu)
 +{
 +  const bool is_in_screen = menu.IsFound() && !menu.IsAvailable(Menu::MENU);
@@ -19413,7 +19672,8 @@ index 0000000..dad493b
 +  // Long enough to be sure that the page has settled.
 +  constexpr int PROMPT_FIELDS = 20;
 +  s_ds_prompt_fields = is_prompt_ready ? s_ds_prompt_fields + 1 : 0;
-+  s_is_waiting_for_ds = s_ds_prompt_fields >= PROMPT_FIELDS && !s_is_leaving_ds;
++  const bool is_testing = DSLinkTest::Update(reader, s_ds_prompt_fields >= PROMPT_FIELDS);
++  s_is_waiting_for_ds = s_ds_prompt_fields >= PROMPT_FIELDS && !s_is_leaving_ds && !is_testing;
 +
 +  if (s_is_leaving_ds)
 +    UpdateLeavingDS(is_in_screen, is_page_open, is_prompt_ready);
@@ -19509,6 +19769,7 @@ index 0000000..dad493b
 +  s_ds_leave_field = 0;
 +  s_ds_step_field = 0;
 +  s_ds_exit_wait = 0;
++  DSLinkTest::Reset();
 +  s_map_reader.Reset();
 +  std::lock_guard lock(s_state_mutex);
 +  s_state = {};
