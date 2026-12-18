@@ -3,6 +3,9 @@
 Recompiles My Pokemon Ranch (North America, WBME) from your own WAD.
 No game data is included. Do not share the generated code or module: both contain the game.
 
+Research on how the game works, and where each piece of work stands, is in `docs/RESEARCH_HANDOFF.md`, with full
+detail in `docs/TECHNICAL_NOTES.md`.
+
 ## Tested versions
 - Runtime: ExpansionPak/RecompCore at cf8ceb81b47d6172164cd0572f57aa7624719f33
 - Recompiler: the DolRecomp submodule pinned by that runtime, 71ce7f97419b1bb1ba9a9596c41507f6629e0fb0
