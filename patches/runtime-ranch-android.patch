@@ -430,10 +430,10 @@ index 0000000..e0b6fc7
 +}
 diff --git a/Source/Android/app/src/main/assets/transfer/look.js b/Source/Android/app/src/main/assets/transfer/look.js
 new file mode 100644
-index 0000000..bc3e761
+index 0000000..aec3b7c
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/look.js
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,240 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -442,9 +442,14 @@ index 0000000..bc3e761
 +const Look = (() => {
 +  let look = null;
 +
++  /** Each word is drawn once in each size and color. Later copies are one quick picture copy. */
++  const drawn = new Map();
++  const MOST_DRAWN = 200;
++
++  /** Loaded and decoded, so that the first drawing doesn't wait for it. */
 +  const load = address => new Promise((resolve, reject) => {
 +    const image = new Image();
-+    image.onload = () => resolve(image);
++    image.onload = () => image.decode().catch(() => {}).then(() => resolve(image));
 +    image.onerror = reject;
 +    image.src = address;
 +  });
@@ -464,13 +469,23 @@ index 0000000..bc3e761
 +    return font.sheets.get(color);
 +  }
 +
++  /** The style values a word needs, read before anything on the page changes. */
++  function readStyle(element) {
++    const style = getComputedStyle(element);
++    return {
++      size: parseFloat(style.fontSize),
++      color: style.color,
++      outline: style.getPropertyValue("--outline").trim(),
++      font: style.getPropertyValue("--font").trim(),
++    };
++  }
++
 +  /** Draws a word. The style says which font (--font), and the color of the outline (--outline). */
-+  function drawWord(text, style, font) {
-+    const size = parseFloat(style.fontSize);
++  function paintWord(text, style, font) {
++    const size = style.size;
 +    const density = devicePixelRatio;
 +    const scale = size / 30 * density;
-+    const outline = style.getPropertyValue("--outline").trim();
-+    const reach = outline === "none" ? 0 : size * 0.085 * density;
++    const reach = style.outline === "none" ? 0 : size * 0.085 * density;
 +    const edge = Math.ceil(reach) + 1;
 +    const letters = [...text].map(letter => font.letters[letter]);
 +    const width = letters.reduce((sum, letter) => sum + letter[1], 0);
@@ -480,41 +495,71 @@ index 0000000..bc3e761
 +    const context = canvas.getContext("2d");
 +    context.imageSmoothingQuality = "high";
 +
-+    const draw = (color, x, y) => {
++    const draw = (target, color) => {
 +      const sheet = getSheet(font, color);
 +      let left = edge;
 +      for (const [index, advance] of letters) {
-+        context.drawImage(sheet, index % font.perRow * font.width, Math.floor(index / font.perRow) * font.height,
-+          font.width, font.height, left - font.margin * scale + x, edge + y, font.width * scale, font.height * scale);
++        target.drawImage(sheet, index % font.perRow * font.width, Math.floor(index / font.perRow) * font.height,
++          font.width, font.height, left - font.margin * scale, edge, font.width * scale, font.height * scale);
 +        left += advance * scale;
 +      }
 +    };
 +    if (reach) {
++      // The outline is the word in one color, stamped all around it. The word is drawn once and
++      // stamped, rather than drawn again letter by letter at every step.
++      const shape = document.createElement("canvas");
++      shape.width = canvas.width;
++      shape.height = canvas.height;
++      const shapeContext = shape.getContext("2d");
++      shapeContext.imageSmoothingQuality = "high";
++      draw(shapeContext, style.outline);
 +      const steps = 20;
 +      for (let i = 0; i < steps; i++) {
 +        const angle = i * 2 * Math.PI / steps;
 +        // A little lower, like the game's own shadows.
-+        draw(outline, Math.cos(angle) * reach, (Math.sin(angle) + 0.35) * reach);
++        context.drawImage(shape, Math.cos(angle) * reach, (Math.sin(angle) + 0.35) * reach);
 +      }
 +    }
-+    draw(style.color, 0, 0);
++    draw(context, style.color);
++    return { canvas, edge };
++  }
++
++  function drawWord(text, style, font) {
++    const density = devicePixelRatio;
++    const key = [style.font, style.size, style.color, style.outline, density, text].join("\n");
++    let master = drawn.get(key);
++    if (!master) {
++      master = paintWord(text, style, font);
++      if (drawn.size >= MOST_DRAWN) drawn.delete(drawn.keys().next().value);
++      drawn.set(key, master);
++    }
++    const canvas = document.createElement("canvas");
++    canvas.width = master.canvas.width;
++    canvas.height = master.canvas.height;
++    canvas.getContext("2d").drawImage(master.canvas, 0, 0);
 +
 +    canvas.className = "word";
 +    canvas.style.width = `${canvas.width / density}px`;
 +    canvas.style.height = `${canvas.height / density}px`;
-+    canvas.style.margin = `${-canvas.height / density * 0.12}px ${-edge / density}px`;
++    canvas.style.margin = `${-canvas.height / density * 0.12}px ${-master.edge / density}px`;
 +    return canvas;
 +  }
 +
-+  function letterText(node) {
++  /** What a piece of text turns into, worked out without changing the page. */
++  function planText(node) {
 +    const parent = node.parentElement;
++    if (!parent || !node.isConnected) return null;
 +    const words = node.data.split(/\s+/).filter(Boolean);
-+    if (!parent || !words.length || parent.closest("script, style, title")) return;
-+    const style = getComputedStyle(parent);
-+    const font = look[style.getPropertyValue("--font").trim()] || look.title;
++    if (!words.length || parent.closest("script, style, title")) return null;
++    const style = readStyle(parent);
++    const font = look[style.font] || look.title;
 +    // The game can't write everything, such as a nickname in another alphabet.
-+    if (!words.every(word => [...word].every(letter => font.letters[letter]))) return;
++    if (!words.every(word => [...word].every(letter => font.letters[letter]))) return null;
++    return { node, words, style, font };
++  }
 +
++  function letterText({ node, words, style, font }) {
++    if (!node.isConnected) return;
 +    const line = document.createElement("span");
 +    line.className = "lettering";
 +    line.setAttribute("role", "img");
@@ -522,30 +567,62 @@ index 0000000..bc3e761
 +    words.forEach((word, i) => {
 +      const picture = drawWord(word, style, font);
 +      // The space belongs to the word before it, so that no line starts with one.
-+      if (i < words.length - 1) picture.style.marginRight = `${parseFloat(style.fontSize) * 0.36}px`;
++      if (i < words.length - 1) picture.style.marginRight = `${style.size * 0.36}px`;
 +      if (i) line.append(document.createElement("wbr"));
 +      line.append(picture);
 +    });
 +    node.replaceWith(line);
 +  }
 +
-+  function letterAll() {
-+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-+    const nodes = [];
-+    while (walker.nextNode()) nodes.push(walker.currentNode);
-+    nodes.forEach(letterText);
++  /**
++   * Letters these pieces of text. All the styles are read first and the page is changed after,
++   * because reading a style after a change makes the browser work out the whole page again.
++   */
++  function letterNodes(nodes) {
++    const plans = [];
++    for (const node of nodes) {
++      const plan = planText(node);
++      if (plan) plans.push(plan);
++    }
++    plans.forEach(letterText);
++  }
++
++  function textIn(root, into) {
++    if (root.nodeType === Node.TEXT_NODE) {
++      into.add(root);
++    } else if (root.nodeType === Node.ELEMENT_NODE) {
++      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
++      while (walker.nextNode()) into.add(walker.currentNode);
++    }
++    return into;
++  }
++
++  /** Only what changed is looked at, rather than the whole page each time. */
++  function letterChanges(records) {
++    const nodes = new Set();
++    for (const record of records) {
++      if (record.type === "characterData") nodes.add(record.target);
++      else record.addedNodes.forEach(node => textIn(node, nodes));
++    }
++    if (nodes.size) letterNodes(nodes);
 +  }
 +
 +  /** The game's hand points at whatever the controller is on. */
++  let handPlace = "";
 +  function moveHand() {
 +    const hand = document.getElementById("hand");
 +    const target = document.activeElement;
 +    const isOn = document.body.classList.contains("pad") && target && target !== document.body;
-+    hand.hidden = !isOn;
++    if (hand.hidden === isOn) hand.hidden = !isOn;
 +    if (isOn) {
 +      const place = target.getBoundingClientRect();
 +      const x = target.classList.contains("slot") ? place.left + place.width / 2 : place.right - 30;
-+      hand.style.transform = `translate(${x}px, ${place.top + place.height / 2}px)`;
++      const transform = `translate(${x}px, ${place.top + place.height / 2}px)`;
++      // Only a real move changes the page, so a still hand costs nothing.
++      if (transform !== handPlace) {
++        handPlace = transform;
++        hand.style.transform = transform;
++      }
 +    }
 +    requestAnimationFrame(moveHand);
 +  }
@@ -554,26 +631,41 @@ index 0000000..bc3e761
 +    const response = await fetch("art/ui_look.json");
 +    if (!response.ok) return false;
 +    const found = await response.json();
-+    for (const name of ["title", "body"]) {
-+      found[name].image = await load(`art/ui_${name}.png`);
-+      found[name].sheets = new Map();
-+    }
++
++    // The rest loads all at once, rather than one piece after another.
 +    const style = document.createElement("link");
 +    style.rel = "stylesheet";
 +    style.href = "look.css";
-+    await new Promise((resolve, reject) => {
++    const styled = new Promise((resolve, reject) => {
 +      style.onload = resolve;
 +      style.onerror = reject;
-+      document.head.append(style);
 +    });
++    document.head.append(style);
++    const images = [...document.querySelectorAll("img[data-picture]")];
++    const pictures = images.map(image => {
++      image.src = `art/ui_${image.dataset.picture}.png`;
++      // The page shows with its pictures already there. A missing one doesn't hold it up.
++      return image.decode().catch(() => {});
++    });
++    try {
++      const sheets = await Promise.all(["title", "body"].map(name => load(`art/ui_${name}.png`)));
++      ["title", "body"].forEach((name, i) => {
++        found[name].image = sheets[i];
++        found[name].sheets = new Map();
++      });
++      await styled;
++    } catch (error) {
++      style.remove();
++      images.forEach(image => image.removeAttribute("src"));
++      throw error;
++    }
++    await Promise.all(pictures);
++
 +    document.getElementById("plain").remove();
 +    document.documentElement.classList.add("look");
 +    look = found;
-+    document.querySelectorAll("img[data-picture]").forEach(image => {
-+      image.src = `art/ui_${image.dataset.picture}.png`;
-+    });
-+    letterAll();
-+    new MutationObserver(letterAll).observe(document.body, { childList: true, subtree: true, characterData: true });
++    letterNodes(textIn(document.body, new Set()));
++    new MutationObserver(letterChanges).observe(document.body, { childList: true, subtree: true, characterData: true });
 +    moveHand();
 +    return true;
 +  }
@@ -2593,10 +2685,10 @@ index 0000000..32cf1fd
 +}
 diff --git a/Source/Android/app/src/main/assets/transfer/transfer.js b/Source/Android/app/src/main/assets/transfer/transfer.js
 new file mode 100644
-index 0000000..dd6b551
+index 0000000..0d01ca0
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/transfer.js
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,440 @@
 +"use strict";
 +
 +BWRanch.init(G4TABLE, SPECIES);
@@ -2631,6 +2723,20 @@ index 0000000..dd6b551
 +let history = [];               // both saves as they were before each move
 +let movedCount = 0;
 +
++// Reading every Pokémon from both saves takes a while, so it's done once for each change.
++let gameList = null;
++let ranchList = null;
++let gameSlots = new Map();      // the buttons of each box, made once
++let ranchSlots = new Map();     // the button of each Ranch Pokémon, made once
++const gameBoxes = () => gameList || (gameList = game.boxes());
++const ranchPokemon = () => ranchList || (ranchList = ranch.list());
++/** Called whenever either save changes. */
++function forget() {
++  gameList = ranchList = null;
++  gameSlots = new Map();
++  ranchSlots = new Map();
++}
++
 +// ---------------------------------------------------------------- saves as text, for the app
 +function toBytes(text) {
 +  const raw = atob(text);
@@ -2646,12 +2752,14 @@ index 0000000..dd6b551
 +
 +// ---------------------------------------------------------------- pictures
 +/** Whole steps only, so that every dot of the picture is the same size. */
-+function picture(pokemon, room) {
++function picture(pokemon, room, isLazy) {
 +  const image = el("img");
 +  const pad = (n, length) => String(n).padStart(length, "0");
 +  const address = form => `art/p${pad(pokemon.species, 3)}_${pad(form, 2)}.png`;
 +  image.alt = pokemon.speciesName;
-+  image.loading = "lazy";
++  // The Ranch can have hundreds, so its pictures load as they come into view.
++  if (isLazy) image.loading = "lazy";
++  image.decoding = "async";
 +  image.onload = () => {
 +    const step = Math.max(1, Math.floor(room * devicePixelRatio / 34));
 +    image.width = image.naturalWidth * step / devicePixelRatio;
@@ -2710,7 +2818,7 @@ index 0000000..dd6b551
 +    return button;
 +  }
 +  button.setAttribute("aria-label", p.nickname || p.speciesName);
-+  button.append(picture(p, from === "game" ? 48 : 46));
++  button.append(picture(p, from === "game" ? 48 : 46, from === "ranch"));
 +  if (p.shiny) button.append(el("span", "shiny", "★"));
 +  button.append(el("i", "tick"));
 +  const isBlocked = !!whyNot(from, p);
@@ -2755,12 +2863,15 @@ index 0000000..dd6b551
 +  $("change").hidden = !game;
 +  if (!game) { $("boxname").textContent = "DS save"; return; }
 +  $("boxname").replaceChildren(el("small", "", game.g.name.replace("/", " / ")), el("span", "", game.boxName(box)));
-+  const here = new Map(game.boxes().filter(p => p.box === box).map(p => [p.slot, p]));
-+  $("box").replaceChildren(...Array.from({ length: 30 }, (_, i) => slot("game", `${box}:${i}`, here.get(i))));
++  if (!gameSlots.has(box)) {
++    const here = new Map(gameBoxes().filter(p => p.box === box).map(p => [p.slot, p]));
++    gameSlots.set(box, Array.from({ length: 30 }, (_, i) => slot("game", `${box}:${i}`, here.get(i))));
++  }
++  $("box").replaceChildren(...gameSlots.get(box));
 +}
 +
 +function drawRanch() {
-+  const all = ranch ? ranch.list() : [];
++  const all = ranch ? ranchPokemon() : [];
 +  const shown = all.filter(FILTERS[filter][1]);
 +  $("ranchname").textContent = ranch ? `Ranch: ${ranch.count}` : "Ranch";
 +  $("filter").hidden = !ranch;
@@ -2768,11 +2879,18 @@ index 0000000..dd6b551
 +  $("ranchempty").hidden = shown.length > 0;
 +  if (ranch) $("ranchhint").textContent = filter === 0 ? "None of your own Pokémon are on the Ranch yet." : "There's nothing to show here.";
 +  $("list").hidden = !shown.length;
-+  $("list").replaceChildren(...shown.map(p => slot("ranch", String(p.index), p)));
++  $("list").replaceChildren(...shown.map(p => {
++    if (!ranchSlots.has(p.index)) ranchSlots.set(p.index, slot("ranch", String(p.index), p));
++    return ranchSlots.get(p.index);
++  }));
 +}
 +
-+function draw() {
-+  keepingFocus(() => { drawGame(); drawRanch(); });
++/** Only the side that changed is drawn again. The Ranch can have hundreds of Pokémon. */
++function draw(parts = { game: true, ranch: true }) {
++  keepingFocus(() => {
++    if (parts.game) drawGame();
++    if (parts.ranch) drawRanch();
++  });
 +  drawPicks();
 +  $("undo").disabled = !history.length;
 +  $("save").disabled = !history.length;
@@ -2785,6 +2903,7 @@ index 0000000..dd6b551
 +  game = BWRanch.openDSSave(saved.game);
 +  ranch = new BWRanch.RanchSave(saved.ranch);
 +  movedCount = saved.movedCount;
++  forget();
 +}
 +
 +function move() {
@@ -2808,6 +2927,7 @@ index 0000000..dd6b551
 +    return;
 +  }
 +
++  forget();
 +  const moved = report.filter(r => !r.skipped);
 +  if (moved.length) {
 +    history.push(before);
@@ -2880,7 +3000,8 @@ index 0000000..dd6b551
 +    return;
 +  }
 +  game = opened;
-+  const first = game.boxes()[0];
++  forget();
++  const first = gameBoxes()[0];
 +  box = first ? first.box : 0;
 +  history = [];
 +  movedCount = 0;
@@ -2950,7 +3071,7 @@ index 0000000..dd6b551
 +  if (!game) return;
 +  const boxCount = game.gen === 5 ? 24 : 18;
 +  box = (box + by + boxCount) % boxCount;
-+  draw();
++  draw({ game: true });
 +}
 +
 +/** Called by the app for the controller's buttons. */
@@ -2974,26 +3095,39 @@ index 0000000..dd6b551
 +$("choose").onclick = $("change").onclick = choose;
 +$("previous").onclick = () => turn(-1);
 +$("next").onclick = () => turn(1);
-+$("filter").onclick = () => { filter = (filter + 1) % FILTERS.length; picked.clear(); draw(); };
++$("filter").onclick = () => { filter = (filter + 1) % FILTERS.length; picked.clear(); draw({ ranch: true }); };
 +$("move").onclick = move;
 +$("save").onclick = save;
 +$("undo").onclick = () => { restore(history.pop()); picked.clear(); draw(); };
 +
-+(async () => {
-+  await Look.ready;
-+  document.body.hidden = false;
-+  const text = RanchApp.getRanchSave();
++/**
++ * Called by the app with the ranch save, or an empty string if the game hasn't made one yet. The
++ * app starts reading it as the screen opens, so the page shows without waiting for it.
++ */
++async function onRanchSave(text) {
 +  try {
 +    if (!text) throw new Error("Play the game until it has saved once. Your ranch will show up here after that.");
 +    const opened = new BWRanch.RanchSave(toBytes(text));
 +    if (!await opened.hashOk()) throw new Error("The ranch save is damaged, so nothing can be moved.");
 +    ranch = opened;
++    forget();
 +  } catch (error) {
 +    $("ranchhint").textContent = error.message;
 +    $("choose").disabled = true;
 +  }
++  const wasStart = !document.activeElement || document.activeElement === document.body
++    || document.activeElement === $("choose");
 +  draw();
-+  ($("choose").disabled ? $("close") : $("choose")).focus();
++  if (wasStart) ($("choose").disabled ? $("close") : $("choose")).focus();
++}
++
++(async () => {
++  await Look.ready;
++  $("ranchhint").textContent = "Opening your ranch...";
++  $("filter").hidden = true;
++  document.body.hidden = false;
++  $("choose").focus();
++  RanchApp.requestRanchSave();
 +})();
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 index 2ead4b5..bef05c9 100644
@@ -4708,10 +4842,10 @@ index 0000000..30c9c2d
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt
 new file mode 100644
-index 0000000..b19eea9
+index 0000000..b4e04b5
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,196 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -4733,6 +4867,8 @@ index 0000000..b19eea9
 +import androidx.core.view.WindowInsetsControllerCompat
 +import java.io.File
 +import java.io.IOException
++import java.util.concurrent.Callable
++import java.util.concurrent.FutureTask
 +import kotlin.concurrent.thread
 +import org.dolphinemu.dolphinemu.NativeLibrary
 +import org.dolphinemu.dolphinemu.R
@@ -4749,6 +4885,9 @@ index 0000000..b19eea9
 +class TransferActivity : AppCompatActivity() {
 +    private lateinit var page: WebView
 +    private lateinit var files: TransferFiles
++
++    /** The ranch save as text, read while the page loads rather than after. */
++    private val ranchSave = FutureTask(Callable { readRanchSave() })
 +    private val isFromGame by lazy { intent.getBooleanExtra(EXTRA_FROM_GAME, false) }
 +
 +    private val requestSave =
@@ -4765,6 +4904,7 @@ index 0000000..b19eea9
 +            return
 +        }
 +        files = TransferFiles(contentResolver, File(DirectoryInitialization.getUserDirectory()))
++        thread(name = "RanchSave") { ranchSave.run() }
 +
 +        page = TransferPage.create(this, Bridge())
 +        page.setBackgroundColor(getColor(R.color.ranch_night))
@@ -4821,14 +4961,43 @@ index 0000000..b19eea9
 +
 +    private fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 +
++    /** The ranch save, or an empty string if the game hasn't made one yet. */
++    private fun readRanchSave(): String = try {
++        if (waitUntilStopped()) files.openRanch()?.let(::encode) ?: "" else ""
++    } catch (_: IOException) {
++        ""
++    }
++
++    /** The game may still be closing when this opens, and it writes the save as it closes. */
++    private fun waitUntilStopped(): Boolean {
++        val end = SystemClock.elapsedRealtime() + STOP_WAIT_MS
++        while (!NativeLibrary.IsUninitialized()) {
++            if (SystemClock.elapsedRealtime() > end)
++                return false
++            Thread.sleep(STOP_CHECK_MS)
++        }
++        return true
++    }
++
 +    /** What the page can ask for. These run on a thread of their own. */
 +    private inner class Bridge {
-+        /** The ranch save, or an empty string if the game hasn't made one yet. */
++        /**
++         * Hands the ranch save to the page's onRanchSave once it has been read, so that the page
++         * can show in the meantime.
++         */
 +        @JavascriptInterface
-+        fun getRanchSave(): String = try {
-+            if (waitUntilStopped()) files.openRanch()?.let(::encode) ?: "" else ""
-+        } catch (_: IOException) {
-+            ""
++        fun requestRanchSave() {
++            thread(name = "RanchSave") {
++                val text = try {
++                    ranchSave.get()
++                } catch (_: Exception) {
++                    ""
++                }
++                runOnUiThread {
++                    if (!isDestroyed)
++                        run("onRanchSave('$text')")
++                }
++            }
 +        }
 +
 +        /** Whether the game starts again when this closes. */
@@ -4858,16 +5027,6 @@ index 0000000..b19eea9
 +
 +        @JavascriptInterface
 +        fun close() = runOnUiThread { leave() }
-+
-+        private fun waitUntilStopped(): Boolean {
-+            val end = SystemClock.elapsedRealtime() + STOP_WAIT_MS
-+            while (!NativeLibrary.IsUninitialized()) {
-+                if (SystemClock.elapsedRealtime() > end)
-+                    return false
-+                Thread.sleep(STOP_CHECK_MS)
-+            }
-+            return true
-+        }
 +    }
 +
 +    companion object {
@@ -5055,10 +5214,10 @@ index 0000000..09b9a3c
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferFiles.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferFiles.kt
 new file mode 100644
-index 0000000..05bd9f4
+index 0000000..2d87a2d
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferFiles.kt
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,124 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -5083,6 +5242,8 @@ index 0000000..05bd9f4
 +    private val ranchFile = File(dataDirectory, "savedata.bin")
 +    private val ranchBackupFile = File(dataDirectory, "backup/savedata.bin")
 +
++    // Read on one thread and written from another.
++    @Volatile
 +    private var ranchBytes: ByteArray? = null
 +    private var gameUri: Uri? = null
 +    private var gameName = ""
