@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..546d1e3
+index 0000000..c341ca1
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2189 @@
+@@ -0,0 +1,2222 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19421,6 +19421,12 @@ index 0000000..546d1e3
 +constexpr u32 SERVICE_RECEIVED = 688;
 +constexpr u32 LISTENER_VTABLE = 0x805A0604;  // CMain::PokemonDeliveryServiceNotify
 +constexpr u32 LISTENER_DONE = 4;
++// Set by the listener's "transfer finished" call (0x802edb80) when the DS has sent its Pokemon.
++constexpr u32 LISTENER_SENT = 6;
++constexpr u32 LISTENER_CANCELLED = 7;
++constexpr u32 LISTENER_FINISHED = 8;
++// How long after connecting the empty transfer is reported as finished.
++constexpr int FINISH_DELAY_FIELDS = 300;
 +constexpr u32 LISTENER_COUNT = 24;
 +constexpr u32 SAVE_POINTER = 0x805FDC2C;     // the ranch block the game keeps in memory
 +constexpr u32 WANTED = 0x540;
@@ -19445,6 +19451,9 @@ index 0000000..546d1e3
 +
 +Step s_step = Step::Idle;
 +int s_field = 0;
++u32 s_listener = 0;
++bool s_has_finished = false;
++std::string s_last_flags;
 +bool s_has_looked = false;
 +std::vector<u8> s_data;
 +std::string s_last_wanted;
@@ -19592,7 +19601,10 @@ index 0000000..546d1e3
 +      File::Rename(GetPath("ds_link.bin"), GetPath("ds_link.bin.used"));
 +      s_step = ok ? Step::Watch : Step::Done;
 +      s_field = 0;
++      s_listener = *listener;
++      s_has_finished = false;
 +      s_last_wanted.clear();
++      s_last_flags.clear();
 +      return false;
 +    }
 +    if (++s_field >= SEARCH_FIELDS)
@@ -19606,6 +19618,27 @@ index 0000000..546d1e3
 +
 +  case Step::Watch:
 +  {
++    // A real DS reports the end of its transfer after connecting. With no Pokemon to send, that
++    // is all the listener's "transfer finished" call does.
++    if (!s_has_finished && s_field >= FINISH_DELAY_FIELDS &&
++        reader.Read(s_listener) == LISTENER_VTABLE && reader.Read8(s_listener + LISTENER_DONE) != 0 &&
++        reader.Read8(s_listener + LISTENER_CANCELLED) == 0)
++    {
++      reader.Write8(s_listener + LISTENER_SENT, 1);
++      reader.Write8(s_listener + LISTENER_FINISHED, 1);
++      s_has_finished = true;
++      Log(fmt::format("field {}: transfer marked finished with no Pokemon", s_field));
++    }
++    if (reader.Read(s_listener) == LISTENER_VTABLE)
++    {
++      const std::string flags = fmt::format(
++          "connected={} sent={} cancelled={} finished={}", reader.Read8(s_listener + LISTENER_DONE),
++          reader.Read8(s_listener + LISTENER_SENT), reader.Read8(s_listener + LISTENER_CANCELLED),
++          reader.Read8(s_listener + LISTENER_FINISHED));
++      if (flags != s_last_flags)
++        Log(fmt::format("field {}: listener {}", s_field, flags));
++      s_last_flags = flags;
++    }
 +    if (s_field % 30 == 0)
 +    {
 +      const std::string wanted = DescribeWanted(reader);

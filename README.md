@@ -144,9 +144,11 @@ A test for feeding the Wanted Pokémon list from a DS save, the way a real DS li
 2. Build the file from a Diamond, Pearl, Platinum, HeartGold or SoulSilver save:
    `python3 tools/make_ds_link.py your.sav --out ds_link.bin`. Copy it to `RanchDebug/` in the user folder.
 3. In the game, press the DS icon. At the page that waits for A, the test presses A, gives the game the save's trainer
-   and Pokédex records, and marks the link as finished. The transfer screen doesn't open while it runs.
+   and Pokédex records, and reports a connection. Five seconds later it reports the transfer as finished with no
+   Pokémon. Answer the game's questions (such as which Mii looks after the trainer's Pokémon) as usual. The transfer
+   screen doesn't open while it runs.
 4. `RanchDebug/ds_link_log.txt` then lists the Wanted Pokémon before the link and every change for two minutes. The
-   file is renamed to `ds_link.bin.used`, so the test runs once.
+   file is renamed to `ds_link.bin.used`, so the test runs once. Rename it back to run it again.
 
 The trainer record's layout is partly a guess, and checking it is the point of the test. `--version`, `--flags` and
 `--pokedex-byte` change the three values that aren't known yet.
