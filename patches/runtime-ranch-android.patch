@@ -7227,10 +7227,10 @@ index 0000000..80dcd1b
 +    return bytes(hdr) + data
 diff --git a/Source/Android/app/src/main/python/ranchgen5/code_patch.py b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
 new file mode 100644
-index 0000000..a8864d3
+index 0000000..8284de9
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
-@@ -0,0 +1,632 @@
+@@ -0,0 +1,974 @@
 +"""The Gen 5 changes to the game's program (main.dol): new species data, and the code that reads it."""
 +import csv
 +import json
@@ -7619,6 +7619,343 @@ index 0000000..a8864d3
 +    return b"".join(struct.pack(">I", w) for w in code)
 +
 +
++# ----------------------------------------------------------------------------- group events
++# 0x801EAD90 decides whether an event can run. It is a switch with one block of code per event, so
++# the species are constants inside the code.
++#
++# Circle Dance (20 of one species) counts every species in a list of 496 and skips those above 493.
++# Both limits go up together: raising only the second would write outside the list.
++CIRCLE_SIZE_VA, CIRCLE_LIMIT_VA = 0x801EB540, 0x801EB5B0
++
++# Slow Waltz (10 Volbeat + 10 Illumise) compares with two constants. They become r24 and r25, which
++# the function saves but this block does not use. If a couple does not have 10 + 10, the block is
++# run again with the next one, so the original couple always goes first.
++WALTZ_CASE_SLOT = 0x8058E588 + 10 * 4
++WALTZ_VA = 0x801EBD74
++WALTZ_COMPARE = [(0x801EBDFC, 313, 24), (0x801EBE44, 314, 25)]
++WALTZ_FAIL_VA = 0x801EC010
++EVENT_FAIL_VA = 0x801ECE78
++CLEAR_LIST_VA = 0x801EDDF4
++WALTZ_COUPLES = [(313, 314, None),            # Volbeat, Illumise (original)
++                 (580, 581, "Dance Party")]   # Ducklett, Swanna
++
++# Titles. Every event has a row of 20 bytes, with the number of its title at +4. The new titles are
++# added behind the 604 texts of pokemonfarm.bmg by gen5_text.py. The row is set each time the event is
++# checked, so the original casts keep the original title.
++EVENT_ROW_TITLE_VA = 0x8052D444
++TITLE_FILE = 9
++TITLE_FIRST_ORIGINAL, TITLE_FIRST_NEW = gen5_text.TITLE_FIRST_ORIGINAL, gen5_text.TITLE_FIRST_NEW
++
++
++def _title(name):
++    return TITLE_FIRST_NEW + gen5_text.EVENT_TITLES.index(name)
++
++
++def _branch(at, to, link=0):
++    return 0x48000000 | ((to - at) & 0x3FFFFFC) | link
++
++
++def build_waltz_cave(va):
++    """Returns (code, address run when the event is checked, address run when a couple fails)."""
++    row = EVENT_ROW_TITLE_VA + 10 * 20
++
++    def dance(at, couple):
++        a, b, name = couple
++        title = _title(name) if name else TITLE_FIRST_ORIGINAL + 10
++        return [0x3B000000 | a,                          # li r24, first species
++                0x3B200000 | b,                          # li r25, second species
++                0x3C800000 | TITLE_FILE,                 # lis r4
++                0x60840000 | title,                      # ori r4: the title
++                0x3C600000 | (row + 0x8000) >> 16,       # lis r3
++                0x90830000 | row & 0xFFFF,               # stw r4, row
++                _branch(at + 24, WALTZ_VA)]
++
++    code = dance(va, WALTZ_COUPLES[0])
++    fail = va + len(code) * 4
++    code += [0x807C0000,                                 # lwz r3, 0(r28)  (the onlookers)
++             _branch(fail + 4, CLEAR_LIST_VA, 1)]        # clear: the next try fills it again
++    for before, couple in zip(WALTZ_COUPLES, WALTZ_COUPLES[1:]):
++        code += [0x28180000 | before[0],                 # cmplwi r24
++                 0x40820020]                             # bne past the next 7
++        code += dance(va + len(code) * 4, couple)
++    code.append(_branch(va + len(code) * 4, EVENT_FAIL_VA))
++    return b"".join(struct.pack(">I", w) for w in code), va, fail
++
++
++# Extra casts for events whose block only fills a list: (species, how many), at most three kinds. The
++# first one listed leads the parade, or stands at the bottom of the tower.
++EXTRA_CASTS = {
++    1: [("Royal Court", [(625, 2), (624, 10)]),                    # Zigzag Parade
++        ("Unova Express", [(545, 2), (544, 5), (543, 10)])],
++    4: [("Ice Cream Social", [(584, 1), (583, 3), (582, 6)])],     # Totem Pole
++    12: [("Musical Harmony", [(648, 1), (402, 1), (441, 1)])],     # Chorus
++}
++EVENT_TABLE_VA = 0x8058E588
++EVENT_CASE_VA = {1: 0x801EAF20, 4: 0x801EB198, 12: 0x801EC484}
++RANDOM_VA = 0x80517C48                                # the game's rand()
++EVENT_SUCCESS_VA = 0x801EB294                         # cleans up and returns 1
++
++
++def build_cast_cave(va):
++    """Returns (code, address run when an event is checked, address run when any event fails).
++
++    A coin decides whether the original cast or the extra ones are tried first, and the other follows
++    if that fails. Runs inside the stack frame of the event check and uses its scratch space.
++    r23 event, r27 performers, r28 onlookers, r25 what is left to try (1 original, 2 extra).
++    """
++    code, labels, fixes = [], {}, []
++
++    def at():
++        return va + len(code) * 4
++
++    def label(name):
++        labels[name] = at()
++
++    def op(*words):
++        code.extend(words)
++
++    def jump(to, kind=0x48000000):                    # to: an address or a label
++        fixes.append((len(code), to, kind))
++        code.append(kind)
++
++    def call(to):
++        jump(to, 0x48000001)
++
++    BEQ, BNE, BLT = 0x41820000, 0x40820000, 0x41800000
++
++    def addi(rd, ra, v):
++        op(0x38000000 | rd << 21 | ra << 16 | v & 0xFFFF)
++
++    def lwz(rd, off, ra):
++        op(0x80000000 | rd << 21 | ra << 16 | off & 0xFFFF)
++
++    def stw(rd, off, ra):
++        op(0x90000000 | rd << 21 | ra << 16 | off & 0xFFFF)
++
++    def lhz(rd, off, ra):
++        op(0xA0000000 | rd << 21 | ra << 16 | off & 0xFFFF)
++
++    def mr(rd, rs):
++        op(0x7C000378 | rs << 21 | rd << 16 | rs << 11)
++
++    def cmpwi(ra, v):
++        op(0x2C000000 | ra << 16 | v)
++
++    def cmplw(ra, rb):
++        op(0x7C000040 | ra << 16 | rb << 11)
++
++    def andi(ra, rs, v):
++        op(0x70000000 | rs << 21 | ra << 16 | v)
++
++    def clear_lists():
++        for reg in (27, 28):
++            lwz(3, 0, reg)
++            call(CLEAR_LIST_VA)
++
++
++    def store_title():                                # r4: number of the text
++        op(0x64840000 | TITLE_FILE,                   # oris r4, r4
++           0x1CB70014,                                # mulli r5, r23, 20
++           0x3C600000 | (EVENT_ROW_TITLE_VA + 0x8000) >> 16,
++           0x7C632A14)                                # add r3, r3, r5
++        stw(4, EVENT_ROW_TITLE_VA, 3)
++
++    # --- an event with extra casts is being checked
++    label("start")
++    addi(4, 23, TITLE_FIRST_ORIGINAL)
++    store_title()
++    addi(25, 0, 3)
++    call(RANDOM_VA)
++    andi(3, 3, 0x20)
++    jump("extra", BNE)
++
++    label("original")
++    andi(25, 25, 2)
++    for event, case in EVENT_CASE_VA.items():
++        cmpwi(23, event)
++        op(BNE | 8)
++        jump(case)
++    jump("give_up")
++
++    # --- any event has failed
++    label("fail")
++    for event in EXTRA_CASTS:
++        cmpwi(23, event)
++        jump("ours", BEQ)
++    label("give_up")
++    addi(3, 1, 844)                                   # the instruction this jump replaced
++    jump(EVENT_FAIL_VA + 4)
++    label("ours")
++    andi(0, 25, 2)
++    jump("give_up", BEQ)
++
++    label("extra")
++    andi(25, 25, 1)
++    table_at = {}
++    for event in EXTRA_CASTS:
++        cmpwi(23, event)
++        op(BNE | 12)
++        table_at[event] = len(code)
++        op(0x3FE00000, 0x63FF0000)                    # lis r31 / ori r31: casts of this event
++    lwz(29, 0, 31)                                    # r29 casts left to try, r30 random first one
++    call(RANDOM_VA)
++    op(0x7C83EB96, 0x7C84E9D6, 0x7FC41850)            # r30 = r3 % r29
++
++    label("next_cast")
++    clear_lists()
++    op(0x57C32036)                                    # slwi r3, r30, 4
++    addi(3, 3, 4)
++    op(0x7F1F1A14)                                    # add r24, r31, r3: this cast
++    mr(26, 24)                                        # r26: the kind being collected
++
++    # one pass over the ranch for each kind, then one for everybody else
++    label("pass")
++    lhz(0, 2, 26)
++    stw(0, 264, 1)                                    # still wanted
++    addi(3, 1, 844)
++    call(0x801EDDD0)                                  # begin
++    stw(3, 280, 1)
++    addi(3, 1, 420)
++    addi(4, 1, 280)
++    call(0x801EE4B8)
++    jump("condition")
++
++    label("body")
++    addi(3, 1, 420)
++    call(0x801EE4C4)                                  # the list entry
++    mr(4, 3)
++    addi(3, 1, 616)
++    call(0x8011FF64)
++    addi(3, 1, 744)
++    addi(4, 1, 616)
++    call(0x8011EB90)                                  # hold the Pokemon
++    addi(3, 1, 616)
++    addi(4, 0, -1)
++    call(0x80109FEC)
++    addi(0, 0, 0)
++    stw(0, 260, 1)
++    addi(3, 1, 744)
++    call(0x800E8B98)                                  # still there?
++    cmpwi(3, 0)
++    jump("release", BEQ)
++    addi(3, 1, 744)
++    call(0x800E8918)
++    call(0x800F0F08)
++    lhz(0, 0, 3)
++    stw(0, 260, 1)                                    # its species
++    label("release")
++    addi(3, 1, 744)
++    addi(4, 0, -1)
++    call(0x80109F68)
++    lwz(5, 260, 1)
++    lhz(6, 0, 26)
++    cmpwi(6, 0)
++    jump("others", BEQ)
++    cmplw(5, 6)
++    jump("step", BNE)
++    lwz(7, 264, 1)
++    cmpwi(7, 0)
++    jump("onlooker", BEQ)
++    addi(7, 7, -1)
++    stw(7, 264, 1)
++    mr(3, 27)
++    jump("add")
++    label("others")
++    cmpwi(5, 0)
++    jump("onlooker", BEQ)
++    for k in range(3):
++        lhz(6, 4 * k, 24)
++        cmplw(5, 6)
++        jump("step", BEQ)
++    label("onlooker")
++    mr(3, 28)
++    label("add")
++    call(0x801EDDEC)
++    stw(3, 260, 1)
++    addi(3, 1, 420)
++    call(0x801EE4C4)
++    mr(4, 3)
++    lwz(3, 260, 1)
++    call(0x801EE4CC)
++    label("step")
++    addi(3, 1, 420)
++    call(0x801EE5A8)
++    label("condition")
++    addi(3, 1, 844)
++    call(0x801EDDD8)                                  # end
++    stw(3, 276, 1)
++    addi(3, 1, 420)
++    addi(4, 1, 276)
++    call(0x801ED328)
++    cmpwi(3, 0)
++    jump("body", BNE)
++
++    lhz(0, 0, 26)
++    cmpwi(0, 0)
++    jump("next_kind", BNE)
++    lhz(4, 14, 24)
++    store_title()
++    jump(EVENT_SUCCESS_VA)
++    label("next_kind")
++    lwz(0, 264, 1)
++    cmpwi(0, 0)
++    jump("incomplete", BNE)
++    addi(26, 26, 4)
++    jump("pass")
++
++    label("incomplete")
++    addi(30, 30, 1)
++    lwz(3, 0, 31)
++    cmplw(30, 3)
++    op(BLT | 8)
++    addi(30, 0, 0)
++    op(0x37BDFFFF)                                    # addic. r29, r29, -1
++    jump("next_cast", BNE)
++    clear_lists()
++    andi(0, 25, 1)
++    jump("original", BNE)
++    jump("give_up")
++
++    # --- the casts: how many, then 16 bytes each: up to three kinds, zeros, and the title in the last
++    # two bytes
++    for event, casts in EXTRA_CASTS.items():
++        here, k = at(), table_at[event]
++        code[k] |= here >> 16
++        code[k + 1] |= here & 0xFFFF
++        op(len(casts))
++        for name, cast in casts:
++            if not 1 <= len(cast) <= 3:
++                raise ValueError("a cast has one to three kinds of Pokemon")
++            row = [species << 16 | count for species, count in cast]
++            op(*(row + [0] * (3 - len(row)) + [_title(name)]))
++
++    for k, to, kind in fixes:
++        delta = labels.get(to, to) - (va + k * 4)
++        if kind >> 26 == 16:                          # conditional
++            if not -0x8000 <= delta < 0x8000:
++                raise RuntimeError("jump too far")
++            code[k] = kind | delta & 0xFFFC
++        else:
++            code[k] = kind | delta & 0x3FFFFFC
++    return b"".join(struct.pack(">I", w) for w in code), labels["start"], labels["fail"]
++
++
++def patch_events(dol, waltz_start, waltz_fail, cast_start, cast_fail):
++    def swap(va, old, new):
++        if dol.u32(va) != old:
++            raise RuntimeError(f"event code does not match at {va:#x}")
++        dol.w32(va, new)
++    swap(CIRCLE_SIZE_VA, 0x388001F0, 0x38800000 | 650)               # li r4, 496 -> 650
++    swap(CIRCLE_LIMIT_VA, 0x280001ED, 0x28000000 | 649)              # cmplwi r0, 493 -> 649
++    swap(WALTZ_CASE_SLOT, WALTZ_VA, waltz_start)
++    for va, species, reg in WALTZ_COMPARE:
++        swap(va, 0x28000000 | species, 0x7C000040 | (reg << 11))     # cmplwi r0, n -> cmplw r0, reg
++    swap(WALTZ_FAIL_VA, _branch(WALTZ_FAIL_VA, EVENT_FAIL_VA), _branch(WALTZ_FAIL_VA, waltz_fail))
++    for event, case in EVENT_CASE_VA.items():
++        swap(EVENT_TABLE_VA + event * 4, case, cast_start)
++    swap(EVENT_FAIL_VA, 0x3861034C, _branch(EVENT_FAIL_VA, cast_fail))   # addi r3, r1, 844
++
++
 +# ----------------------------------------------------------------------------- personal data
 +# Gen 4 personal table (0x2C bytes per index): species 0-493, then Egg, Bad Egg, Deoxys forms
 +# 1-3 and Wormadam forms 1-2 at 494-500. It is read through three functions that do no bounds
@@ -7779,6 +8116,10 @@ index 0000000..a8864d3
 +    cave = build_form_cave(cave_va)
 +    cry_va = cave_va + len(cave)
 +    cave += build_cry_cave(cry_va, with_cries)
++    waltz, waltz_start, waltz_fail = build_waltz_cave(cave_va + len(cave))
++    cave += waltz
++    casts, cast_start, cast_fail = build_cast_cave(cave_va + len(cave))
++    cave += casts
 +    if dol.u32(FORM_ZERO_VA) != 0x38600000 or dol.u32(FORM_ZERO_VA + 4) != 0x4E800020:
 +        raise RuntimeError("form getter does not match")
 +    if dol.u32(CRY_ADD_VA) != 0x38630033 or dol.u32(CRY_ADD_VA + 4) != 0x4E800020:
@@ -7790,6 +8131,7 @@ index 0000000..a8864d3
 +    tslot = dol.add_text_section(cave_va, cave)
 +    dol.w32(FORM_ZERO_VA, 0x48000000 | ((cave_va - FORM_ZERO_VA) & 0x3FFFFFC))   # b cave
 +    dol.w32(CRY_ADD_VA, 0x48000000 | ((cry_va - CRY_ADD_VA) & 0x3FFFFFC))        # b cry cave
++    patch_events(dol, waltz_start, waltz_fail, cast_start, cast_fail)
 +    new_arena_lo = (cave_va + len(cave) + 0x1F) & ~0x1F
 +
 +    # 1. main table references inside the lookup functions
@@ -10918,10 +11260,10 @@ index 0000000..67c6e3d
 \ No newline at end of file
 diff --git a/Source/Android/app/src/main/python/ranchgen5/gen5_text.py b/Source/Android/app/src/main/python/ranchgen5/gen5_text.py
 new file mode 100644
-index 0000000..c93bf97
+index 0000000..eba334b
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/gen5_text.py
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,112 @@
 +"""Gen 5 text for My Pokemon Ranch's English message archive (content 5, en_US/msg.arc).
 +
 +pokemon.bmg        species names, entry = species - 1. Gen 5 names go at 493-648; the Ranch's
@@ -10930,6 +11272,7 @@ index 0000000..c93bf97
 +zkn_type.bmg       Pokedex category, entry = species        -> Gen 5 appended
 +zkn_comment.bmg    Pokedex text (Diamond), entry = species  -> Pokemon Black text appended
 +zkn_comment_pearl  Pokedex text (Pearl)                     -> Pokemon White text appended
++pokemonfarm.bmg    everything on the ranch                 -> event titles 604-608
 +tokusei.bmg        ability names (Gen 4 has 1-123)          -> Gen 5 abilities 124-164
 +wazaname.bmg       move names (Gen 4 has 1-467)             -> Gen 5 moves 468-559
 +"""
@@ -10939,6 +11282,10 @@ index 0000000..c93bf97
 +import textwrap
 +
 +from .bmg import BMG
++
++# Group events: the original titles start at 0xE0 in pokemonfarm.bmg, the new ones go to its end.
++TITLE_FIRST_ORIGINAL, TITLE_FIRST_NEW = 0xE0, 604
++EVENT_TITLES = ["Dance Party", "Royal Court", "Unova Express", "Ice Cream Social", "Musical Harmony"]
 +
 +EN = "9"
 +NIDORAN_SITE = 0x802FD5D0          # li r4, 495 -> NIDORAN_NEW (gender-less name for #29/#32)
@@ -11012,6 +11359,12 @@ index 0000000..c93bf97
 +            cands = [flavor[dex][v] for v in order if v in flavor.get(dex, {})]
 +            b.append(u16(fit_dex_text(cands)))
 +        out[fname] = b.build()
++
++    # titles of the new group events
++    b = BMG(files["pokemonfarm.bmg"]); assert b.count == TITLE_FIRST_NEW
++    for title in EVENT_TITLES:
++        b.append(u16(title), b.entries[TITLE_FIRST_ORIGINAL][4:])
++    out["pokemonfarm.bmg"] = b.build()
 +
 +    # abilities / moves
 +    b = BMG(files["tokusei.bmg"]); assert b.count == 124

@@ -86,6 +86,22 @@ Without a Gen 5 WAD, **Make Gen 5 files** builds the same files from your origin
 It also downloads about 19 MB of names and Pokédex text from [PokeAPI](https://github.com/PokeAPI/pokeapi) once. The dumps are
 only read, and nothing built from them leaves the device. The code is in `src/main/python/ranchgen5` of the Android app.
 
+### Gen 5 group events
+Files from **Make Gen 5 files** add new casts to the ranch's own group events. A Gen 5 WAD does not have them, and files made
+with an older version of the app have to be made again.
+
+| Event | Pokémon needed on the ranch |
+| --- | --- |
+| Dance Party | 10 Ducklett, 10 Swanna |
+| Royal Court | 10 Pawniard, 2 Bisharp |
+| Unova Express | 10 Venipede, 5 Whirlipede, 2 Scolipede |
+| Ice Cream Social | 6 Vanillite, 3 Vanillish, 1 Vanilluxe |
+| Musical Harmony | Meloetta, Kricketune, Chatot |
+| Circle Dance | 20 of any one species, now including Gen 5 |
+
+The original events are still there. They start by themselves from time to time. After each one, the next can only start once you
+have switched to another Pokémon with the D-pad, with Focus Lock off.
+
 ### Second screen
 On a device with two screens, the second one shows a live map of the ranch: the real fences, every Pokémon where it is, and
 where the camera looks. **Menu** opens the buttons that work the game's own menu, which is hidden on the main screen
