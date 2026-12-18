@@ -30,7 +30,10 @@ Game files (WAD, saves, dumps) never go in the repo. The owner supplies them. [r
 | `main` | Has this handoff and the technical notes in `docs/`. No code changes from this research. | — |
 | `walk-mode` | Pushed. The Android build passed (Actions run 50363827306). | Not tried in the game yet. Check the camera at eye height, the hidden Mii and shadow, the ground and fences, A for a photo and B to stop. |
 | `wanted-ds-link-test` | Pushed (commit c942236). The Android build passed (run 50389441919). | Not run on a device yet. See section 6. |
-| Transfer menu speed | In progress in another chat. That chat found the lettering is redrawn many times per word, pieces load one by one, and the page waits on the save. | Ask that chat or check the repo for its branch. |
+| `transfer-speed` | Pushed (commit adb597e). Draws each word's lettering once and copies it, loads fonts and pictures at the same time, and reads the ranch save while the page opens. The Android build was started by hand (run 50397928976). | Check the build passed, then try it on the Thor. |
+| `bottom-screen` | Old. Everything on it is already in `main`. | Can be deleted. |
+
+**Merging the branches.** All three feature branches start from `main` at 9286f60 and only change `patches/runtime-ranch-android.patch`. `walk-mode` and `wanted-ds-link-test` both change `RanchPanel.cpp` inside the patch, so whichever merges second conflicts and has to be fixed by hand (rebuild the patch from a RecompCore tree with both changes, rather than editing the patch file's conflict markers). `transfer-speed` merges cleanly with either. [V, checked by a trial merge]
 
 Repo rules the owner set: every commit and push uses the owner's identity (`TorchicIsla`), and nothing in the repo or its history mentions AI tools or providers. Ask before pushing. The Android build only starts by itself on `main`, so a branch build has to be started by hand (`workflow_dispatch`). A build takes about 25 minutes. [V]
 
@@ -50,10 +53,15 @@ Repo rules the owner set: every commit and push uses the owner's identity (`Torc
 
 ### Trades (detail in TECHNICAL_NOTES, "Hayley's trades in detail")
 - **Trade table:** 16-byte rows at 0x8052ED10. Rows 0–24 hold 20 normal trades (Buneary through Combee), with rows 0, 2, 4, 6 and 24 empty. Row 25 is Phione, the special trade. Mew has no row. [V]
-- **Finished trades:** 32 slots at save +0x500. That's 21 used now, so 11 more fit. More than 24 rows needs a code change. [V]
+- **Finished trades:** 32 slots at save +0x500. The game has 21 trades (20 normal plus Phione), so finishing all of them fills 21 slots and leaves 11. The owner's save has 2 recorded. More than 24 rows needs a code change. [V]
 - **What Hayley asks for:** the first unfinished entry on your **Wanted list**, skipping a 38-species exclusion list (her own trade species, Mew, and Pokémon that evolve by trading). It is not a fixed request per trade. [V]
+- **So the recomp likely has no trades today:** with an empty Wanted list she has nothing to ask for, and the recomp never fills that list (see below). This makes the Wanted test (section 6) the most useful next run. [G, strong]
 - **What she gives:** one of her trade Pokémon that is already on the ranch, picked at random. She brings it the day after you pick "a Pokémon I'm interested in" in her daily question. [V]
 - **The Gen 5 plan's fixed pairings** (like Snivy for Petilil) need either a code change and a new table (fixed requests), or switching to the game's Wanted style. **The owner hasn't chosen yet.**
+  - **Wanted style:** less new code and Hayley behaves as she always has, but she would only ask for Gen 1–4 Pokémon (the Wanted loops stop at 493), and it depends on the Wanted test working.
+  - **Fixed requests:** matches the plan's pairings, but needs a requested-species table, changes to 0x802e2f50 and scene 27, and new hint text.
+  - **Either way,** 20 more trades go past the 24-row limit and the 32 finished-trade slots, so both need code changes and flags 120–130.
+  - Suggestion: decide after the Wanted test. If it works, the Wanted style is the cheaper start.
 
 ### The Wanted list and DS link
 - **Filled only after a DS link.** The game reads the DS game's Pokédex, badges, version and progress, then picks Pokémon you haven't caught. Hayley then plays "Added to Wanted Pokémon!". [V]
@@ -103,8 +111,16 @@ Repo rules the owner set: every commit and push uses the owner's identity (`Torc
 
 - **Results:** a run of the Wanted test on the Thor, with `ds_link_log.txt` and whether Hayley's scene played.
 - **A walk-mode try-out** on the Thor.
+- **A transfer-speed try-out** on the Thor, once its build passes.
 - **A runtime log during a group event** and **saves from before and after a level-up**, to confirm the guesses in TECHNICAL_NOTES.
 - **The choice of request style** for Gen 5 trades.
+
+### Suggested order of work
+1. Run the Wanted test: Hayley's trades depend on the Wanted list.
+2. Try walk-mode: already built.
+3. Try transfer-speed once its build passes.
+4. Combine the three branches (see "Merging the branches" in section 3), after they work on the Thor.
+5. Choose the Gen 5 trade request style, then start the Gen 5 trades.
 
 ## 9. Working tips
 
