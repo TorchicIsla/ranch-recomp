@@ -582,6 +582,948 @@ index 0000000..bc3e761
 +  const ready = start().catch(() => false);
 +  return { ready };
 +})();
+diff --git a/Source/Android/app/src/main/assets/transfer/map.css b/Source/Android/app/src/main/assets/transfer/map.css
+new file mode 100644
+index 0000000..700b95f
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/map.css
+@@ -0,0 +1,108 @@
++/* The ranch map, on top of either look. Everything is measured in u: the screen is 100 wide. */
++html { --u: 1vw; font-size: 1vw; }
++body.map { display: block; position: relative; padding: 0; background: #4fae4a; color: #fff; }
++body.map #map { position: absolute; inset: 0; width: 100%; height: 100%; }
++#count {
++  position: absolute;
++  left: 1.6rem;
++  top: 1.5rem;
++  display: flex;
++  align-items: center;
++  gap: 1.1rem;
++  height: 5.9rem;
++  padding: 0 2rem 0 1rem;
++  border: .34rem solid #fff;
++  border-radius: 3rem;
++  background: #0c3d22dd;
++  font-size: 2.75rem;
++  white-space: nowrap;
++}
++#count img { width: 3.8rem; }
++#count img:not([src]) { display: none; }
++#tag {
++  position: absolute;
++  left: 0;
++  top: 0;
++  padding: .9rem 1.5rem;
++  border: .5rem solid #fff;
++  border-top-color: #ee2a1c;
++  border-radius: 2.3rem;
++  background: #3a3a3aee;
++  box-shadow: 0 0 0 .22rem #111;
++  font-size: 2.4rem;
++  white-space: nowrap;
++  will-change: transform;
++}
++#tag::after {
++  content: "";
++  position: absolute;
++  left: 50%;
++  bottom: -1.95rem;
++  margin-left: -.9rem;
++  border: .9rem solid transparent;
++  border-top-color: #fff;
++  border-bottom: 0;
++}
++#board {
++  position: absolute;
++  z-index: 0;
++  left: 1.9rem;
++  right: 18.7rem;
++  bottom: 1.8rem;
++  height: 14rem;
++  display: flex;
++  align-items: center;
++  gap: 2.4rem;
++  padding: 0 4.6rem;
++  border-radius: 1rem;
++  background: #f6ecd2;
++  box-shadow: 0 0 0 .6rem #7a4a1e;
++  color: #3a2210;
++  --outline: none;
++}
++#portrait { position: relative; flex: none; width: 9.2rem; height: 9.2rem; border: .34rem solid #fff; border-radius: 1.5rem; background: linear-gradient(#17643a, #2d7d4a); }
++#portrait canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); image-rendering: pixelated; }
++#about { display: flex; flex-direction: column; gap: .7rem; min-width: 0; padding-top: .6rem; }
++#about h2 { display: flex; align-items: center; gap: 2rem; font-size: 3.5rem; }
++#about h2 small { font-size: 2.8rem; color: #964e0e; }
++#about p { --font: body; display: flex; align-items: center; gap: 1.1rem; font-size: 2.6rem; white-space: nowrap; }
++#about p > * { flex: none; }
++#about p .lettering { white-space: nowrap; }
++#about p b { --font: title; --outline: #3c3228; padding: .5rem 1.4rem; border: .25rem solid #fff; border-radius: 1.1rem; box-shadow: 0 .15rem .35rem #0006; color: #fff; font-size: 2.15rem; line-height: 1; }
++body.map button#menu {
++  position: absolute;
++  right: 1.9rem;
++  bottom: 1.8rem;
++  z-index: 0;
++  display: grid;
++  grid-template: 2.4rem 2.4rem auto / repeat(3, 2.4rem);
++  place-content: center;
++  place-items: stretch;
++  gap: .75rem;
++  width: 15.2rem;
++  height: 14rem;
++  min-height: 0;
++  padding: 0;
++  font-size: 2.8rem;
++}
++#menu i { border-radius: .4rem; background: #fff; box-shadow: 0 .15rem 0 #0004; }
++#menu span { grid-column: 1 / 4; justify-self: center; margin-top: .5rem; }
++
++html.look #board {
++  border: 1.9rem solid transparent;
++  border-image: url(art/ui_window_ita.png) 12 fill / 1.9rem;
++  background: none;
++  box-shadow: none;
++  padding: 0 4rem;
++  filter: drop-shadow(0 .5rem .6rem #0009);
++}
++html.look #board .sheet { inset: -.6rem; border-width: 2.7rem; border-image-width: 2.7rem; }
++html.look #board .pin { width: 3rem; height: 3rem; top: -.4rem; }
++html.look #board .pin.left { left: -.4rem; }
++html.look #board .pin.right { right: -.4rem; }
++html.look #board .pin.low { top: auto; bottom: -.4rem; }
++html.look body.map button#menu { border-width: 1.9rem; border-image: url(art/ui_button_normal.png) 18 fill / 1.9rem; filter: drop-shadow(0 .5rem .6rem #0009); }
++html.look body.map button#menu::before { inset: -1.4rem; border-radius: 1.4rem; background: linear-gradient(#17643a, #2d7d4a); }
++body.map button#menu:active { filter: brightness(1.25); }
++html:not(.look) #board .pin, html:not(.look) #board .sheet { display: none; }
++html:not(.look) #menu { border-radius: 1.4rem; background: #17643a; color: #fff; }
+diff --git a/Source/Android/app/src/main/assets/transfer/map.html b/Source/Android/app/src/main/assets/transfer/map.html
+new file mode 100644
+index 0000000..3c9f294
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/map.html
+@@ -0,0 +1,25 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Ranch map</title>
++<link id="plain" rel="stylesheet" href="transfer.css">
++<link rel="stylesheet" href="map.css">
++</head>
++<body class="map" hidden>
++<canvas id="map"></canvas>
++<div id="count"><img data-picture="icon_32_ball" alt=""><span></span></div>
++<div id="tag" hidden></div>
++<div id="board">
++  <div class="sheet"></div>
++  <i class="pin left"></i><i class="pin right"></i><i class="pin left low"></i><i class="pin right low"></i>
++  <div id="portrait"><canvas width="32" height="32"></canvas></div>
++  <div id="about"><h2></h2><p></p></div>
++</div>
++<button id="menu"><i></i><i></i><i></i><i></i><i></i><i></i><span>Menu</span></button>
++<img id="hand" data-picture="cursor_main" alt="" hidden>
++<script src="look.js"></script>
++<script src="map.js"></script>
++</body>
++</html>
+diff --git a/Source/Android/app/src/main/assets/transfer/map.js b/Source/Android/app/src/main/assets/transfer/map.js
+new file mode 100644
+index 0000000..dac2e36
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/map.js
+@@ -0,0 +1,791 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++"use strict";
++
++// A map of the ranch, with everything where it is in the running game. The barn is at the top. The
++// pictures are the player's: Rumble World's if they were added, and the ranch's own otherwise.
++
++const $ = id => document.getElementById(id);
++const canvas = $("map");
++const context = canvas.getContext("2d", { alpha: false });
++
++const FRAME_MS = 33;
++const STATE_MS = 400;
++const PIECE = 6;              // How long a piece of fence is
++const GATE_Z = -78;           // Where the yard in front of the barn ends
++const BARN_Z = -86.4;
++const DEPTH = 0.877;          // North to south is drawn a little shorter than it is
++const MOCKUP_SCALE = 36.5;    // Pixels for one unit of the ranch, on a screen 1240 wide
++const SMALLEST_SCALE = 15;
++const FLYING_Y = 1.2;
++
++const TYPES = ["Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "???",
++  "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark"];
++const TYPE_COLORS = ["#9a9a78", "#b83028", "#8f78e0", "#9840a0", "#c2a04a", "#a08838", "#90a020", "#6a5494",
++  "#8c8cac", "#68a090", "#e87028", "#5080e8", "#58a840", "#d0a800", "#e85080", "#58b0b0", "#6838e8", "#604838"];
++
++const THEMES = {
++  normal: {
++    field: "#7d5c33", fieldRow: "#8a673a", grass: ["#4fb04a", "#3a9a45"], stripe: "#ffffff0e", band: "#0066330d",
++    path: "#a87f49", pathEdge: "#8a6436", rail: "#ffffff", railShade: "#bcc3cb", post: "#f4f6f8", postEdge: "#9aa3ad",
++    shadow: "#00331f52", farShadow: "#00331f33", roof: ["#4a6a96", "#33507a"], roofLine: "#27406399", cone: "255,247,176"
++  },
++  holiday: {
++    field: "#c6d9ee", fieldRow: "#b6cce5", grass: ["#eef6ff", "#dcebfb"], stripe: "#ffffff30", band: "#a9c8e812",
++    path: "#cbb79e", pathEdge: "#f7fbff", rail: "#a87848", railShade: "#7d5530", post: "#a6774a", postEdge: "#6f4a28",
++    shadow: "#4d75a36b", farShadow: "#4d75a347", roof: ["#b9d0ea", "#9dbadb"], roofLine: "#eef6ffd9", cone: "255,226,122"
++  }
++};
++const BULBS = ["#ff4b4b", "#ffd23f", "#3fb6ff", "#4fd06a"];
++
++let theme = THEMES.normal;
++let isHoliday = false;
++let layout = 0;
++let fences = [], stakes = [];
++let pasture = null;           // { left, right, bottom }, in the ranch's units
++let map = { pokemon: [] };
++let pictures = null;          // Where each Pokémon is on Rumble World's sheet
++let sheet = null;
++const own = new Map();        // The ranch's own pictures
++const moves = new Map();      // What's known about how each Pokémon moves
++let scale = 1, dots = 1, unit = 1;
++let view = null;              // What's in the middle of the map
++let ground = null;            // The part of the map that doesn't move
++let pieces = {};              // Fences are drawn once and then copied
++let name = "";
++let tagWidth = 0;
++
++/** Always the same for the same place, so nothing jumps when it's drawn again. */
++const random = (x, z, salt = 0) => {
++  const value = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453;
++  return value - Math.floor(value);
++};
++
++const makeCanvas = (width, height) => {
++  const result = document.createElement("canvas");
++  result.width = Math.max(1, Math.ceil(width));
++  result.height = Math.max(1, Math.ceil(height));
++  return result;
++};
++
++const load = address => new Promise(resolve => {
++  const image = new Image();
++  image.onload = () => resolve(image);
++  image.onerror = () => resolve(null);
++  image.src = address;
++});
++
++// ------------------------------------------------------------------------------- pictures
++
++function getPicture(species, form) {
++  if (sheet) {
++    const found = pictures.icons[`${species}_${form}`] || pictures.icons[`${species}_0`];
++    if (found) {
++      const [index, left, top, right, bottom] = found;
++      return {
++        image: sheet, x: index % pictures.columns * pictures.size + left,
++        y: Math.floor(index / pictures.columns) * pictures.size + top, width: right - left, height: bottom - top
++      };
++    }
++  }
++  const pad = (number, size) => String(number).padStart(size, "0");
++  const key = `p${pad(species, 3)}_${pad(form, 2)}`;
++  if (!own.has(key)) {
++    own.set(key, null);
++    load(`art/${key}.png`).then(image => image ? own.set(key, image) : form &&
++      load(`art/p${pad(species, 3)}_00.png`).then(usual => own.set(key, usual)));
++  }
++  const image = own.get(key);
++  return image && { image, x: 0, y: 0, width: image.width, height: image.height };
++}
++
++// ------------------------------------------------------------------------------- the land
++
++function measure() {
++  canvas.width = Math.round(innerWidth * devicePixelRatio);
++  canvas.height = Math.round(innerHeight * devicePixelRatio);
++  unit = canvas.width / 1240;
++  const below = fences.filter(([, z]) => z > GATE_Z - 1);
++  const reach = north => north ? 0 : PIECE / 2;
++  pasture = below.length ? {
++    left: Math.min(...below.map(([x, , north]) => x - reach(north))),
++    right: Math.max(...below.map(([x, , north]) => x + reach(north))),
++    bottom: Math.max(...below.map(([, z, north]) => z + (north ? PIECE / 2 : 0)))
++  } : { left: -12, right: 12, bottom: -66 };
++
++  // All of the ranch if it fits. A big one moves along with the camera instead.
++  const boardTop = $("board").getBoundingClientRect().top * devicePixelRatio;
++  const wide = canvas.width / (pasture.right - pasture.left + 10);
++  const high = (boardTop + 12 * unit) / ((pasture.bottom + 94) * DEPTH);
++  scale = Math.max(Math.min(wide, high, MOCKUP_SCALE * unit), SMALLEST_SCALE * unit);
++  const size = scale / unit / MOCKUP_SCALE;
++  dots = Math.max(1, Math.round((sheet ? 4 : 3) * Math.max(size, 0.55) * unit));
++  view = null;
++  ground = null;
++  pieces = {};
++}
++
++const pixelsX = x => (x - view.x) * scale + canvas.width / 2;
++const pixelsY = z => (z - view.z) * scale * DEPTH;
++
++/** Follows the Pokémon in focus, but never past the edge of the ranch. */
++function moveView() {
++  const boardTop = $("board").getBoundingClientRect().top * devicePixelRatio + 12 * unit;
++  const focus = map.pokemon.find(pokemon => pokemon[7]);
++  const half = canvas.width / 2 / scale, depth = boardTop / scale / DEPTH;
++  const clamp = (value, low, high) => low > high ? (low + high) / 2 : Math.min(Math.max(value, low), high);
++  const goal = {
++    x: clamp(focus ? focus[3] : 0, pasture.left - 5 + half, pasture.right + 5 - half),
++    z: clamp(focus ? focus[5] - depth / 2 : -94, -94, pasture.bottom - depth + 0.3)
++  };
++  if (pasture.bottom - depth < -94) goal.z = pasture.bottom + 0.3 - depth;
++  if (!view) view = goal;
++  view.x += (goal.x - view.x) * 0.08;
++  view.z += (goal.z - view.z) * 0.08;
++}
++
++function drawTuft(c, x, y, size) {
++  c.save();
++  c.translate(x, y);
++  c.scale(size, size);
++  c.fillStyle = isHoliday ? "#5f9c74" : "#3f9a3c";
++  c.fill(new Path2D("M0 2C-4 -6 -12 -8 -14 -7C-10 -3 -7 2 0 3C7 2 10 -3 14 -7C12 -8 4 -6 0 2Z"));
++  if (isHoliday) {
++    c.fillStyle = "#f4f9ff";
++    c.beginPath();
++    c.ellipse(0, 3, 15, 5, 0, 0, 7);
++    c.fill();
++  } else {
++    c.fillStyle = "#62bd4c";
++    c.fill(new Path2D("M0 2C-2 -8 0 -14 2 -15C4 -10 4 -4 0 2Z"));
++  }
++  c.restore();
++}
++
++function drawMeadow(c, x, y, pick, size) {
++  if (isHoliday) {
++    if (pick < 0.3) {
++      c.fillStyle = "#c3d8ef80";
++      c.beginPath();
++      c.ellipse(x, y + 5 * size, 95 * size, 14 * size, 0, 0, 7);
++      c.fill();
++      c.fillStyle = "#f8fcffe6";
++      c.beginPath();
++      c.ellipse(x, y, 95 * size, 13 * size, 0, 0, 7);
++      c.fill();
++    }
++    return;
++  }
++  if (pick < 0.3) {
++    for (let i = 0; i < 3; i++) {
++      for (const [color, radius] of [["#f4fff0", 4.2], ["#ffd84d", 1.6]]) {
++        c.fillStyle = color;
++        c.beginPath();
++        c.arc(x + (i * 11 - 9) * size, y + i % 2 * 8 * size, radius * size, 0, 7);
++        c.fill();
++      }
++    }
++  } else {
++    c.strokeStyle = "#7ad165bf";
++    c.lineWidth = 3 * size;
++    c.lineCap = "round";
++    c.beginPath();
++    for (const lean of [-6, 0, 6]) {
++      c.moveTo(x, y);
++      c.lineTo(x + lean * size, y - (lean ? 11 : 14) * size);
++    }
++    c.stroke();
++  }
++}
++
++function drawWreath(c, x, y, radius) {
++  c.lineWidth = radius * 0.62;
++  c.strokeStyle = "#1f6b3d";
++  c.beginPath();
++  c.arc(x, y, radius, 0, 7);
++  c.stroke();
++  for (let i = 0; i < 14; i++) {
++    const angle = i * Math.PI / 7;
++    c.fillStyle = i % 2 ? "#3d9a5c" : "#2b8049";
++    c.beginPath();
++    c.ellipse(x + radius * Math.cos(angle), y + radius * Math.sin(angle), radius * 0.2, radius * 0.42, angle + 0.5, 0, 7);
++    c.fill();
++  }
++  c.fillStyle = "#ffd23f";
++  for (let i = 0; i < 5; i++) {
++    const angle = i * 1.2566 + 0.35;
++    c.beginPath();
++    c.arc(x + radius * Math.cos(angle), y + radius * Math.sin(angle), radius * 0.17, 0, 7);
++    c.fill();
++  }
++  c.save();
++  c.translate(x, y + radius);
++  c.scale(radius / 19, radius / 19);
++  c.fillStyle = "#e0312f";
++  c.fill(new Path2D("M0 0L-15 -9V9ZM0 0L15 -9V9ZM0 0L-9 19L-2 16ZM0 0L9 19L2 16Z"));
++  c.restore();
++}
++
++function drawBulb(c, x, y, index, radius) {
++  c.fillStyle = BULBS[index % 4];
++  c.globalAlpha = 0.28;
++  c.beginPath();
++  c.arc(x, y, radius * 2.3, 0, 7);
++  c.fill();
++  c.globalAlpha = 1;
++  c.beginPath();
++  c.arc(x, y, radius, 0, 7);
++  c.fill();
++}
++
++function drawBarn(c, x, y, s) {
++  const gradient = (top, bottom, colors) => {
++    const result = c.createLinearGradient(0, top, 0, bottom);
++    colors.forEach((color, i) => result.addColorStop(i, color));
++    return result;
++  };
++  const half = 230, back = -404;
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, half + 20, 20, 0, 0, 7);
++  c.fill();
++  c.fillStyle = gradient(back, -62, theme.roof);
++  c.fill(new Path2D(`M${-half - 14} -62Q0 -118 ${half + 14} -62V${back}H${-half - 14}Z`));
++  c.strokeStyle = theme.roofLine;
++  c.lineWidth = isHoliday ? 13 : 4;
++  for (let i = 1; i <= 9; i++)
++    c.stroke(new Path2D(`M${-half - 14} ${-62 - i * 34}Q0 ${-118 - i * 34} ${half + 14} ${-62 - i * 34}`));
++  c.fillStyle = "#a8402c";
++  c.fill(new Path2D(`M${-half} 0V-62Q0 -112 ${half} -62V0Z`));
++  c.strokeStyle = "#8a3020";
++  c.lineWidth = 3;
++  for (let i = 1; i < 5; i++) c.stroke(new Path2D(`M${-half} ${-i * 16}H${half}`));
++  c.strokeStyle = "#fff";
++  c.lineWidth = isHoliday ? 17 : 10;
++  c.lineCap = "round";
++  c.stroke(new Path2D(`M${-half - 14} -60Q0 -116 ${half + 14} -60`));
++  for (const [door, width] of [[-128, 96], [0, 84], [128, 96]]) {
++    const w = width / 2;
++    const shape = new Path2D(`M${door - w} 0V-34Q${door} -62 ${door + w} -34V0Z`);
++    c.fillStyle = door ? "#8c3322" : isHoliday ? "#ffcf6b" : "#3a1d14";
++    c.fill(shape);
++    c.lineWidth = 8;
++    c.lineCap = "butt";
++    c.stroke(shape);
++    c.lineWidth = 6;
++    if (door) c.stroke(new Path2D(`M${door - w} 0L${door + w} -36M${door + w} 0L${door - w} -36`));
++  }
++  if (isHoliday) {
++    for (let i = 0; i < 17; i++) {
++      const t = (i + 0.5) / 17;
++      const bx = (half + 14) * (2 * t - 1), by = -60 - 112 * t * (1 - t);
++      c.fillStyle = "#eaf5ff";
++      c.fill(new Path2D(`M${bx - 9} ${by + 5}h12l-6 ${10 + i * 7 % 13}z`));
++      drawBulb(c, bx + 13, by + 14, i, 6);
++    }
++    drawWreath(c, -128, -22, 22);
++    drawWreath(c, 128, -22, 22);
++  }
++  c.restore();
++}
++
++function drawTree(c, x, y, s, isLit) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, 88, 19, 0, 0, 7);
++  c.fill();
++  c.fillStyle = "#7a5230";
++  c.fillRect(-11, -28, 22, 30);
++  for (const [bottom, half, height] of [[-18, 80, 92], [-76, 64, 84], [-130, 47, 78]]) {
++    c.fillStyle = "#26784a";
++    c.strokeStyle = "#14532e";
++    c.lineWidth = 2;
++    const shape = new Path2D(`M0 ${bottom - height}L${half} ${bottom}Q${half * 0.75} ${bottom + 9} ${half * 0.5} ${bottom}` +
++      `T0 ${bottom + 2}T${-half * 0.5} ${bottom}T${-half} ${bottom}Z`);
++    c.fill(shape);
++    c.stroke(shape);
++    c.fillStyle = "#fff";
++    c.fill(new Path2D(`M0 ${bottom - height}L${half * 0.42} ${bottom - height * 0.58}Q${half * 0.2} ${bottom - height * 0.42} 0 ` +
++      `${bottom - height * 0.54}T${-half * 0.42} ${bottom - height * 0.58}Z`));
++  }
++  if (isLit) {
++    [[-52, -34], [-22, -26], [12, -30], [46, -38], [-36, -92], [0, -84], [33, -96], [-18, -146], [16, -142], [0, -56]]
++      .forEach(([bx, by], i) => drawBulb(c, bx, by, i, 7));
++    c.fillStyle = "#ffd23f";
++    c.fill(new Path2D("M0 -236l8 17 19 2 -14 13 4 19 -17 -9 -17 9 4 -19 -14 -13 19 -2z"));
++    for (const [px, py, w, h, paper, ribbon] of [[-74, 8, 36, 30, "#e0312f", "#ffd23f"], [38, 10, 42, 27, "#2f7fd6", "#fff"],
++      [-34, 16, 30, 22, "#f4f7fb", "#e0312f"], [4, 17, 28, 32, "#2b8f50", "#ffd23f"]]) {
++      c.fillStyle = paper;
++      c.fillRect(px, py - h, w, h);
++      c.fillStyle = ribbon;
++      c.fillRect(px + w / 2 - 2.5, py - h, 5, h);
++      c.fillRect(px, py - h / 2 - 2.5, w, 5);
++      c.beginPath();
++      c.ellipse(px + w / 2 - 6, py - h - 3, 6, 4, 0.5, 0, 7);
++      c.ellipse(px + w / 2 + 6, py - h - 3, 6, 4, -0.5, 0, 7);
++      c.fill();
++    }
++  }
++  c.restore();
++}
++
++function drawSnowman(c, x, y, s) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 3, 62, 15, 0, 0, 7);
++  c.fill();
++  c.strokeStyle = "#74502f";
++  c.lineWidth = 5;
++  c.lineCap = "round";
++  c.stroke(new Path2D("M-30 -72L-66 -98M-56 -91l-4 -15M-56 -91l-14 2M30 -72L64 -104M55 -95l14 3M55 -95l1 -15"));
++  for (const [by, radius] of [[-32, 38], [-80, 29], [-119, 22]]) {
++    const snow = c.createRadialGradient(-radius * 0.3, by - radius * 0.4, 0, 0, by, radius);
++    snow.addColorStop(0.5, "#fff");
++    snow.addColorStop(1, "#c3d6ec");
++    c.fillStyle = snow;
++    c.strokeStyle = "#a9c2de";
++    c.lineWidth = 2;
++    c.beginPath();
++    c.arc(0, by, radius, 0, 7);
++    c.fill();
++    c.stroke();
++  }
++  c.fillStyle = "#e0312f";
++  c.fill(new Path2D("M-23 -103Q0 -90 23 -103L22 -94Q0 -81 -22 -94ZM11 -94l15 34l-13 3l-9 -32z"));
++  c.fillStyle = "#ff8c2e";
++  c.fill(new Path2D("M0 -119l-21 6l20 2z"));
++  c.fillStyle = "#26323d";
++  for (const [ex, ey, radius] of [[-8, -123, 3], [8, -123, 3], [0, -76, 3], [0, -64, 3], [0, -38, 3.4]]) {
++    c.beginPath();
++    c.arc(ex, ey, radius, 0, 7);
++    c.fill();
++  }
++  c.fill(new Path2D("M-30 -141H30V-133H-30ZM-17 -138V-166H17V-138Z"));
++  c.fillStyle = "#e0312f";
++  c.fillRect(-17, -149, 34, 7);
++  c.fillStyle = "#fff";
++  c.fill(new Path2D("M-19 -165Q0 -177 19 -165Z"));
++  c.restore();
++}
++
++/** Everything that lies on the ground. It's a bit bigger than the screen, so it's rarely drawn again. */
++function drawGround() {
++  const isScrolling = (pasture.right - pasture.left + 10) * scale > canvas.width + 2 ||
++    (pasture.bottom + 94) * DEPTH * scale > canvas.height;
++  const edge = isScrolling ? Math.round(canvas.width / 4) : 0;
++  if (ground && ground.edge === edge && Math.abs(view.x - ground.x) * scale <= edge &&
++      Math.abs(view.z - ground.z) * scale * DEPTH <= edge && (edge || (view.x === ground.x && view.z === ground.z))) return;
++
++  const picture = ground && ground.edge === edge ? ground.picture : makeCanvas(canvas.width + edge * 2, canvas.height + edge * 2);
++  ground = { picture, edge, x: view.x, z: view.z };
++  const c = picture.getContext("2d", { alpha: false });
++  c.setTransform(1, 0, 0, 1, edge, edge);
++  const s = scale / MOCKUP_SCALE;
++  const width = picture.width, height = picture.height;
++  const left = view.x - (canvas.width / 2 + edge) / scale, right = view.x + (canvas.width / 2 + edge) / scale;
++  const top = view.z - edge / scale / DEPTH, bottom = view.z + (canvas.height + edge) / scale / DEPTH;
++
++  c.fillStyle = theme.field;
++  c.fillRect(-edge, -edge, width, height);
++  c.fillStyle = theme.fieldRow;
++  for (let z = Math.floor(top / 2) * 2; z < bottom; z += 2)
++    c.fillRect(-edge, pixelsY(z), width, scale * DEPTH);
++  const spots = stakes.length ? {
++    left: Math.min(...stakes.map(stake => stake[0])) - 3, right: Math.max(...stakes.map(stake => stake[0])) + 3,
++    bottom: Math.max(...stakes.map(stake => stake[1])) + 1
++  } : null;
++  if (spots) {
++    for (let z = GATE_Z + 1; z < Math.min(spots.bottom, bottom); z += 1.75) {
++      for (let x = spots.left + 1; x < spots.right; x += 1.75) {
++        if (x > left && x < right && z > top && (x < pasture.left - 0.6 || x > pasture.right + 0.6 || z > pasture.bottom + 0.7))
++          drawTuft(c, pixelsX(x), pixelsY(z), s);
++      }
++    }
++  }
++
++  // The pasture, and the yard of the barn above it
++  const lawn = new Path2D();
++  lawn.rect(pixelsX(pasture.left), pixelsY(GATE_Z), (pasture.right - pasture.left) * scale, pixelsY(pasture.bottom) - pixelsY(GATE_Z));
++  lawn.rect(pixelsX(-12), pixelsY(-108), 24 * scale, pixelsY(GATE_Z) - pixelsY(-108) + 1);
++  c.save();
++  c.clip(lawn);
++  const grass = c.createLinearGradient(0, pixelsY(-92), 0, pixelsY(pasture.bottom));
++  grass.addColorStop(0, theme.grass[0]);
++  grass.addColorStop(1, theme.grass[1]);
++  c.fillStyle = grass;
++  c.fillRect(-edge, -edge, width, height);
++  c.fillStyle = theme.stripe;
++  const stripe = 24 / 14;
++  for (let x = Math.floor(left / stripe / 2) * stripe * 2; x < right; x += stripe * 2)
++    c.fillRect(pixelsX(x), -edge, stripe * scale, height);
++  c.fillStyle = theme.band;
++  for (let z = Math.floor(top / 4) * 4; z < bottom; z += 4)
++    c.fillRect(-edge, pixelsY(z), width, 2 * scale * DEPTH);
++  const spacing = isHoliday ? 4 : 2.4;
++  for (let z = Math.floor(top / spacing) * spacing; z < bottom; z += spacing) {
++    for (let x = Math.floor(left / spacing) * spacing; x < right; x += spacing) {
++      if (z > -85 && random(x, z) < 0.62)
++        drawMeadow(c, pixelsX(x + random(x, z, 1) * spacing), pixelsY(z + random(x, z, 2) * spacing), random(x, z, 3), s);
++    }
++  }
++  const path = new Path2D();
++  [[-6.3, -80.3], [0, -81.9], [6.3, -80.3], [6.3, -82.3], [0, -84], [-6.3, -82.3]]
++    .forEach(([x, z], i) => path[i ? "lineTo" : "moveTo"](pixelsX(x), pixelsY(z)));
++  path.closePath();
++  c.lineJoin = "round";
++  c.lineWidth = (isHoliday ? 12 : 5) * s;
++  c.strokeStyle = theme.pathEdge;
++  c.stroke(path);
++  c.fillStyle = theme.path;
++  c.fill(path);
++  if (isHoliday) {
++    const glow = c.createRadialGradient(pixelsX(0), pixelsY(-86), 0, pixelsX(0), pixelsY(-86), 90 * s);
++    glow.addColorStop(0, "#fff3b0d0");
++    glow.addColorStop(1, "#fff3b000");
++    c.fillStyle = glow;
++    c.fillRect(pixelsX(0) - 90 * s, pixelsY(-86), 180 * s, 60 * s);
++  }
++  c.restore();
++  drawBarn(c, pixelsX(0), pixelsY(BARN_Z), s);
++  if (isHoliday) drawSnowman(c, pixelsX(-9.2), pixelsY(-80.6), s);
++}
++
++// ------------------------------------------------------------------------------ fences
++
++function drawPost(c, x, y, s) {
++  c.fillStyle = theme.post;
++  c.strokeStyle = theme.postEdge;
++  c.lineWidth = 1.5 * s;
++  c.beginPath();
++  c.roundRect(x - 7 * s, y - 40 * s, 14 * s, 44 * s, 2.5 * s);
++  c.fill();
++  c.stroke();
++  if (isHoliday) {
++    c.fillStyle = "#fff";
++    c.beginPath();
++    c.ellipse(x, y - 41 * s, 11 * s, 8 * s, 0, 0, 7);
++    c.fill();
++  }
++}
++
++/** Both kinds of piece, as a picture and the place in it that belongs on the ground. */
++function makePiece(isNorth) {
++  const s = scale / MOCKUP_SCALE;
++  const length = PIECE * scale * (isNorth ? DEPTH : 1);
++  const margin = 30 * s;
++  const x = isNorth ? margin : length / 2 + margin, y = isNorth ? length / 2 + 60 * s : 60 * s;
++  const picture = makeCanvas(isNorth ? margin * 2 : length + margin * 2, isNorth ? length + 100 * s : 100 * s);
++  const c = picture.getContext("2d");
++  if (isNorth) {
++    c.fillStyle = theme.farShadow;
++    c.fillRect(x - 8 * s, y - length / 2, 18 * s, length);
++    c.fillStyle = theme.railShade;
++    c.fillRect(x - 5 * s, y - length / 2 - 28 * s, 10 * s, length);
++    c.fillStyle = isHoliday ? "#fff" : theme.rail;
++    c.fillRect(x - 4 * s, y - length / 2 - 28 * s, (isHoliday ? 5 : 8) * s, length);
++    for (const at of [-0.5, 0, 0.5]) drawPost(c, x, y + at * length, s);
++    if (isHoliday) drawWreath(c, x, y - 18 * s, 17 * s);
++  } else {
++    const left = x - length / 2;
++    c.fillStyle = theme.farShadow;
++    c.fillRect(left, y - 3 * s, length, 13 * s);
++    for (const rail of [-30, -14]) {
++      c.fillStyle = theme.rail;
++      c.fillRect(left, y + rail * s, length, 9 * s);
++      c.fillStyle = theme.railShade;
++      c.fillRect(left, y + (rail + 6) * s, length, 4 * s);
++      if (isHoliday) {
++        c.fillStyle = "#fff";
++        c.fillRect(left, y + (rail - 3) * s, length, 6 * s);
++      }
++    }
++    for (const at of [-0.5, 0, 0.5]) drawPost(c, x + at * length, y, s);
++    if (isHoliday) {
++      for (const start of [0, 0.5]) {
++        const from = left + start * length, step = length / 2;
++        c.strokeStyle = "#2b8049";
++        c.lineWidth = 5 * s;
++        c.beginPath();
++        c.moveTo(from, y - 36 * s);
++        c.quadraticCurveTo(from + step / 2, y + 2 * s, from + step, y - 36 * s);
++        c.stroke();
++        for (let i = 1; i < 5; i++) {
++          const t = i / 5;
++          drawBulb(c, from + step * t, y + (-36 + 76 * t * (1 - t)) * s, i + start * 8, 5 * s);
++        }
++      }
++      drawWreath(c, x, y - 20 * s, 19 * s);
++    }
++  }
++  return { picture, x, y };
++}
++
++function makeStake() {
++  const s = scale / MOCKUP_SCALE;
++  const picture = makeCanvas(90 * s, 130 * s);
++  const c = picture.getContext("2d");
++  const x = 45 * s, y = 115 * s;
++  if (isHoliday) {
++    drawTree(c, x, y, s * 0.5, false);
++  } else {
++    c.fillStyle = theme.shadow;
++    c.fillRect(x - 6 * s, y - 3 * s, 14 * s, 6 * s);
++    c.fillStyle = "#b5752f";
++    c.fillRect(x - 5 * s, y - 22 * s, 10 * s, 23 * s);
++    c.fillStyle = "#d79a4e";
++    c.fillRect(x - 5 * s, y - 24 * s, 10 * s, 4 * s);
++  }
++  return { picture, x, y };
++}
++
++function drawPiece(kind, x, z) {
++  const piece = pieces[kind] || (pieces[kind] = kind === "stake" ? makeStake() : makePiece(kind === "north"));
++  const left = Math.round(pixelsX(x) - piece.x), top = Math.round(pixelsY(z) - piece.y);
++  if (left < canvas.width && top < canvas.height && left + piece.picture.width > 0 && top + piece.picture.height > 0)
++    context.drawImage(piece.picture, left, top);
++}
++
++// ----------------------------------------------------------------------------- Pokémon
++
++function drawPokemon(pokemon, now) {
++  const [id, species, form, x, y, z, heading, isFocused] = pokemon;
++  const picture = getPicture(species, form);
++  const left = pixelsX(x), top = pixelsY(z);
++  const width = (picture ? picture.width : 20) * dots, height = (picture ? picture.height : 20) * dots;
++  const up = y > FLYING_Y ? Math.round((y + 0.8) * 11 * scale / MOCKUP_SCALE) : 0;
++
++  let move = moves.get(id);
++  if (!move) moves.set(id, move = { x, z, movedAt: 0, isFlipped: false });
++  if (Math.hypot(x - move.x, z - move.z) > 0.01) {
++    move.x = x;
++    move.z = z;
++    move.movedAt = now;
++  }
++  move.seenAt = now;
++  // Almost facing the camera or away from it, it stays the way it was.
++  if (Math.abs(Math.sin(heading)) > 0.2) move.isFlipped = Math.sin(heading) > 0;
++  const isMoving = now - move.movedAt < 200;
++  const hop = Math.floor(now / (isMoving ? 130 : 480) + id % 7) % 2 ? dots : 0;
++
++  context.fillStyle = up ? theme.farShadow : theme.shadow;
++  context.beginPath();
++  context.ellipse(left, top, width * (up ? 0.29 : 0.36), width * 0.12, 0, 0, 7);
++  context.fill();
++  if (isFocused) {
++    for (const [color, line] of [["#fff", 10], ["#ff2a1f", 5]]) {
++      context.strokeStyle = color;
++      context.lineWidth = line * unit;
++      context.beginPath();
++      context.ellipse(left, top, Math.max(width * 0.62, 40 * unit), Math.max(width * 0.24, 16 * unit), 0, 0, 7);
++      context.stroke();
++    }
++  }
++  if (!picture) return;
++  const pictureTop = Math.round(top - height - up + 4 * unit) - hop;
++  context.save();
++  context.translate(Math.round(left), pictureTop);
++  if (move.isFlipped) context.scale(-1, 1);
++  context.drawImage(picture.image, picture.x, picture.y, picture.width, picture.height, -Math.round(width / 2), 0, width, height);
++  context.restore();
++  if (isFocused) showTag(left, pictureTop + hop);
++}
++
++function drawCamera([x, z, targetX, targetZ]) {
++  const left = pixelsX(x), top = pixelsY(z);
++  const angle = Math.atan2(pixelsY(targetZ) - top, pixelsX(targetX) - left);
++  const reach = 330 * unit, half = 0.42;
++  const light = context.createRadialGradient(left, top, 0, left, top, reach);
++  light.addColorStop(0, `rgba(${theme.cone},.75)`);
++  light.addColorStop(1, `rgba(${theme.cone},0)`);
++  context.fillStyle = light;
++  context.beginPath();
++  context.moveTo(left, top);
++  context.arc(left, top, reach, angle - half, angle + half);
++  context.fill();
++  return () => {
++    context.save();
++    context.translate(left, top);
++    context.scale(unit, unit);
++    context.fillStyle = "#fff";
++    context.strokeStyle = "#2b7fd6";
++    context.lineWidth = 6;
++    context.beginPath();
++    context.arc(0, 0, 25, 0, 7);
++    context.fill();
++    context.stroke();
++    context.fillStyle = "#2b7fd6";
++    context.fill(new Path2D("M-13 -7h6l3 -5h8l3 5h6v17h-26z"));
++    context.fillStyle = "#fff";
++    context.beginPath();
++    context.arc(0, 1, 5.5, 0, 7);
++    context.fill();
++    context.restore();
++  };
++}
++
++function showTag(x, y) {
++  const tag = $("tag");
++  if (!name) return;
++  if (tag.hidden) tag.hidden = false;
++  if (!tagWidth) tagWidth = tag.offsetWidth;
++  const left = Math.min(Math.max(x / devicePixelRatio - tagWidth / 2, 4), innerWidth - tagWidth - 4);
++  tag.style.transform = `translate(${left}px, ${Math.max(y / devicePixelRatio - tag.offsetHeight - innerWidth * 0.02, 4)}px)`;
++}
++
++const flakes = Array.from({ length: 110 }, (_, i) =>
++  ({ x: random(i, 1), y: random(i, 2), far: [1, 1, 1.7][i % 3], size: 2 + 3.5 * random(i, 3), phase: random(i, 4) * 6.28 }));
++
++function drawSnow(now) {
++  const t = now / 1000;
++  context.fillStyle = "#fffffff0";
++  context.strokeStyle = "#b4cbe4";
++  context.lineWidth = unit;
++  for (const { x, y, far, size, phase } of flakes) {
++    context.beginPath();
++    context.arc(x * canvas.width + 14 * unit * Math.sin(t + phase), (y * 1.1 + t * far * 0.1) % 1.1 * canvas.height - 10 * unit,
++      size * unit, 0, 7);
++    context.fill();
++    context.stroke();
++  }
++}
++
++// -------------------------------------------------------------------------------- frames
++
++function draw(now) {
++  moveView();
++  drawGround();
++  context.imageSmoothingEnabled = false;
++  context.drawImage(ground.picture, Math.round((ground.x - view.x) * scale) - ground.edge,
++    Math.round((ground.z - view.z) * scale * DEPTH) - ground.edge);
++
++  const marker = map.camera && drawCamera(map.camera);
++  const all = [
++    ...fences.map(([x, z, north]) => [z, () => drawPiece(north ? "north" : "along", x, z)]),
++    ...stakes.map(([x, z, north]) => [z, () => [-1.5, 1.5].forEach(at => drawPiece("stake", north ? x : x + at, north ? z + at : z))]),
++    ...map.pokemon.map(pokemon => [pokemon[5], () => drawPokemon(pokemon, now)])
++  ];
++  if (isHoliday) all.push([-81, () => drawTree(context, pixelsX(9.4), pixelsY(-81), scale / MOCKUP_SCALE, true)]);
++  const isFocused = map.pokemon.some(pokemon => pokemon[7]);
++  if (!isFocused || !name) $("tag").hidden = true;
++  all.sort((a, b) => a[0] - b[0]).forEach(([, show]) => show());
++  if (marker) marker();
++  if (isHoliday) drawSnow(now);
++
++  for (const [id, move] of moves)
++    if (move.seenAt !== now) moves.delete(id);
++}
++
++function readMap() {
++  const found = JSON.parse(RanchApp.getMap(layout));
++  map = found;
++  if (found.fences) {
++    ({ layout, fences, stakes } = found);
++    measure();
++  }
++}
++
++let lastState = "";
++
++/** The text that RanchState reads as well. */
++function readState() {
++  const text = RanchApp.getState();
++  if (text === lastState) return;
++  lastState = text;
++  const fields = text.split("\t");
++  const count = Number(fields[0]);
++  $("count").hidden = !(count >= 0);
++  $("count").lastElementChild.textContent = `${count} on the Ranch`;
++  const species = Number(fields[1]);
++  const [title, line] = $("about").children;
++  name = species ? fields.slice(11).join("\t") : "";
++  const gender = { M: "♂", F: "♀" }[fields[7]] || "";
++  title.replaceChildren(name ? name + gender : "No Pokémon in focus");
++  if (Number(fields[3]) && species) {
++    const level = document.createElement("small");
++    level.textContent = `Lv. ${fields[3]}`;
++    title.append(level);
++  }
++  line.replaceChildren();
++  if (species) {
++    for (const type of new Set([Number(fields[4]), Number(fields[5])])) {
++      if (!TYPES[type]) continue;
++      const badge = document.createElement("b");
++      badge.textContent = TYPES[type];
++      badge.style.background = TYPE_COLORS[type];
++      line.append(badge);
++    }
++    const owner = document.createElement("span");
++    owner.textContent = fields[8] === "1" ? "Brought by Hayley" : "Yours";
++    line.append(owner);
++  } else {
++    line.textContent = "Select one in the ranch to see it here";
++  }
++  $("tag").textContent = name;
++  tagWidth = 0;
++  shown = null;
++  species ? showPortrait(species, Number(fields[2])) : $("portrait").hidden = true;
++}
++
++let shown = null;
++let wanted = null;
++
++function showPortrait(species, form) {
++  wanted = [species, form];
++  const picture = getPicture(species, form);
++  $("portrait").hidden = false;
++  const small = $("portrait").firstElementChild;
++  small.width = 32;
++  if (!picture) return;
++  const c = small.getContext("2d");
++  c.drawImage(picture.image, picture.x, picture.y, picture.width, picture.height, Math.floor((32 - picture.width) / 2),
++    Math.floor((32 - picture.height) / 2), picture.width, picture.height);
++  // Whole steps of the screen's own pixels, so that every dot is the same size.
++  const step = Math.max(1, Math.floor(innerWidth * 0.092 * devicePixelRatio / Math.max(picture.width, picture.height, 22)));
++  small.style.width = small.style.height = `${32 * step / devicePixelRatio}px`;
++  shown = wanted;
++}
++
++let lastFrame = 0, lastRead = 0;
++
++function tick(now) {
++  requestAnimationFrame(tick);
++  if (now - lastFrame < FRAME_MS - 4) return;
++  lastFrame = now;
++  if (now - lastRead > STATE_MS) {
++    lastRead = now;
++    const wasHoliday = isHoliday;
++    isHoliday = RanchApp.isHoliday();
++    if (isHoliday !== wasHoliday) {
++      theme = isHoliday ? THEMES.holiday : THEMES.normal;
++      ground = null;
++      pieces = {};
++    }
++    readState();
++    if (wanted && shown !== wanted && name) showPortrait(...wanted);
++  }
++  readMap();
++  if (pasture) draw(now);
++}
++
++$("menu").onclick = () => RanchApp.openMenu();
++addEventListener("resize", measure);
++
++(async () => {
++  const response = await fetch("map/icons.json").catch(() => null);
++  if (response && response.ok) {
++    pictures = await response.json();
++    sheet = await load("map/icons.png");
++  }
++  await Look.ready;
++  document.body.hidden = false;
++  measure();
++  requestAnimationFrame(tick);
++})();
 diff --git a/Source/Android/app/src/main/assets/transfer/prompt.html b/Source/Android/app/src/main/assets/transfer/prompt.html
 new file mode 100644
 index 0000000..fa37514
@@ -1341,10 +2283,10 @@ index 0000000..de350de
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/settings.js b/Source/Android/app/src/main/assets/transfer/settings.js
 new file mode 100644
-index 0000000..a506d69
+index 0000000..8e93719
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/settings.js
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,168 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -1361,9 +2303,11 @@ index 0000000..a506d69
 +  { id: "fps", name: "Show FPS", choices: ON_OFF,
 +    help: "Shows the speed in a corner. The ranch runs at 30." },
 +  { id: "bottomScreen", name: "Bottom screen", choices: ON_OFF,
-+    help: "Shows the focused Pokémon and the menu on a second screen, and hides the menu on top." },
++    help: "Shows a live map of the ranch and the menu on a second screen, and hides the menu on top." },
 +  { id: "gen5", name: "Gen 5", choices: ON_OFF, note: NEXT_PLAY,
 +    help: "Keep this on if any Gen 5 Pokémon live in your ranch. The original game doesn't know them." },
++  { id: "holiday", name: "Holidays", choices: [[0, "Off"], [1, "Auto"], [2, "Always"]], note: NEXT_PLAY,
++    help: "Snow, lights and a tree on the ranch. Auto turns them on in December. Your save stays as it is." },
 +  { id: "skipHome", name: "Skip home", choices: ON_OFF,
 +    help: "Skips the home screen and goes straight to the game when you open the app. Leave the game to get back here." },
 +  { id: "dualCore", name: "Dual Core", choices: ON_OFF, note: NEXT_PLAY,
@@ -2052,10 +2996,10 @@ index 0000000..dd6b551
 +  ($("choose").disabled ? $("close") : $("choose")).focus();
 +})();
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..4c2cd0c 100644
+index 2ead4b5..bef05c9 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-@@ -282,6 +282,55 @@ object NativeLibrary {
+@@ -282,6 +282,67 @@ object NativeLibrary {
      @JvmStatic
      external fun SetCacheDirectory(directory: String)
  
@@ -2092,6 +3036,18 @@ index 2ead4b5..4c2cd0c 100644
 +    /** What's happening on the ranch, separated by tabs. RanchState reads it. */
 +    @JvmStatic
 +    external fun GetRanchState(): String
++
++    /** Everything that a map of the ranch shows, as JSON. See RanchPanel::DescribeMap. */
++    @JvmStatic
++    external fun GetRanchMap(knownLayout: Long): String
++
++    /** The map is only kept up to date while it's showing. */
++    @JvmStatic
++    external fun SetRanchMapShowing(isShowing: Boolean)
++
++    /** Whether the running game has its holiday decorations. */
++    @JvmStatic
++    external fun IsRanchDecorated(): Boolean
 +
 +    /** Whether the game's pictures and fonts can be read. */
 +    @JvmStatic
@@ -2181,12 +3137,25 @@ index 8edd5bd..2eb5103 100644
      MAIN_OVERCLOCK_ENABLE(
          Settings.FILE_DOLPHIN,
          Settings.SECTION_INI_CORE,
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/IntSetting.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/IntSetting.kt
+index 1802357..77c3a78 100644
+--- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/IntSetting.kt
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/IntSetting.kt
+@@ -14,6 +14,8 @@ enum class IntSetting(
+     private val defaultValue: Int
+ ) : AbstractIntSetting {
+     // These entries have the same names and order as in C++, just for consistency.
++    /** 0: off, 1: in December, 2: always */
++    MAIN_RANCH_HOLIDAY(Settings.FILE_DOLPHIN, Settings.SECTION_INI_CORE, "RanchHoliday", 1),
+     MAIN_CPU_CORE(
+         Settings.FILE_DOLPHIN,
+         Settings.SECTION_INI_CORE,
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..1f65920
+index 0000000..6a46102
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,249 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -2201,7 +3170,10 @@ index 0000000..1f65920
 +import android.view.KeyEvent
 +import android.view.MotionEvent
 +import android.view.View
++import android.view.ViewGroup
 +import android.view.WindowManager
++import android.webkit.JavascriptInterface
++import android.webkit.WebView
 +import androidx.core.view.WindowCompat
 +import androidx.core.view.WindowInsetsCompat
 +import androidx.core.view.WindowInsetsControllerCompat
@@ -2289,6 +3261,10 @@ index 0000000..1f65920
 +    private class Panel(private val owner: Activity, display: Display) :
 +        Presentation(owner, display, R.style.Theme_Dolphin_Main) {
 +        private val handler = Handler(Looper.getMainLooper())
++
++        /** On top of the menu, and made once the game's pictures for it are there. */
++        private var map: WebView? = null
++        private var isMapWanted = true
 +        private val refresh = object : Runnable {
 +            override fun run() {
 +                showState()
@@ -2309,6 +3285,7 @@ index 0000000..1f65920
 +                        NativeLibrary.PressRanchButton(index)
 +                }
 +            }
++            findViewById<View>(R.id.ranch_selected).setOnClickListener { wantMap(true) }
 +            window?.let {
 +                // Touches still reach the panel, but keys stay with the game's window.
 +                it.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -2331,7 +3308,57 @@ index 0000000..1f65920
 +        override fun onStop() {
 +            handler.removeCallbacks(refresh)
 +            NativeLibrary.SetRanchPanelShowing(false)
++            NativeLibrary.SetRanchMapShowing(false)
++            map?.let {
++                (it.parent as? ViewGroup)?.removeView(it)
++                it.destroy()
++            }
++            map = null
 +            super.onStop()
++        }
++
++        private fun wantMap(isWanted: Boolean) {
++            isMapWanted = isWanted
++            showMap()
++        }
++
++        /** The menu takes over again whenever there's no ranch to show. */
++        private fun showMap() {
++            val isShowing = isMapWanted && RanchArt.isReady && TransferArt.isLookReady(context)
++            if (isShowing && map == null) {
++                map = TransferPage.create(context, MapBridge()).also {
++                    it.setBackgroundColor(context.getColor(R.color.ranch_field))
++                    addContentView(
++                        it, ViewGroup.LayoutParams(
++                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
++                        )
++                    )
++                    it.loadUrl(TransferPage.MAP)
++                }
++            }
++            val page = map ?: return
++            if ((page.visibility == View.VISIBLE) != isShowing) {
++                page.visibility = if (isShowing) View.VISIBLE else View.GONE
++                if (isShowing) page.onResume() else page.onPause()
++            }
++            NativeLibrary.SetRanchMapShowing(isShowing)
++        }
++
++        /** What the map can ask for. These run on a thread of their own. */
++        private inner class MapBridge {
++            @JavascriptInterface
++            fun getMap(knownLayout: Double): String = NativeLibrary.GetRanchMap(knownLayout.toLong())
++
++            @JavascriptInterface
++            fun getState(): String = NativeLibrary.GetRanchState()
++
++            @JavascriptInterface
++            fun isHoliday(): Boolean = NativeLibrary.IsRanchDecorated()
++
++            @JavascriptInterface
++            fun openMenu() {
++                handler.post { wantMap(false) }
++            }
 +        }
 +
 +        private fun showState() {
@@ -2340,6 +3367,7 @@ index 0000000..1f65920
 +                findViewById<View>(R.id.ranch_selected).invalidate()
 +                MENU_BUTTONS.forEach { (id, _) -> findViewById<View>(id).invalidate() }
 +            }
++            showMap()
 +
 +            val state = RanchState.read()
 +            findViewById<RanchCard>(R.id.ranch_selected).show(state)
@@ -2379,7 +3407,7 @@ index 0000000..1f65920
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/Gen5Builder.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/Gen5Builder.kt
 new file mode 100644
-index 0000000..c48c712
+index 0000000..c6fc5fe
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/Gen5Builder.kt
 @@ -0,0 +1,201 @@
@@ -2559,7 +3587,7 @@ index 0000000..c48c712
 +                return app.getString(R.string.make_gen5_bad_game)
 +            return python(app).getModule(MODULE).callAttr(
 +                "make", contents.path, blast, world, cries, RanchGame.getGen5Directory(app).path,
-+                File(work, "text").path, newListener
++                File(work, "text").path, MapIcons.getDirectory(app).path, newListener
 +            ).toString()
 +        } finally {
 +            contents.deleteRecursively()
@@ -2567,7 +3595,7 @@ index 0000000..c48c712
 +    }
 +
 +    @Synchronized
-+    private fun python(app: Context): Python {
++    fun python(app: Context): Python {
 +        if (!Python.isStarted())
 +            Python.start(AndroidPlatform(app))
 +        return Python.getInstance()
@@ -2793,6 +3821,55 @@ index 0000000..aa0c646
 +        }
 +    }
 +}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/MapIcons.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/MapIcons.kt
+new file mode 100644
+index 0000000..14d999a
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/MapIcons.kt
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.content.Context
++import android.net.Uri
++import java.io.File
++import java.io.IOException
++import org.dolphinemu.dolphinemu.R
++import org.dolphinemu.dolphinemu.utils.Log
++
++/**
++ * The pictures for the map on the second screen, from the player's own Pokémon Rumble World. It has
++ * one for every Pokémon, in the style of the ranch. Without them, the map uses the ranch's pictures.
++ */
++object MapIcons {
++    /** The message is for the player. */
++    class ProblemException(message: String) : IOException(message)
++
++    fun getDirectory(context: Context): File = File(context.filesDir, "ranch/map")
++
++    /** The list is written last, so everything else is there as well. */
++    fun areAdded(context: Context): Boolean = File(getDirectory(context), "icons.json").isFile
++
++    /** Takes a moment, so not for the main thread. */
++    @Throws(IOException::class)
++    fun import(context: Context, uri: Uri) {
++        val app = context.applicationContext
++        val dump = app.contentResolver.openFileDescriptor(uri, "r")
++            ?: throw IOException("Cannot open $uri")
++        val problem = dump.use {
++            try {
++                Gen5Builder.python(app).getModule("ranchgen5.app")
++                    .callAttr("save_icons", it.fd, getDirectory(app).path).toString()
++            } catch (e: Exception) {
++                Log.error("[MapIcons] Can't read the icons: $e")
++                app.getString(R.string.make_gen5_failed)
++            }
++        }
++        if (problem.isNotEmpty())
++            throw ProblemException(problem)
++    }
++}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchArt.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchArt.kt
 new file mode 100644
 index 0000000..94739a2
@@ -2982,10 +4059,10 @@ index 0000000..94739a2
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt
 new file mode 100644
-index 0000000..4e857a5
+index 0000000..dbfe74d
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchPanelViews.kt
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,400 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3012,6 +4089,7 @@ index 0000000..4e857a5
 +
 +private const val INK = 0xFF3A2210.toInt()
 +private const val INK_LEVEL = 0xFF964E0E.toInt()
++private const val MAP_LABEL = 0xFFFFD98A.toInt()
 +private const val TEXT_OUTLINE = 0xFF1E180E.toInt()
 +
 +/** The green backdrop of the game's help pages, put together from the same quarter of a ball. */
@@ -3272,6 +4350,10 @@ index 0000000..4e857a5
 +    }
 +
 +    private fun drawCount(canvas: Canvas, top: Float) {
++        RanchArt.drawText(
++            canvas, "< " + context.getString(R.string.ranch_open_map), RanchArt.Font.TITLE, dp(8f), top,
++            dp(14.5f), MAP_LABEL, outline = TEXT_OUTLINE
++        )
 +        val count = state?.count ?: return
 +        val text = context.getString(R.string.ranch_bottom_count, count)
 +        val size = dp(14.5f)
@@ -3383,10 +4465,10 @@ index 0000000..4e857a5
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchSettings.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchSettings.kt
 new file mode 100644
-index 0000000..9e31d8a
+index 0000000..bfab419
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchSettings.kt
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,87 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3433,6 +4515,7 @@ index 0000000..9e31d8a
 +        add("bottomScreen", isBottomScreenOn(context), true)
 +        if (RanchGame.canSwitchGen5(context))
 +            add("gen5", BooleanSetting.MAIN_RANCH_GEN5.boolean, true)
++        add("holiday", IntSetting.MAIN_RANCH_HOLIDAY.int, 1)
 +        add("skipHome", isHomeSkipped(context), false)
 +        add("dualCore", BooleanSetting.MAIN_CPU_THREAD.boolean, true)
 +        return all.toString()
@@ -3446,6 +4529,7 @@ index 0000000..9e31d8a
 +            "fps" -> save(BooleanSetting.GFX_SHOW_FPS, isOn)
 +            "bottomScreen" -> preferences(context).edit { putBoolean(BOTTOM_SCREEN, isOn) }
 +            "gen5" -> save(BooleanSetting.MAIN_RANCH_GEN5, isOn)
++            "holiday" -> save(IntSetting.MAIN_RANCH_HOLIDAY, value)
 +            "skipHome" -> setHomeSkipped(context, isOn)
 +            "dualCore" -> save(BooleanSetting.MAIN_CPU_THREAD, isOn)
 +        }
@@ -3801,10 +4885,10 @@ index 0000000..b19eea9
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt
 new file mode 100644
-index 0000000..6fa06b2
+index 0000000..09b9a3c
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferArt.kt
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,164 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3850,6 +4934,8 @@ index 0000000..6fa06b2
 +    private const val ROW_GAP = 2
 +
 +    fun getDirectory(context: Context): File = File(context.filesDir, "ranch/art")
++
++    fun isLookReady(context: Context): Boolean = isLookSaved(File(getDirectory(context), LOOK_INDEX))
 +
 +    /** Saves the pictures the first time, and again once the Gen 5 ones are there as well. */
 +    fun save(context: Context) {
@@ -4097,10 +5183,10 @@ index 0000000..05bd9f4
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPage.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPage.kt
 new file mode 100644
-index 0000000..0ead779
+index 0000000..efe7485
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPage.kt
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,102 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -4117,15 +5203,17 @@ index 0000000..0ead779
 +import java.io.IOException
 +import java.io.InputStream
 +
-+/** The pages that are drawn with the game's pictures: transfers and settings. They come from the app's assets, and the pictures from the game. */
++/** The pages that are drawn with the game's pictures: transfers, settings and the map. They come from the app's assets, and the pictures from the game. */
 +object TransferPage {
 +    /** Never looked up. It has to be https for the page to be allowed to calculate hashes. */
 +    private const val ORIGIN = "https://transfer.invalid/"
 +    const val TRANSFER = "${ORIGIN}index.html"
 +    const val PROMPT = "${ORIGIN}prompt.html"
 +    const val SETTINGS = "${ORIGIN}settings.html"
++    const val MAP = "${ORIGIN}map.html"
 +
 +    private val PICTURE_NAME = Regex("art/(p\\d{3}_\\d{2}\\.png|ui_[a-z0-9_]+\\.(png|json))")
++    private val MAP_ICONS = Regex("map/icons\\.(png|json)")
 +    private val PAGE_NAME = Regex("[a-z_]+\\.(html|js|css)")
 +
 +    private val DIRECTIONS = setOf("up", "down", "left", "right")
@@ -4174,6 +5262,9 @@ index 0000000..0ead779
 +                    !url.startsWith(ORIGIN) -> null
 +                    PICTURE_NAME.matches(name) ->
 +                        File(TransferArt.getDirectory(context), name.removePrefix("art/"))
++                            .takeIf { it.isFile }?.inputStream()
++                    MAP_ICONS.matches(name) ->
++                        File(MapIcons.getDirectory(context), name.removePrefix("map/"))
 +                            .takeIf { it.isFile }?.inputStream()
 +                    PAGE_NAME.matches(name) -> context.assets.open("transfer/$name")
 +                    else -> null
@@ -4396,10 +5487,10 @@ index 893d6a1..bbf1aaa 100644
                  activity
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/RanchActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/RanchActivity.kt
 new file mode 100644
-index 0000000..e26174e
+index 0000000..0b6aae1
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/RanchActivity.kt
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,303 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ui.main
@@ -4428,6 +5519,7 @@ index 0000000..e26174e
 +import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 +import org.dolphinemu.dolphinemu.features.settings.model.NativeConfig
 +import org.dolphinemu.dolphinemu.ranch.MakeGen5Activity
++import org.dolphinemu.dolphinemu.ranch.MapIcons
 +import org.dolphinemu.dolphinemu.ranch.RanchSettings
 +import org.dolphinemu.dolphinemu.ranch.RanchSettingsActivity
 +import org.dolphinemu.dolphinemu.ranch.TransferActivity
@@ -4462,6 +5554,12 @@ index 0000000..e26174e
 +                copyInBackground { RecompModule.importModule(applicationContext, uri) }
 +        }
 +
++    private val requestMapIcons =
++        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
++            if (uri != null)
++                copyInBackground { MapIcons.import(applicationContext, uri) }
++        }
++
 +    private val makeGen5 =
 +        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 +            if (result.resultCode == RESULT_OK)
@@ -4487,6 +5585,7 @@ index 0000000..e26174e
 +                makeGen5.launch(Intent(this, MakeGen5Activity::class.java))
 +            }
 +        }
++        binding.ranchMapIcons.setOnClickListener { requestMapIcons.launch(arrayOf("*/*")) }
 +        binding.ranchGen5.setOnClickListener {
 +            AfterDirectoryInitializationRunner().runWithLifecycle(this) { switchGen5() }
 +        }
@@ -4607,6 +5706,11 @@ index 0000000..e26174e
 +            if (canSwitchGen5) R.string.ranch_gen5_added else R.string.ranch_add_gen5
 +        )
 +        binding.ranchMakeGen5.isVisible = isSetUp && RanchGame.isOriginal(this)
++        binding.ranchMapIcons.isVisible = isSetUp
++        binding.ranchMapIcons.setText(
++            if (MapIcons.areAdded(this)) R.string.ranch_map_icons_added
++            else R.string.ranch_add_map_icons
++        )
 +        // The setting can only be read once the app's folders are ready.
 +        val isReady = DirectoryInitialization.areDolphinDirectoriesReady()
 +        binding.ranchGen5.isVisible = canSwitchGen5 && isReady
@@ -4626,6 +5730,7 @@ index 0000000..e26174e
 +        binding.ranchAddModule.isEnabled = !isCopying
 +        binding.ranchAddGen5.isEnabled = !isCopying
 +        binding.ranchMakeGen5.isEnabled = !isCopying
++        binding.ranchMapIcons.isEnabled = !isCopying
 +        binding.ranchGen5.isEnabled = !isCopying
 +        binding.ranchTransfer.isEnabled = !isCopying
 +        binding.ranchPlay.isEnabled = hasGame && !isCopying
@@ -4635,13 +5740,15 @@ index 0000000..e26174e
 +        isCopying = true
 +        refresh()
 +        thread {
-+            val error = try {
++            val error: String? = try {
 +                copy()
 +                null
++            } catch (e: MapIcons.ProblemException) {
++                e.message
 +            } catch (e: IOException) {
-+                describe(e)
++                getString(describe(e))
 +            } catch (_: SecurityException) {
-+                R.string.ranch_copy_failed
++                getString(R.string.ranch_copy_failed)
 +            }
 +            runOnUiThread {
 +                isCopying = false
@@ -4959,10 +6066,10 @@ index 0000000..463f6ff
 +"""Builds the Gen 5 files of the ranch from the player's own game dumps."""
 diff --git a/Source/Android/app/src/main/python/ranchgen5/app.py b/Source/Android/app/src/main/python/ranchgen5/app.py
 new file mode 100644
-index 0000000..5158582
+index 0000000..c952a32
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/app.py
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,64 @@
 +"""What the app calls. Nothing here raises: problems come back as text for the player."""
 +import traceback
 +
@@ -4986,7 +6093,24 @@ index 0000000..5158582
 +        return ["This file couldn't be read.", ""]
 +
 +
-+def make(contents, blast, world, cries, out, downloads, listener):
++def save_icons(file, folder):
++    """Puts all of Rumble World's icons in one picture, for the map. Returns what's wrong, or an empty
++    string."""
++    try:
++        if describe(file) != "rumble_world":
++            return "This is another game. Pokémon Rumble World is needed."
++        from .icons import save_sheet
++        from .dumps import Dump3DS
++        save_sheet(Dump3DS(file), folder)
++        return ""
++    except DumpError as error:
++        return str(error)
++    except Exception:
++        traceback.print_exc()
++        return UNEXPECTED
++
++
++def make(contents, blast, world, cries, out, downloads, map_icons, listener):
 +    """cries is -1 if there's no dump for them. The listener's update(done, stage) returns whether to
 +    carry on. Returns an empty string once the files are there, or after cancelling."""
 +    def progress(done, stage):
@@ -4996,6 +6120,7 @@ index 0000000..5158582
 +    try:
 +        from .build import build  # Takes a moment, so it's not at the top.
 +        build(contents, blast, world, None if cries < 0 else cries, out, downloads, progress)
++        save_icons(world, map_icons)  # The map has other pictures if this doesn't work.
 +        return ""
 +    except Cancelled:
 +        return ""
@@ -9900,16 +11025,19 @@ index 0000000..c93bf97
 +    return out
 diff --git a/Source/Android/app/src/main/python/ranchgen5/icons.py b/Source/Android/app/src/main/python/ranchgen5/icons.py
 new file mode 100644
-index 0000000..6919384
+index 0000000..0a48e6c
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/icons.py
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,110 @@
 +"""Gen 5 box icons and pictures for the Ranch, from Pokemon Rumble World's pokeicon/full images.
 +
 +Rumble World: pokeicon/full/N<dex>_<u|m|f>_<form>.arc.cx = LZH8 -> SARC -> one 32x32 RGBA5551
 +BFLIM stored rotated. Ranch: 640-byte TPL, 16-colour CI4 with an RGB5A3 palette, 32x32 pixel grid;
 +the image header gives the visible size (32x32 for icons, the sprite's own box for pictures).
 +"""
++import json
++import pathlib
++import re
 +import struct
 +
 +import numpy as np
@@ -9990,6 +11118,27 @@ index 0000000..6919384
 +    crop[:y1 - y0, :x1 - x0] = idx[y0:y1, x0:x1]
 +    pic = write_tpl(pic_template, pal, crop, int(x1 - x0), int(y1 - y0))
 +    return icon, pic
++
++
++def save_sheet(world, folder):
++    """Every species and form in one picture, and where each of them is. The list is written last, so
++    it's only there if the picture is complete."""
++    columns, size = 32, 32
++    found = sorted({(int(m[1]), int(m[2])) for m in
++                    (re.fullmatch(r"/pokeicon/full/N(\d{3})_[umf]_(\d{2})\.arc\.cx", name)
++                     for name in world.files) if m and 0 < int(m[1]) <= 649})
++    sheet = Image.new("RGBA", (columns * size, -(-len(found) // columns) * size))
++    places = {}
++    for i, (dex, form) in enumerate(found):
++        icon = Image.fromarray(rw_icon(world, dex, form)).convert("RGBA")
++        sheet.paste(icon, (i % columns * size, i // columns * size))
++        places[f"{dex}_{form}"] = [i, *icon.getbbox()]
++    folder = pathlib.Path(folder)
++    folder.mkdir(parents=True, exist_ok=True)
++    index = folder / "icons.json"
++    index.unlink(missing_ok=True)
++    sheet.save(folder / "icons.png")
++    index.write_text(json.dumps({"columns": columns, "size": size, "icons": places}))
 diff --git a/Source/Android/app/src/main/python/ranchgen5/mdl0.py b/Source/Android/app/src/main/python/ranchgen5/mdl0.py
 new file mode 100644
 index 0000000..0b38ed2
@@ -12894,10 +14043,10 @@ index 0000000..8a1818c
 +</FrameLayout>
 diff --git a/Source/Android/app/src/main/res/layout/activity_ranch.xml b/Source/Android/app/src/main/res/layout/activity_ranch.xml
 new file mode 100644
-index 0000000..34a903c
+index 0000000..84c5c49
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/layout/activity_ranch.xml
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,200 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
 +    xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -12989,6 +14138,14 @@ index 0000000..34a903c
 +                    android:layout_height="wrap_content"
 +                    android:layout_marginTop="8dp"
 +                    android:text="@string/make_gen5_title"/>
++
++                <com.google.android.material.button.MaterialButton
++                    android:id="@+id/ranch_map_icons"
++                    style="@style/Widget.Ranch.Button"
++                    android:layout_width="match_parent"
++                    android:layout_height="wrap_content"
++                    android:layout_marginTop="8dp"
++                    android:text="@string/ranch_add_map_icons"/>
 +            </LinearLayout>
 +
 +            <com.google.android.material.button.MaterialButton
@@ -13284,10 +14441,10 @@ index 0000000..8b2cb6e
 +</layer-list>
 diff --git a/Source/Android/app/src/main/res/values/ranch.xml b/Source/Android/app/src/main/res/values/ranch.xml
 new file mode 100644
-index 0000000..ca9c924
+index 0000000..adb18f8
 --- /dev/null
 +++ b/Source/Android/app/src/main/res/values/ranch.xml
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,192 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ranch_title" translatable="false">Ranch Recomp</string>
@@ -13298,6 +14455,8 @@ index 0000000..ca9c924
 +    <string name="ranch_module_added">✓  Recompiled game file added</string>
 +    <string name="ranch_add_gen5">Add another WAD (original or Gen 5)</string>
 +    <string name="ranch_gen5_added">✓  Original and Gen 5 WADs added</string>
++    <string name="ranch_add_map_icons">Add Rumble World for the map</string>
++    <string name="ranch_map_icons_added">✓  Map pictures added</string>
 +    <string name="ranch_transfer">Transfer</string>
 +    <string name="ranch_skip_home">Skip this screen and open the game</string>
 +    <string name="transfer_title">Transfer Pokémon</string>
@@ -13430,6 +14589,7 @@ index 0000000..ca9c924
 +    <string name="ranch_menu_album">Album</string>
 +    <string name="ranch_menu_photo">Photo</string>
 +    <string name="ranch_menu_call">Call</string>
++    <string name="ranch_open_map">Map</string>
 +    <string name="ranch_credit">Built on Dolphin and DolRecomp</string>
 +
 +    <color name="ranch_night">#123A4A</color>
@@ -13537,7 +14697,7 @@ index a15eb5c..2fe8526 100644
 +add_library(ranchgen5 SHARED RanchGen5/ranchgen5.c)
 +set_target_properties(ranchgen5 PROPERTIES C_VISIBILITY_PRESET hidden)
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..23bf45d 100644
+index a5048e0..75302aa 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -13549,10 +14709,11 @@ index a5048e0..23bf45d 100644
  #include <condition_variable>
  #include <cstdio>
  #include <cstdlib>
-@@ -36,15 +38,21 @@
+@@ -36,15 +38,22 @@
  #include "Core/Achievements/AchievementManager.h"
  #include "Core/Boot/Boot.h"
  #include "Core/Boot/BootManager.h"
++#include "Core/Cheats/RanchHoliday.h"
 +#include "Core/Cheats/RanchPanel.h"
  #include "Core/CommonTitles.h"
  #include "Core/ConfigLoaders/GameConfigLoader.h"
@@ -13571,7 +14732,7 @@ index a5048e0..23bf45d 100644
  #include "Core/PowerPC/JitInterface.h"
  #include "Core/PowerPC/PowerPC.h"
  #include "Core/State.h"
-@@ -55,6 +63,9 @@
+@@ -55,6 +64,9 @@
  #include "DiscIO/RiivolutionParser.h"
  #include "DiscIO/ScrubbedBlob.h"
  #include "DiscIO/Volume.h"
@@ -13581,7 +14742,7 @@ index a5048e0..23bf45d 100644
  
  #include "UICommon/GameFile.h"
  #include "UICommon/UICommon.h"
-@@ -72,6 +83,9 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
+@@ -72,6 +84,9 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
  
  ANativeWindow* s_surf;
  
@@ -13591,7 +14752,7 @@ index a5048e0..23bf45d 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +376,102 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +377,120 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -13649,6 +14810,24 @@ index a5048e0..23bf45d 100644
 +                                    static_cast<int>(state.mode), state.name));
 +}
 +
++JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchMap(
++    JNIEnv* env, jclass, jlong known_layout)
++{
++  return ToJString(env, RanchPanel::DescribeMap(static_cast<u32>(known_layout)));
++}
++
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetRanchMapShowing(
++    JNIEnv*, jclass, jboolean is_showing)
++{
++  RanchPanel::SetMapShowing(is_showing == JNI_TRUE);
++}
++
++JNIEXPORT jboolean JNICALL
++Java_org_dolphinemu_dolphinemu_NativeLibrary_IsRanchDecorated(JNIEnv*, jclass)
++{
++  return static_cast<jboolean>(RanchHoliday::IsDecorated());
++}
++
 +// Returns the width, the height and then the pixels as ARGB.
 +static jintArray ToPixelArray(JNIEnv* env, const std::shared_ptr<const RanchPanel::Image>& image)
 +{
@@ -13694,7 +14873,7 @@ index a5048e0..23bf45d 100644
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +656,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +675,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -13813,7 +14992,7 @@ index a5048e0..23bf45d 100644
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +788,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +807,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -14633,7 +15812,7 @@ index f08f826..910f0e1 100644
    return BootNANDTitle(system, wad.GetTMD().GetTitleId());
  }
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index f30654c..96ff19c 100644
+index f30654c..7f2f891 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -392,6 +392,8 @@ add_library(core
@@ -14654,16 +15833,29 @@ index f30654c..96ff19c 100644
    IOS/ES/TitleContents.cpp
    IOS/ES/TitleInformation.cpp
    IOS/ES/TitleManagement.cpp
-@@ -557,6 +561,8 @@ add_library(core
+@@ -557,6 +561,10 @@ add_library(core
    NetPlay/NetworkCaptureLogger.h
    Cheats/PatchEngine.cpp
    Cheats/PatchEngine.h
++  Cheats/RanchHoliday.cpp
++  Cheats/RanchHoliday.h
 +  Cheats/RanchPanel.cpp
 +  Cheats/RanchPanel.h
    PowerPC/BreakPoints.cpp
    PowerPC/BreakPoints.h
    PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp
-@@ -935,3 +941,13 @@ if(USE_RETRO_ACHIEVEMENTS)
+@@ -754,6 +762,10 @@ elseif(_M_ARM_64)
+   )
+ endif()
+ 
++# My Pokemon Ranch's scenery is packed with the same codec that the Gen 5 files are built with.
++target_sources(core PRIVATE ${CMAKE_SOURCE_DIR}/Source/Android/jni/RanchGen5/ranchgen5.c)
++target_include_directories(core PRIVATE ${CMAKE_SOURCE_DIR}/Source/Android/jni)
++
+ target_link_libraries(core
+ PUBLIC
+   audiocommon
+@@ -935,3 +947,13 @@ if(USE_RETRO_ACHIEVEMENTS)
      target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
    endif()
  endif()
@@ -14678,39 +15870,1482 @@ index f30654c..96ff19c 100644
 +  target_link_libraries(core PRIVATE recompcore_gxruntime_core)
 +endif()
 diff --git a/Source/Core/Core/Cheats/PatchEngine.cpp b/Source/Core/Core/Cheats/PatchEngine.cpp
-index 128301d..76e3fe1 100644
+index 128301d..a110d80 100644
 --- a/Source/Core/Core/Cheats/PatchEngine.cpp
 +++ b/Source/Core/Core/Cheats/PatchEngine.cpp
-@@ -26,6 +26,7 @@
+@@ -26,6 +26,8 @@
  #include "Core/Achievements/AchievementManager.h"
  #include "Core/Cheats/ActionReplay.h"
  #include "Core/Cheats/CheatCodes.h"
++#include "Core/Cheats/RanchHoliday.h"
 +#include "Core/Cheats/RanchPanel.h"
  #include "Core/Config/SessionSettings.h"
  #include "Core/Config/ConfigManager.h"
  #include "Core/Core.h"
-@@ -343,6 +344,7 @@ bool ApplyFramePatches(Core::System& system)
+@@ -343,6 +345,8 @@ bool ApplyFramePatches(Core::System& system)
      return false;
    }
  
 +  RanchPanel::Update(guard, SConfig::GetInstance().GetGameID());
++  RanchHoliday::Update(guard, SConfig::GetInstance().GetGameID());
    ApplyPatches(guard, s_on_frame);
    ApplyMemoryPatches(guard, s_on_frame_memory);
  
-@@ -355,6 +357,7 @@ bool ApplyFramePatches(Core::System& system)
+@@ -355,6 +359,8 @@ bool ApplyFramePatches(Core::System& system)
  
  void Shutdown()
  {
 +  RanchPanel::Reset();
++  RanchHoliday::Reset();
    s_on_frame.clear();
    ActionReplay::ApplyCodes({}, "", 0);
    Gecko::Shutdown();
+diff --git a/Source/Core/Core/Cheats/RanchHoliday.cpp b/Source/Core/Core/Cheats/RanchHoliday.cpp
+new file mode 100644
+index 0000000..9446f7c
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchHoliday.cpp
+@@ -0,0 +1,1380 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "Core/Cheats/RanchHoliday.h"
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <bit>
++#include <cmath>
++#include <cstdlib>
++#include <ctime>
++#include <functional>
++#include <map>
++#include <memory>
++#include <numbers>
++#include <random>
++#include <span>
++#include <string>
++#include <utility>
++
++#include <fmt/format.h>
++
++#include "Common/Logging/Log.h"
++#include "Common/Swap.h"
++#include "Core/Cheats/RanchPanel.h"
++#include "Core/Core.h"
++#include "Core/HW/Memmap.h"
++#include "Core/System.h"
++
++extern "C" {
++#include "RanchGen5/ranchgen5.h"
++}
++
++namespace RanchHoliday
++{
++const Config::Info<int> MAIN_RANCH_HOLIDAY{{Config::System::Main, "Core", "RanchHoliday"},
++                                           static_cast<int>(Mode::Auto)};
++
++namespace
++{
++constexpr float PI = std::numbers::pi_v<float>;
++
++struct Vec
++{
++  float x = 0, y = 0, z = 0;
++
++  Vec operator+(const Vec& b) const { return {x + b.x, y + b.y, z + b.z}; }
++  Vec operator-(const Vec& b) const { return {x - b.x, y - b.y, z - b.z}; }
++  Vec operator*(float b) const { return {x * b, y * b, z * b}; }
++  auto operator<=>(const Vec&) const = default;
++};
++
++float Dot(const Vec& a, const Vec& b)
++{
++  return a.x * b.x + a.y * b.y + a.z * b.z;
++}
++
++Vec Cross(const Vec& a, const Vec& b)
++{
++  return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
++}
++
++Vec Normalize(const Vec& a)
++{
++  const float length = std::sqrt(Dot(a, a));
++  return length > 1e-6f ? a * (1 / length) : Vec{0, 1, 0};
++}
++
++// Red, green and blue from 0 to 255. For a model that has a texture in place of colours, x and y
++// are a place on it.
++using Color = Vec;
++
++Color Mix(const Color& a, const Color& b, float t)
++{
++  return a + (b - a) * std::clamp(t, 0.0f, 1.0f);
++}
++
++u16 ToRGB565(const Color& color)
++{
++  const auto part = [](float value) { return static_cast<u32>(std::clamp(value, 0.0f, 255.0f)); };
++  return static_cast<u16>((part(color.x) >> 3) << 11 | (part(color.y) >> 2) << 5 |
++                          part(color.z) >> 3);
++}
++
++Color FromRGB565(u16 value)
++{
++  return {static_cast<float>((value >> 11) * 255 / 31),
++          static_cast<float>((value >> 5 & 63) * 255 / 63),
++          static_cast<float>((value & 31) * 255 / 31)};
++}
++
++constexpr Color SNOW{255, 255, 255};
++constexpr Color SNOW_SHADE{196, 216, 240};
++constexpr Color SNOW_EDGE{232, 242, 253};
++constexpr Color GARLAND{34, 112, 62};
++constexpr Color GARLAND_LIGHT{54, 146, 82};
++constexpr Color RED{214, 40, 44};
++constexpr Color COAL{36, 42, 54};
++constexpr Color BARK{104, 72, 44};
++constexpr std::array<Color, 4> BULBS{{{255, 60, 60}, {255, 208, 52}, {70, 180, 255}, {80, 220, 110}}};
++
++// ------------------------------------------------------------------------------------ Shapes
++
++struct Triangle
++{
++  std::array<Vec, 3> points;
++  Vec normal;
++  std::array<Color, 3> colors;
++};
++
++class Shape
++{
++public:
++  const std::vector<Triangle>& GetTriangles() const { return m_triangles; }
++
++  // The normal also says which side is the front.
++  void AddTriangle(Vec a, Vec b, Vec c, std::array<Color, 3> colors, const Vec& normal)
++  {
++    const Vec cross = Cross(b - a, c - a);
++    if (Dot(cross, cross) < 1e-12f)
++      return;
++    if (Dot(cross, normal) > 0)
++    {
++      std::swap(b, c);
++      std::swap(colors[1], colors[2]);
++    }
++    m_triangles.push_back({{a, b, c}, Normalize(normal), colors});
++  }
++
++  void AddTriangle(const Vec& a, const Vec& b, const Vec& c, const Color& color, const Vec& normal)
++  {
++    AddTriangle(a, b, c, {color, color, color}, normal);
++  }
++
++  void AddQuad(const Vec& a, const Vec& b, const Vec& c, const Vec& d, const Color& color,
++               const Vec& normal)
++  {
++    AddTriangle(a, b, c, color, normal);
++    AddTriangle(a, c, d, color, normal);
++  }
++
++  void AddBox(const Vec& lo, const Vec& hi, const Color& color, const Color& top)
++  {
++    AddQuad({lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, hi, {lo.x, hi.y, hi.z}, top, {0, 1, 0});
++    AddQuad({lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z}, hi, {lo.x, hi.y, hi.z}, color, {0, 0, 1});
++    AddQuad(lo, {hi.x, lo.y, lo.z}, {hi.x, hi.y, lo.z}, {lo.x, hi.y, lo.z}, color, {0, 0, -1});
++    AddQuad({hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, hi, {hi.x, hi.y, lo.z}, color, {1, 0, 0});
++    AddQuad(lo, {lo.x, lo.y, hi.z}, {lo.x, hi.y, hi.z}, {lo.x, hi.y, lo.z}, color, {-1, 0, 0});
++  }
++
++  void AddBox(const Vec& lo, const Vec& hi, const Color& color) { AddBox(lo, hi, color, color); }
++
++  // A light bulb, an eye or a berry
++  void AddGem(const Vec& center, float radius, const Color& color)
++  {
++    const std::array<Vec, 4> around{{{radius, 0, 0}, {0, 0, radius}, {-radius, 0, 0}, {0, 0, -radius}}};
++    for (size_t i = 0; i < around.size(); ++i)
++    {
++      const Vec a = around[i], b = around[(i + 1) % around.size()];
++      for (const float side : {1.0f, -1.0f})
++      {
++        const Vec tip{0, side * radius * 1.25f, 0};
++        AddTriangle(center + a, center + b, center + tip,
++                    side > 0 ? Mix(color, SNOW, 0.15f) : color, a + b + tip);
++      }
++    }
++  }
++
++  // Around the point (x, z). It comes to a tip if the radius at the end is 0.
++  void AddCone(const Vec& base, float end_y, float radius, float end_radius, int sides,
++               const Color& color, const Color& other, float turn = 0)
++  {
++    const float slope = std::abs(radius - end_radius) / std::max(0.01f, std::abs(end_y - base.y)) *
++                        (end_y > base.y ? 1 : -1);
++    for (int i = 0; i < sides; ++i)
++    {
++      const Vec a = OnCircle(i, sides, turn), b = OnCircle(i + 1, sides, turn);
++      const Vec end{base.x, end_y, base.z};
++      const Vec normal = a + b + Vec{0, slope, 0};
++      const Color& side_color = i % 2 ? color : other;
++      if (end_radius == 0)
++        AddTriangle(base + a * radius, base + b * radius, end, side_color, normal);
++      else
++        AddQuad(base + a * radius, base + b * radius, end + b * end_radius, end + a * end_radius,
++                side_color, normal);
++    }
++  }
++
++  void AddDisc(const Vec& center, float radius, int sides, const Color& color, float up,
++               float turn = 0)
++  {
++    for (int i = 0; i < sides; ++i)
++    {
++      AddTriangle(center, center + OnCircle(i, sides, turn) * radius,
++                  center + OnCircle(i + 1, sides, turn) * radius, color, {0, up, 0});
++    }
++  }
++
++  void AddSnowball(const Vec& center, float radius)
++  {
++    constexpr int SIDES = 12, RINGS = 8;
++    const auto point = [](int side, int ring) {
++      const float down = PI * ring / RINGS;
++      const Vec around = OnCircle(side, SIDES, 0) * std::sin(down);
++      return Vec{around.x, std::cos(down), around.z};
++    };
++    const auto shade = [](const Vec& p) { return Mix(SNOW_SHADE, SNOW, p.y * 0.75f + 0.62f); };
++    for (int side = 0; side < SIDES; ++side)
++    {
++      for (int ring = 0; ring < RINGS; ++ring)
++      {
++        const Vec a = point(side, ring), b = point(side + 1, ring), c = point(side + 1, ring + 1),
++                  d = point(side, ring + 1);
++        const Vec normal = a + b + c + d;
++        AddTriangle(center + a * radius, center + b * radius, center + c * radius,
++                    {shade(a), shade(b), shade(c)}, normal);
++        AddTriangle(center + a * radius, center + c * radius, center + d * radius,
++                    {shade(a), shade(c), shade(d)}, normal);
++      }
++    }
++  }
++
++  void AddTube(const std::vector<Vec>& path, float radius, int sides, const Color& color,
++               const Color& other)
++  {
++    std::vector<std::vector<Vec>> rings;
++    for (size_t i = 0; i < path.size(); ++i)
++    {
++      const Vec along = Normalize(path[std::min(i + 1, path.size() - 1)] - path[i ? i - 1 : 0]);
++      const Vec cross = Cross(along, {0, 0, 1});
++      const Vec u = Dot(cross, cross) > 0.01f ? Normalize(cross) : Vec{1, 0, 0};
++      const Vec v = Cross(along, u);
++      std::vector<Vec>& ring = rings.emplace_back();
++      for (int side = 0; side < sides; ++side)
++      {
++        const float angle = 2 * PI * side / sides;
++        ring.push_back(path[i] + (u * std::cos(angle) + v * std::sin(angle)) * radius);
++      }
++    }
++    for (size_t i = 0; i + 1 < rings.size(); ++i)
++    {
++      const Vec center = (path[i] + path[i + 1]) * 0.5f;
++      for (int side = 0; side < sides; ++side)
++      {
++        const int next = (side + 1) % sides;
++        const Vec &a = rings[i][side], &b = rings[i][next], &c = rings[i + 1][next],
++                  &d = rings[i + 1][side];
++        AddQuad(a, b, c, d, i % 2 ? color : other, (a + b + c + d) * 0.25f - center);
++      }
++    }
++  }
++
++  // Hangs on something, so it has no back. It looks along z, in the direction of front.
++  void AddWreath(const Vec& center, float radius, float front, int segments)
++  {
++    constexpr int SIDES = 4;
++    const float thickness = radius * 0.3f;
++    const auto point = [&](float around, float across) {
++      const float reach = radius + thickness * std::sin(across);
++      return center + Vec{reach * std::cos(around), reach * std::sin(around),
++                          front * thickness * std::cos(across)};
++    };
++    for (int i = 0; i < segments; ++i)
++    {
++      const float a = 2 * PI * i / segments, b = 2 * PI * (i + 1) / segments;
++      for (int side = 0; side < SIDES; ++side)
++      {
++        const float c = PI * (static_cast<float>(side) / SIDES - 0.5f);
++        const float d = PI * (static_cast<float>(side + 1) / SIDES - 0.5f);
++        const float around = (a + b) / 2, across = (c + d) / 2;
++        AddQuad(point(a, c), point(b, c), point(b, d), point(a, d),
++                (i + side) % 2 ? GARLAND : GARLAND_LIGHT,
++                {std::sin(across) * std::cos(around), std::sin(across) * std::sin(around),
++                 front * std::cos(across)});
++      }
++    }
++    for (int i = 0; i < 5; ++i)
++    {
++      const float angle = 2 * PI * i / 5 + 0.31f;
++      AddGem(center + Vec{radius * std::cos(angle), radius * std::sin(angle), front * thickness},
++             radius * 0.13f, {255, 206, 56});
++    }
++
++    const Vec knot = center + Vec{0, -radius, front * thickness * 1.25f};
++    const Vec normal{0, 0, front};
++    const float w = radius * 0.62f;
++    for (const float side : {-1.0f, 1.0f})
++    {
++      AddTriangle(knot, knot + Vec{side * w, w * 0.55f, 0}, knot + Vec{side * w, -w * 0.5f, 0},
++                  Color{224, 42, 40}, normal);
++      AddTriangle(knot, knot + Vec{side * w * 0.65f, -w * 1.5f, 0},
++                  knot + Vec{side * w * 0.15f, -w * 1.3f, 0}, Color{176, 24, 28}, normal);
++    }
++    AddGem(knot, radius * 0.17f, {255, 84, 76});
++  }
++
++  static Vec OnCircle(int i, int sides, float turn)
++  {
++    const float angle = 2 * PI * i / sides + turn;
++    return {std::cos(angle), 0, std::sin(angle)};
++  }
++
++private:
++  std::vector<Triangle> m_triangles;
++};
++
++void AddBarnDecorations(Shape* shape)
++{
++  // The front edge of the roof, and how far back and forward it goes.
++  constexpr std::array<Vec, 5> ROOF{
++      {{-6.45f, 2.78f, 0}, {-3.75f, 5.43f, 0}, {0, 6.74f, 0}, {3.75f, 5.43f, 0}, {6.45f, 2.78f, 0}}};
++  constexpr float BACK = -99.15f, FRONT = -86.72f, DEPTH = 0.26f;
++  const auto at = [](const Vec& p, float up, float z) { return Vec{p.x, p.y + up, z}; };
++
++  std::minstd_rand random(5);
++  std::uniform_real_distribution<float> icicle(0.2f, 0.5f);
++  int bulb = 0;
++  for (size_t i = 0; i + 1 < ROOF.size(); ++i)
++  {
++    const Vec &a = ROOF[i], &b = ROOF[i + 1];
++    shape->AddQuad(at(a, DEPTH, BACK), at(b, DEPTH, BACK), at(b, DEPTH, FRONT), at(a, DEPTH, FRONT),
++                   SNOW, {a.y - b.y, b.x - a.x, 0});
++    for (const auto& [z, normal] : {std::pair{FRONT, 1.0f}, std::pair{BACK, -1.0f}})
++    {
++      shape->AddQuad(at(a, 0, z), at(b, 0, z), at(b, DEPTH, z), at(a, DEPTH, z), SNOW_EDGE,
++                     {0, 0, normal});
++    }
++
++    const float length = std::hypot(b.x - a.x, b.y - a.y);
++    const int icicles = static_cast<int>(length / 0.42f);
++    for (int k = 0; k < icicles; ++k)
++    {
++      const Vec p = Mix(a, b, (k + 0.5f) / icicles);
++      shape->AddCone({p.x, p.y + 0.02f, -86.78f}, p.y - icicle(random), 0.07f, 0, 4,
++                     {206, 228, 250}, SNOW_EDGE);
++    }
++    const int bulbs = static_cast<int>(length / 0.6f);
++    for (int k = 0; k < bulbs; ++k)
++    {
++      const Vec p = Mix(a, b, static_cast<float>(k) / bulbs);
++      shape->AddGem({p.x * 0.97f, p.y - 0.3f, -86.66f}, 0.13f, BULBS[bulb++ % BULBS.size()]);
++    }
++  }
++  for (const Vec& end : {ROOF.front(), ROOF.back()})
++  {
++    shape->AddQuad(at(end, 0, BACK), at(end, 0, FRONT), at(end, DEPTH, FRONT), at(end, DEPTH, BACK),
++                   SNOW_EDGE, {end.x, 0, 0});
++  }
++
++  // One on each door, and one around the window
++  shape->AddWreath({-3.65f, 0.62f, -86.7f}, 0.62f, 1, 12);
++  shape->AddWreath({3.6f, 0.62f, -86.7f}, 0.62f, 1, 12);
++  shape->AddWreath({0, 4.5f, -86.72f}, 0.95f, 1, 16);
++}
++
++void AddTree(Shape* shape, const Vec& base)
++{
++  constexpr Color LEAVES{30, 104, 60}, LEAVES_LIGHT{42, 128, 76};
++  shape->AddCone(base - Vec{0, 0.4f, 0}, base.y + 1.1f, 0.32f, 0.28f, 7, BARK, {94, 62, 36});
++
++  struct Layer
++  {
++    float radius, bottom, top, turn;
++  };
++  constexpr std::array<Layer, 4> LAYERS{{{2.35f, 0.9f, 3.3f, 0},
++                                         {1.9f, 2.3f, 4.5f, 0.3f},
++                                         {1.35f, 3.6f, 5.6f, 0.6f},
++                                         {0.85f, 4.8f, 6.7f, 0.9f}}};
++  for (const Layer& layer : LAYERS)
++  {
++    constexpr int SIDES = 10;
++    constexpr float SNOWY = 0.6f;
++    const float height = layer.top - layer.bottom;
++    const Vec bottom = base + Vec{0, layer.bottom, 0};
++    shape->AddCone(bottom, base.y + layer.top, layer.radius, 0, SIDES, LEAVES, LEAVES_LIGHT,
++                   layer.turn);
++    shape->AddDisc(bottom, layer.radius, SIDES, {22, 78, 46}, -1, layer.turn);
++    shape->AddCone(base + Vec{0, layer.top - height * SNOWY + 0.03f, 0}, base.y + layer.top + 0.07f,
++                   layer.radius * SNOWY + 0.05f, 0, SIDES, SNOW, {226, 238, 252}, layer.turn);
++    const int bulbs = static_cast<int>(5 * layer.radius);
++    for (int i = 0; i < bulbs; ++i)
++    {
++      const float up = i % 2 ? 0.1f : 0.27f;
++      const Vec out = Shape::OnCircle(i, bulbs, layer.turn * 2) * (layer.radius * (1 - up) + 0.07f);
++      shape->AddGem(bottom + out + Vec{0, height * up, 0}, 0.15f, BULBS[i % BULBS.size()]);
++    }
++  }
++
++  const Vec star = base + Vec{0, 7.1f, 0};
++  const auto star_point = [&](int i) {
++    const float reach = i % 2 ? 0.23f : 0.55f;
++    return star + Vec{reach * std::sin(PI * i / 5), reach * std::cos(PI * i / 5), 0};
++  };
++  for (const float side : {1.0f, -1.0f})
++  {
++    for (int i = 0; i < 10; ++i)
++    {
++      shape->AddTriangle(star + Vec{0, 0, 0.16f * side}, star_point(i), star_point(i + 1),
++                         i % 2 ? Color{255, 214, 60} : Color{255, 188, 30}, {0, 0, side});
++    }
++  }
++
++  struct Present
++  {
++    float x, z, width, height;
++    Color paper, ribbon;
++  };
++  constexpr std::array<Present, 5> PRESENTS{
++      {{-1.9f, 1.5f, 0.85f, 0.7f, RED, {255, 214, 70}},
++       {-0.7f, 2.15f, 0.65f, 0.55f, {50, 120, 214}, SNOW},
++       {0.55f, 2.2f, 0.9f, 0.6f, {44, 140, 80}, {236, 60, 60}},
++       {1.8f, 1.4f, 0.7f, 0.95f, {250, 250, 252}, RED},
++       {0.1f, 2.75f, 0.5f, 0.4f, {255, 190, 50}, RED}}};
++  for (const Present& present : PRESENTS)
++  {
++    constexpr float RIBBON = 0.07f, OUT = 0.012f;
++    const Vec p = base + Vec{present.x, 0, present.z};
++    const float half = present.width / 2;
++    const float h = present.height;
++    shape->AddBox(p - Vec{half, 0, half}, p + Vec{half, h, half}, present.paper);
++    shape->AddBox(p - Vec{RIBBON, 0, half + OUT}, p + Vec{RIBBON, h + OUT, half + OUT},
++                  present.ribbon);
++    shape->AddBox(p - Vec{half + OUT, 0, RIBBON}, p + Vec{half + OUT, h + OUT, RIBBON},
++                  present.ribbon);
++    for (const float side : {-0.13f, 0.13f})
++      shape->AddGem(p + Vec{side, h + 0.1f, 0}, 0.12f, present.ribbon);
++  }
++}
++
++void AddSnowman(Shape* shape, const Vec& base)
++{
++  shape->AddSnowball(base + Vec{0, 0.85f, 0}, 1.0f);
++  shape->AddSnowball(base + Vec{0, 2.2f, 0}, 0.74f);
++  shape->AddSnowball(base + Vec{0, 3.22f, 0}, 0.52f);
++  for (const float side : {-1.0f, 1.0f})
++  {
++    shape->AddGem(base + Vec{side * 0.2f, 3.34f, 0.47f}, 0.065f, COAL);
++    shape->AddTube({base + Vec{side * 0.62f, 2.35f, 0}, base + Vec{side * 1.15f, 2.75f, 0.05f},
++                    base + Vec{side * 1.6f, 3.15f, 0.1f}},
++                   0.05f, 4, BARK, BARK);
++    shape->AddTube({base + Vec{side * 1.2f, 2.8f, 0.05f}, base + Vec{side * 1.5f, 2.75f, 0.15f}},
++                   0.035f, 4, BARK, BARK);
++  }
++  for (const auto& [y, z] : {std::pair{2.5f, 0.69f}, std::pair{2.2f, 0.75f}, std::pair{1.9f, 0.69f}})
++    shape->AddGem(base + Vec{0, y, z}, 0.075f, COAL);
++
++  // The nose
++  const Vec face = base + Vec{0, 3.2f, 0.48f};
++  for (int i = 0; i < 6; ++i)
++  {
++    const float a = 2 * PI * i / 6, b = 2 * PI * (i + 1) / 6;
++    shape->AddTriangle(face + Vec{std::cos(a), std::sin(a), 0} * 0.09f,
++                       face + Vec{std::cos(b), std::sin(b), 0} * 0.09f, face + Vec{0, -0.03f, 0.55f},
++                       i % 2 ? Color{255, 138, 36} : Color{240, 112, 20},
++                       {std::cos((a + b) / 2), std::sin((a + b) / 2), 0.2f});
++  }
++
++  std::vector<Vec> scarf;
++  for (int i = 0; i <= 12; ++i)
++    scarf.push_back(base + Vec{0, 2.82f, 0} + Shape::OnCircle(i, 12, 0) * 0.5f);
++  shape->AddTube(scarf, 0.13f, 5, RED, {250, 250, 252});
++  shape->AddBox(base + Vec{0.18f, 2.05f, 0.6f}, base + Vec{0.42f, 2.8f, 0.72f}, RED);
++
++  // The hat
++  constexpr Color SHINE{46, 54, 68};
++  shape->AddCone(base + Vec{0, 3.58f, 0}, base.y + 3.64f, 0.62f, 0.62f, 12, COAL, COAL);
++  shape->AddDisc(base + Vec{0, 3.64f, 0}, 0.62f, 12, {52, 60, 76}, 1);
++  shape->AddCone(base + Vec{0, 3.64f, 0}, base.y + 3.8f, 0.4f, 0.4f, 12, RED, RED);
++  shape->AddCone(base + Vec{0, 3.8f, 0}, base.y + 4.35f, 0.39f, 0.41f, 12, COAL, SHINE);
++  shape->AddDisc(base + Vec{0, 4.35f, 0}, 0.41f, 12, SNOW, 1);
++}
++
++// One piece of fence goes from -3 to 3, with a post at both ends and in the middle. The ends are
++// shared with the next piece.
++Shape MakeFenceDecorations()
++{
++  Shape shape;
++  for (const auto& [a, b] : {std::pair{-2.9f, -0.1f}, std::pair{0.1f, 2.9f}})
++  {
++    for (const float y : {1.0f, 0.5f})
++      shape.AddBox({a, y, -0.085f}, {b, y + 0.075f, 0.085f}, SNOW_EDGE, SNOW);
++  }
++  for (const float x : {-2.93f, 0.0f, 2.93f})
++  {
++    const float w = x == 0 ? 0.14f : 0.07f;
++    shape.AddBox({x - w, 1.1f, -0.14f}, {x + w, 1.17f, 0.14f}, SNOW_EDGE, SNOW);
++    shape.AddCone({x, 1.17f, 0}, 1.215f, x == 0 ? 0.16f : 0.08f, 0, 4, SNOW, SNOW, PI / 4);
++  }
++  for (const float side : {1.0f, -1.0f})
++  {
++    for (const float start : {-3.0f, 0.0f})
++    {
++      constexpr int PIECES = 8;
++      std::vector<Vec> garland;
++      for (int i = 0; i <= PIECES; ++i)
++      {
++        const float t = static_cast<float>(i) / PIECES;
++        garland.push_back({start + 3 * t, 1.0f - 1.5f * t * (1 - t), side * 0.13f});
++      }
++      shape.AddTube(garland, 0.055f, 3, GARLAND, GARLAND_LIGHT);
++      for (int i = 1; i < PIECES; ++i)
++      {
++        shape.AddGem({garland[i].x, garland[i].y - 0.07f, side * 0.169f}, 0.075f,
++                     BULBS[(i + (start == 0)) % BULBS.size()]);
++      }
++    }
++    shape.AddWreath({0, 0.72f, side * 0.11f}, 0.3f, side, 10);
++  }
++  return shape;
++}
++
++// The stakes around the next part of the ranch become trees. Their texture is replaced by these
++// colours.
++constexpr std::array<Color, 6> PINE_COLORS{
++    {{34, 100, 62}, {48, 128, 80}, {255, 255, 255}, {214, 229, 247}, {112, 78, 48}, {90, 62, 38}}};
++
++Shape MakePines()
++{
++  constexpr std::array<Color, 6> ON_TEXTURE{{{0.125f, 0.25f, 0},
++                                             {0.375f, 0.25f, 0},
++                                             {0.625f, 0.25f, 0},
++                                             {0.875f, 0.25f, 0},
++                                             {0.25f, 0.75f, 0},
++                                             {0.75f, 0.75f, 0}}};
++  struct Layer
++  {
++    float radius, bottom, top, turn;
++  };
++  constexpr std::array<Layer, 3> LAYERS{
++      {{0.95f, 0.12f, 0.56f, 0}, {0.74f, 0.36f, 0.78f, 0.4f}, {0.5f, 0.6f, 1.0f, 0.8f}}};
++
++  Shape shape;
++  constexpr float GROUND = -0.9f;
++  for (const auto& [x, height] : {std::pair{1.52f, 3.3f}, std::pair{-1.5f, 2.5f}})
++  {
++    shape.AddCone({x, GROUND - 0.3f, 0}, GROUND + 0.5f, 0.13f * height / 3, 0.12f, 5, ON_TEXTURE[4],
++                  ON_TEXTURE[5]);
++    for (const Layer& layer : LAYERS)
++    {
++      const float radius = layer.radius * height / 3.1f;
++      const Vec bottom{x, GROUND + height * layer.bottom, 0};
++      const float top = GROUND + height * layer.top;
++      const float middle = (bottom.y + top) / 2;
++      shape.AddCone(bottom, top, radius, 0, 7, ON_TEXTURE[0], ON_TEXTURE[1], layer.turn);
++      shape.AddDisc(bottom, radius, 7, ON_TEXTURE[0], -1, layer.turn);
++      shape.AddCone({x, middle + 0.02f, 0}, top + 0.04f, radius / 2 + 0.03f, 0, 7, ON_TEXTURE[2],
++                    ON_TEXTURE[3], layer.turn);
++    }
++  }
++  return shape;
++}
++
++// ------------------------------------------------------------------------------ Falling snow
++
++// Every flake has six corners in the model, after a corner that nothing uses. That one is never
++// changed, so it's how the flakes are found in the running game.
++constexpr int FLAKES = 600;
++constexpr int FLAKE_CORNERS = 6;
++constexpr Vec FLAKES_MARK{77731.25f, -51413.5f, 90217.75f};
++// The snow falls in a box around what the camera looks at.
++constexpr Vec SNOW_BOX{46, 15, 46};
++constexpr float SNOW_GROUND = -1.2f;
++constexpr Vec SNOW_CENTER{0, 0, -74};
++
++struct Flake
++{
++  Vec start;
++  float size;
++  float speed;
++  float phase;
++};
++
++const std::vector<Flake>& GetFlakes()
++{
++  static const std::vector<Flake> flakes = [] {
++    std::minstd_rand random(24);
++    std::uniform_real_distribution<float> any(0, 1);
++    std::vector<Flake> result(FLAKES);
++    for (Flake& flake : result)
++    {
++      flake.start = {any(random) * SNOW_BOX.x, any(random) * SNOW_BOX.y, any(random) * SNOW_BOX.z};
++      flake.size = 0.035f + 0.045f * any(random);
++      flake.speed = 1.1f + 0.8f * any(random);
++      flake.phase = any(random) * 2 * PI;
++    }
++    return result;
++  }();
++  return flakes;
++}
++
++std::array<Vec, FLAKE_CORNERS> GetFlakeCorners(const Flake& flake, const Vec& center, float seconds)
++{
++  const auto wrap = [](float value, float low, float size) {
++    return low + value - low - size * std::floor((value - low) / size);
++  };
++  const Vec p{
++      wrap(flake.start.x + 0.35f * seconds + 0.35f * std::sin(seconds * 1.3f + flake.phase),
++           center.x - SNOW_BOX.x / 2, SNOW_BOX.x),
++      wrap(flake.start.y - flake.speed * seconds, SNOW_GROUND, SNOW_BOX.y),
++      wrap(flake.start.z + 0.3f * std::sin(seconds + flake.phase * 2), center.z - SNOW_BOX.z / 2,
++           SNOW_BOX.z)};
++  const float s = flake.size;
++  return {{p + Vec{0, s, 0}, p + Vec{0, -s, 0}, p + Vec{s, 0, 0}, p + Vec{0, 0, s}, p + Vec{-s, 0, 0},
++           p + Vec{0, 0, -s}}};
++}
++
++// --------------------------------------------------------------------------- Scenery files
++
++// Reads and changes a BRRES file in place. Offsets in it count from different places, so anything
++// new goes at the end, and what pointed at the old data points there instead.
++class Scenery
++{
++public:
++  explicit Scenery(std::vector<u8> data) : m_data(std::move(data)) {}
++
++  std::vector<u8>& GetData() { return m_data; }
++
++  u32 Read32(size_t at) const
++  {
++    return at + 4 <= m_data.size() ? Common::swap32(&m_data[at]) : 0;
++  }
++  u16 Read16(size_t at) const
++  {
++    return at + 2 <= m_data.size() ? Common::swap16(&m_data[at]) : 0;
++  }
++  float ReadFloat(size_t at) const { return std::bit_cast<float>(Read32(at)); }
++  size_t Follow(size_t from, size_t field) const
++  {
++    return from + static_cast<s32>(Read32(from + field));
++  }
++
++  void Write16(size_t at, u32 value)
++  {
++    if (at + 2 > m_data.size())
++      return;
++    m_data[at] = static_cast<u8>(value >> 8);
++    m_data[at + 1] = static_cast<u8>(value);
++  }
++  void Write32(size_t at, size_t value)
++  {
++    Write16(at, static_cast<u32>(value >> 16) & 0xFFFF);
++    Write16(at + 2, static_cast<u32>(value) & 0xFFFF);
++  }
++  void WriteFloat(size_t at, float value) { Write32(at, std::bit_cast<u32>(value)); }
++
++  // The entries of a list, with their names.
++  std::vector<std::pair<std::string, size_t>> List(size_t group) const
++  {
++    std::vector<std::pair<std::string, size_t>> result;
++    const u32 count = std::min<u32>(Read32(group + 4), 0x400);
++    for (u32 i = 1; i <= count; ++i)
++    {
++      const size_t entry = group + 8 + i * 16;
++      std::string name;
++      for (size_t at = group + Read32(entry + 8); at < m_data.size() && m_data[at]; ++at)
++        name += static_cast<char>(m_data[at]);
++      result.emplace_back(std::move(name), group + static_cast<s32>(Read32(entry + 12)));
++    }
++    return result;
++  }
++
++  std::optional<size_t> Find(std::string_view folder, std::string_view name) const
++  {
++    for (const auto& [folder_name, group] : List(Read16(12) + 8))
++    {
++      if (!folder_name.starts_with(folder))
++        continue;
++      for (const auto& [file_name, file] : List(group))
++      {
++        if (file_name == name)
++          return file;
++      }
++    }
++    return std::nullopt;
++  }
++
++  size_t Append(std::span<const u8> data)
++  {
++    Align();
++    const size_t at = m_data.size();
++    m_data.insert(m_data.end(), data.begin(), data.end());
++    return at;
++  }
++
++  // Ends the file properly.
++  void Finish()
++  {
++    Align();
++    Write32(8, m_data.size());
++  }
++
++private:
++  void Align() { m_data.resize((m_data.size() + 31) / 32 * 32); }
++
++  std::vector<u8> m_data;
++};
++
++// Collects what a model is drawn from, with each different value once.
++template <typename T> class Values
++{
++public:
++  explicit Values(std::vector<T> values) : m_values(std::move(values)) {}
++
++  u16 Add(const T& value)
++  {
++    const auto [it, is_new] = m_indices.try_emplace(value, static_cast<u16>(m_values.size()));
++    if (is_new)
++      m_values.push_back(value);
++    return it->second;
++  }
++  u16 AddAlways(const T& value)
++  {
++    m_values.push_back(value);
++    return static_cast<u16>(m_values.size() - 1);
++  }
++  const std::vector<T>& Get() const { return m_values; }
++
++private:
++  std::vector<T> m_values;
++  std::map<T, u16> m_indices;
++};
++
++class ByteWriter
++{
++public:
++  void Put8(u8 value) { data.push_back(value); }
++  void Put16(u32 value)
++  {
++    Put8(static_cast<u8>(value >> 8));
++    Put8(static_cast<u8>(value));
++  }
++  void PutFloat(float value)
++  {
++    const u32 bits = std::bit_cast<u32>(value);
++    Put16(bits >> 16);
++    Put16(bits & 0xFFFF);
++  }
++  std::vector<u8> data;
++};
++
++struct AddOptions
++{
++  bool keeps_original = true;
++  bool has_flakes = false;
++  // Changes the colours that the model already had.
++  std::function<Color(const Color&)> recolor;
++};
++
++// Adds a shape to one object of a model. Returns false if the model isn't built the way the ranch's
++// are.
++bool AddToModel(Scenery* file, std::string_view model_name, size_t object_index, const Shape& shape,
++                const AddOptions& options)
++{
++  const auto found = file->Find("3DModels", model_name);
++  if (!found || file->Read32(*found) != 0x4D444C30 || file->Read32(*found + 8) != 11)
++    return false;
++  const size_t model = *found;
++  enum Section
++  {
++    BONES = 1,
++    POINTS = 2,
++    NORMALS = 3,
++    COLORS = 4,
++    COORDINATES = 5,
++    OBJECTS = 10,
++    SECTIONS = 14
++  };
++  const auto section = [&](Section index) {
++    const size_t field = 0x10 + 4 * index;
++    return file->Read32(model + field) ?
++               file->List(model + static_cast<s32>(file->Read32(model + field))) :
++               std::vector<std::pair<std::string, size_t>>{};
++  };
++  const auto objects = section(OBJECTS);
++  if (object_index >= objects.size())
++    return false;
++  const size_t object = objects[object_index].second;
++
++  // Everything that an object is drawn from is numbered.
++  const auto find_array = [&](Section index, u16 number) -> std::optional<size_t> {
++    for (const auto& [name, at] : section(index))
++    {
++      if (file->Read32(at + 0x10) == number)
++        return at;
++    }
++    return std::nullopt;
++  };
++  const auto points_at = find_array(POINTS, file->Read16(object + 0x48));
++  const auto normals_at = find_array(NORMALS, file->Read16(object + 0x4A));
++  const bool has_colors = file->Read16(object + 0x4C) != 0xFFFF;
++  const bool has_texture = file->Read16(object + 0x50) != 0xFFFF;
++  const auto colors_at = has_colors ? find_array(COLORS, file->Read16(object + 0x4C)) : std::nullopt;
++  const auto coordinates_at =
++      has_texture ? find_array(COORDINATES, file->Read16(object + 0x50)) : std::nullopt;
++  if (!points_at || !normals_at || has_colors != colors_at.has_value() ||
++      has_texture != coordinates_at.has_value() || has_colors == has_texture)
++  {
++    return false;
++  }
++  // Only plain floats and 16-bit colours are handled.
++  for (const auto& at : {points_at, normals_at, coordinates_at})
++  {
++    if (at && file->Read32(*at + 0x18) != 4)
++      return false;
++  }
++  if (colors_at && file->Read32(*colors_at + 0x18) != 0)
++    return false;
++
++  const auto read_vectors = [&](size_t at, int parts) {
++    std::vector<Vec> result(file->Read16(at + 0x1E));
++    const size_t data = file->Follow(at, 8);
++    for (size_t i = 0; i < result.size(); ++i)
++    {
++      const size_t p = data + i * parts * 4;
++      result[i] = {file->ReadFloat(p), file->ReadFloat(p + 4),
++                   parts == 3 ? file->ReadFloat(p + 8) : 0};
++    }
++    return result;
++  };
++  Values<Vec> points(read_vectors(*points_at, 3));
++  Values<Vec> normals(read_vectors(*normals_at, 3));
++  Values<Vec> coordinates(coordinates_at ? read_vectors(*coordinates_at, 2) : std::vector<Vec>{});
++  std::vector<u16> old_colors;
++  if (colors_at)
++  {
++    old_colors.resize(file->Read16(*colors_at + 0x1E));
++    const size_t data = file->Follow(*colors_at, 8);
++    for (size_t i = 0; i < old_colors.size(); ++i)
++    {
++      old_colors[i] = file->Read16(data + i * 2);
++      if (options.recolor)
++        old_colors[i] = ToRGB565(options.recolor(FromRGB565(old_colors[i])));
++    }
++  }
++  Values<u16> colors(std::move(old_colors));
++
++  // The original strips, with numbers that can count higher.
++  ByteWriter list;
++  constexpr int PARTS = 3;
++  if (options.keeps_original)
++  {
++    size_t at = file->Follow(object + 0x24, 8);
++    const size_t end = at + file->Read32(object + 0x28);
++    const std::vector<u8>& data = file->GetData();
++    if (end > data.size())
++      return false;
++    while (at + 3 <= end && data[at] != 0)
++    {
++      const u32 count = data[at + 1] << 8 | data[at + 2];
++      if (at + 3 + count * PARTS > end)
++        return false;
++      list.Put8(data[at]);
++      list.Put16(count);
++      at += 3;
++      for (u32 i = 0; i < count * PARTS; ++i)
++        list.Put16(data[at++]);
++    }
++  }
++
++  const auto begin_triangles = [&](size_t count) {
++    list.Put8(0x90);
++    list.Put16(static_cast<u32>(count * 3));
++  };
++  begin_triangles(shape.GetTriangles().size());
++  for (const Triangle& triangle : shape.GetTriangles())
++  {
++    for (size_t i = 0; i < 3; ++i)
++    {
++      list.Put16(points.Add(triangle.points[i]));
++      list.Put16(normals.Add(triangle.normal));
++      list.Put16(has_colors ? colors.Add(ToRGB565(triangle.colors[i])) :
++                              coordinates.Add(triangle.colors[i]));
++    }
++  }
++
++  size_t triangle_count = shape.GetTriangles().size();
++  if (options.has_flakes)
++  {
++    // Clockwise is the front.
++    constexpr std::array<std::array<int, 3>, 8> SIDES{{{0, 2, 3},
++                                                       {0, 3, 4},
++                                                       {0, 4, 5},
++                                                       {0, 5, 2},
++                                                       {1, 3, 2},
++                                                       {1, 4, 3},
++                                                       {1, 5, 4},
++                                                       {1, 2, 5}}};
++    points.AddAlways(FLAKES_MARK);
++    const u16 up = normals.Add({0, 1, 0});
++    const u16 white = colors.Add(0xFFFF);
++    begin_triangles(FLAKES * SIDES.size());
++    for (const Flake& flake : GetFlakes())
++    {
++      const u32 first = static_cast<u32>(points.Get().size());
++      for (const Vec& corner : GetFlakeCorners(flake, SNOW_CENTER, 0))
++        points.AddAlways(corner);
++      for (const auto& side : SIDES)
++      {
++        for (const int corner : side)
++        {
++          list.Put16(first + corner);
++          list.Put16(up);
++          list.Put16(white);
++        }
++      }
++    }
++    triangle_count += FLAKES * SIDES.size();
++  }
++  list.data.resize((list.data.size() + 31) / 32 * 32);
++  if (points.Get().size() > 0xFFFF)
++    return false;
++
++  const auto write_vectors = [&](size_t at, const std::vector<Vec>& values, int parts) {
++    ByteWriter writer;
++    for (const Vec& value : values)
++    {
++      writer.PutFloat(value.x);
++      writer.PutFloat(value.y);
++      if (parts == 3)
++        writer.PutFloat(value.z);
++    }
++    file->Write32(at + 8, file->Append(writer.data) - at);
++    file->Write16(at + 0x1E, static_cast<u32>(values.size()));
++  };
++  write_vectors(*points_at, points.Get(), 3);
++  write_vectors(*normals_at, normals.Get(), 3);
++  if (coordinates_at)
++    write_vectors(*coordinates_at, coordinates.Get(), 2);
++  if (colors_at)
++  {
++    ByteWriter writer;
++    for (const u16 color : colors.Get())
++      writer.Put16(color);
++    file->Write32(*colors_at + 8, file->Append(writer.data) - *colors_at);
++    file->Write16(*colors_at + 0x1E, static_cast<u32>(colors.Get().size()));
++  }
++
++  const size_t list_at = file->Append(list.data);
++  file->Write32(object + 0x24, list.data.size());
++  file->Write32(object + 0x28, list.data.size());
++  file->Write32(object + 0x2C, list_at - (object + 0x24));
++
++  // Points, normals and colours or texture coordinates are 16-bit numbers now. That's said in the
++  // object and again in the commands that set it up.
++  const u32 vertex_low = has_colors ? 0x7E00 : 0x1E00;
++  const u32 vertex_high = has_texture ? 3 : 0;
++  file->Write32(object + 0x0C, vertex_low);
++  file->Write32(object + 0x10, vertex_high);
++  const size_t setup = file->Follow(object + 0x18, 8);
++  const size_t setup_end = std::min(setup + file->Read32(object + 0x18), file->GetData().size());
++  bool has_low = false, has_high = false;
++  for (size_t at = setup; at + 6 <= setup_end && !(has_low && has_high); ++at)
++  {
++    const u16 command = file->Read16(at);
++    if (command != 0x0850 && command != 0x0860)
++      continue;
++    (command == 0x0850 ? has_low : has_high) = true;
++    file->Write32(at + 2, command == 0x0850 ? vertex_low : vertex_high);
++    at += 5;
++  }
++  if (!has_low || !has_high)
++    return false;
++
++  const u32 kept = options.keeps_original ? 1 : 0;
++  file->Write32(object + 0x40, file->Read32(object + 0x40) * kept + triangle_count * 3);
++  file->Write32(object + 0x44, file->Read32(object + 0x44) * kept + triangle_count);
++
++  // How big it is, so it isn't taken for out of view. The ranch itself covers everything already.
++  if (!options.has_flakes)
++  {
++    Vec low = points.Get().front(), high = low;
++    for (const Vec& p : points.Get())
++    {
++      low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
++      high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
++    }
++    const auto write_size = [&](size_t at) {
++      for (const Vec& corner : {low, high})
++      {
++        for (const float part : {corner.x, corner.y, corner.z})
++        {
++          file->WriteFloat(at, part);
++          at += 4;
++        }
++      }
++    };
++    const auto bones = section(BONES);
++    if (bones.empty())
++      return false;
++    write_size(model + 0x10 + 4 * SECTIONS + 4 + 0x28);
++    write_size(bones.front().second + 0x44);
++    write_size(*points_at + 0x20);
++  }
++  return true;
++}
++
++// The place on the texture goes from 0 to 1. It's only known for textures without a palette.
++using Recolor = Color (*)(const Color& color, float x, float y);
++
++bool RecolorTexture(Scenery* file, std::string_view name, Recolor recolor)
++{
++  if (const auto palette = file->Find("Palettes", name))
++  {
++    if (file->Read32(*palette + 0x18) != 1)
++      return false;
++    const size_t data = file->Follow(*palette, 0x10);
++    for (u32 i = 0; i < file->Read16(*palette + 0x1C); ++i)
++    {
++      const size_t at = data + i * 2;
++      file->Write16(at, ToRGB565(recolor(FromRGB565(file->Read16(at)), 0, 0)));
++    }
++    return true;
++  }
++
++  const auto texture = file->Find("Textures", name);
++  if (!texture || file->Read32(*texture + 0x20) != 4)
++    return false;
++  const u32 width = file->Read16(*texture + 0x1C), height = file->Read16(*texture + 0x1E);
++  size_t at = file->Follow(*texture, 0x10);
++  constexpr u32 TILE = 4;
++  for (u32 tile_y = 0; tile_y < height; tile_y += TILE)
++  {
++    for (u32 tile_x = 0; tile_x < width; tile_x += TILE)
++    {
++      for (u32 i = 0; i < TILE * TILE; ++i, at += 2)
++      {
++        const float x = static_cast<float>(tile_x + i % TILE) / (width - 1);
++        const float y = static_cast<float>(tile_y + i / TILE) / (height - 1);
++        file->Write16(at, ToRGB565(recolor(FromRGB565(file->Read16(at)), x, y)));
++      }
++    }
++  }
++  return true;
++}
++
++float GetBrightness(const Color& color)
++{
++  return color.x * 0.3f + color.y * 0.59f + color.z * 0.11f;
++}
++
++Color CoverGrass(const Color& color, float, float)
++{
++  return Mix({214, 222, 248}, {248, 248, 255}, (GetBrightness(color) - 70) / 45);
++}
++
++Color CoverSoil(const Color& color, float, float)
++{
++  if (color.y > color.x * 1.15f && color.y >= color.z)
++    return Mix({92, 138, 112}, {150, 190, 166}, GetBrightness(color) / 110);
++  return Mix({186, 200, 232}, {230, 236, 254}, (GetBrightness(color) - 60) / 55);
++}
++
++Color CoverCliff(const Color& color, float x, float y)
++{
++  const bool is_grass = (color.y > color.x * 1.15f && color.y >= color.z) ||
++                        (color.y > color.x && color.z > color.x * 1.2f);
++  return is_grass ? CoverGrass(color, x, y) : Mix(color, {150, 140, 150}, 0.35f);
++}
++
++Color CoverPath(const Color& color, float, float)
++{
++  return Mix({168, 150, 138}, {206, 192, 182}, (GetBrightness(color) - 70) / 30);
++}
++
++Color CoverRoof(const Color& color, float, float)
++{
++  return Mix({186, 206, 232}, {250, 253, 255}, (GetBrightness(color) - 55) / 18);
++}
++
++Color CoverBeach(const Color& color, float, float)
++{
++  if (color.z > color.y * 1.15f || color.x > 200)
++    return color;
++  return Mix({206, 224, 246}, SNOW, GetBrightness(color) / 170);
++}
++
++Color CoverHill(const Color&, float, float y)
++{
++  return Mix({250, 253, 255}, {134, 186, 196}, (y - 0.3f) / 0.5f);
++}
++
++Color CoverNearHill(const Color&, float, float y)
++{
++  return Mix(SNOW, {150, 200, 196}, (y - 0.3f) / 0.5f);
++}
++
++Color CoverMountain(const Color&, float, float y)
++{
++  return Mix({252, 254, 255}, Mix({120, 134, 168}, {92, 104, 140}, y), (y - 0.34f) / 0.22f);
++}
++
++Color CoverRidge(const Color&, float x, float)
++{
++  return Mix({200, 222, 234}, {150, 164, 192}, x);
++}
++
++bool DecorateRanch(Scenery* file)
++{
++  constexpr std::array<std::pair<const char*, Recolor>, 13> TEXTURES{
++      {{"jimen_sou_l", CoverGrass},
++       {"jimen_soil", CoverSoil},
++       {"jimen_sou2", CoverSoil},
++       {"jimen_sou_steps", CoverPath},
++       {"stage_gake_4", CoverCliff},
++       {"stage_gale_l", CoverCliff},
++       {"beach", CoverBeach},
++       {"roof", CoverRoof},
++       {"yama_3c", CoverHill},
++       {"yama_4c", CoverNearHill},
++       {"yama_red_a", CoverMountain},
++       {"yama_red_b", CoverMountain},
++       {"yama_tsunagi", CoverRidge}}};
++  for (const auto& [name, recolor] : TEXTURES)
++  {
++    if (!RecolorTexture(file, name, recolor))
++      return false;
++  }
++
++  // The colours at the corners shade the textures. Snow is brighter than grass.
++  constexpr std::string_view MODEL = "stage_tile_hilly";
++  const auto model = file->Find("3DModels", MODEL);
++  if (!model)
++    return false;
++  constexpr size_t COLORS_FIELD = 0x20;
++  for (const auto& [name, at] : file->List(*model + file->Read32(*model + COLORS_FIELD)))
++  {
++    const float amount = name.starts_with("OKA") ? 0.8f : name.ends_with("yane") ? 0.55f : 0;
++    if (amount == 0 || file->Read32(at + 0x18) != 0)
++      continue;
++    const size_t data = file->Follow(at, 8);
++    for (u32 i = 0; i < file->Read16(at + 0x1E); ++i)
++    {
++      const Color color = FromRGB565(file->Read16(data + i * 2));
++      file->Write16(data + i * 2, ToRGB565(Mix(color, SNOW, amount)));
++    }
++  }
++
++  // Part of the barn's white trim. It has no texture, only colours, and its points are places on
++  // the ranch.
++  constexpr size_t TRIM = 41;
++  Shape shape;
++  AddBarnDecorations(&shape);
++  AddTree(&shape, {9.1f, -0.95f, -82.2f});
++  AddSnowman(&shape, {-8.6f, -1.0f, -81.9f});
++  return AddToModel(file, MODEL, TRIM, shape, {.has_flakes = true});
++}
++
++bool DecorateFence(Scenery* file, std::string_view model)
++{
++  // White in the original, and wood here, because white wouldn't stand out from the snow.
++  return AddToModel(file, model, 0, MakeFenceDecorations(), {.recolor = [](const Color& color) {
++                      return GetBrightness(color) > 250 ? Color{168, 116, 66} : Color{112, 74, 42};
++                    }});
++}
++
++bool DecorateStakes(Scenery* file)
++{
++  constexpr u32 SIZE = 32;
++  const auto palette = file->Find("Palettes", "fence_wood");
++  const auto texture = file->Find("Textures", "fence_wood");
++  if (!palette || !texture || file->Read32(*palette + 0x18) != 1 ||
++      file->Read16(*palette + 0x1C) < PINE_COLORS.size() || file->Read16(*texture + 0x1C) != SIZE ||
++      file->Read16(*texture + 0x1E) != SIZE || file->Read32(*texture + 0x20) != 9)
++  {
++    return false;
++  }
++  for (size_t i = 0; i < PINE_COLORS.size(); ++i)
++    file->Write16(file->Follow(*palette, 0x10) + i * 2, ToRGB565(PINE_COLORS[i]));
++
++  // Four colours in the upper half and two in the lower half. Tiles are 8 wide and 4 high.
++  size_t at = file->Follow(*texture, 0x10);
++  for (u32 y = 0; y < SIZE; y += 4)
++  {
++    for (u32 x = 0; x < SIZE; x += 8, at += 32)
++    {
++      std::fill_n(file->GetData().begin() + at, 32,
++                  static_cast<u8>(y < SIZE / 2 ? x / 8 : 4 + x / 16));
++    }
++  }
++  return AddToModel(file, "stage_fence_kui", 0, MakePines(), {.keeps_original = false});
++}
++
++// ------------------------------------------------------------------------------- The archive
++
++struct FreeDeleter
++{
++  void operator()(u8* data) const { rg_free(data); }
++};
++
++std::vector<u8> RunCodec(u8* (*codec)(const u8*, u32, u32*), std::span<const u8> in)
++{
++  u32 size = 0;
++  const std::unique_ptr<u8, FreeDeleter> out(codec(in.data(), static_cast<u32>(in.size()), &size));
++  return out ? std::vector<u8>(out.get(), out.get() + size) : std::vector<u8>{};
++}
++
++// Finds a file in a U8 archive. Returns where its entry is.
++std::optional<size_t> FindFile(const Scenery& archive, std::string_view folder, std::string_view file)
++{
++  if (archive.Read32(0) != 0x55AA382D)
++    return std::nullopt;
++  const size_t nodes = archive.Read32(4);
++  const u32 count = archive.Read32(nodes + 8);
++  const size_t names = nodes + size_t{count} * 12;
++  const auto& data = const_cast<Scenery&>(archive).GetData();
++  if (count > 0x10000 || names >= data.size())
++    return std::nullopt;
++  size_t folder_end = 0;
++  for (u32 i = 1; i < count; ++i)
++  {
++    const size_t node = nodes + size_t{i} * 12;
++    const u32 type_and_name = archive.Read32(node);
++    const size_t name = names + (type_and_name & 0xFFFFFF);
++    const auto has_name = [&](std::string_view text) {
++      return name + text.size() < data.size() &&
++             std::equal(text.begin(), text.end(), data.begin() + name) &&
++             data[name + text.size()] == 0;
++    };
++    if (type_and_name >> 24)
++    {
++      if (has_name(folder))
++        folder_end = archive.Read32(node + 8);
++    }
++    else if (i < folder_end && has_name(file))
++    {
++      return node;
++    }
++  }
++  return std::nullopt;
++}
++
++bool DecorateFile(Scenery* archive, const std::string& name,
++                  const std::function<bool(Scenery*)>& decorate)
++{
++  const auto node = FindFile(*archive, "stage", name + ".brres.ash");
++  if (!node)
++    return false;
++  const size_t at = archive->Read32(*node + 4), size = archive->Read32(*node + 8);
++  if (at + size > archive->GetData().size())
++    return false;
++  Scenery file(RunCodec(rg_ash_decompress, std::span(archive->GetData()).subspan(at, size)));
++  if (file.Read32(0) != 0x62726573 || !decorate(&file))
++    return false;
++  file.Finish();
++
++  const std::vector<u8> packed = RunCodec(rg_ash_compress, file.GetData());
++  if (packed.empty())
++    return false;
++  const size_t packed_at = archive->Append(packed);
++  archive->Write32(*node + 4, packed_at);
++  archive->Write32(*node + 8, packed.size());
++  return true;
++}
++
++// ------------------------------------------------------------------------------ Running game
++
++u32 s_search_offset = 0;
++u32 s_flakes_address = 0;  // Of the mark in front of them
++u32 s_fields = 0;
++std::atomic<bool> s_is_decorated{false};
++}  // namespace
++
++bool IsOn()
++{
++  switch (static_cast<Mode>(Config::Get(MAIN_RANCH_HOLIDAY)))
++  {
++  case Mode::Always:
++    return true;
++  case Mode::Auto:
++  {
++    const std::time_t now = std::time(nullptr);
++    const std::tm* const local = std::localtime(&now);
++    return local && local->tm_mon == 11;
++  }
++  default:
++    return false;
++  }
++}
++
++void SetUndecorated()
++{
++  s_is_decorated = false;
++}
++
++bool Decorate(std::vector<u8>* content)
++{
++  Scenery archive(*content);
++  const auto fence = [](const char* name) {
++    return [name](Scenery* file) { return DecorateFence(file, name); };
++  };
++  if (!DecorateFile(&archive, "stage_tile_hilly", DecorateRanch) ||
++      !DecorateFile(&archive, "stage_fence", fence("stage_fence")) ||
++      !DecorateFile(&archive, "stage_fence_transparency", fence("stage_fence_transparency")) ||
++      !DecorateFile(&archive, "stage_fence_kui", DecorateStakes))
++  {
++    ERROR_LOG_FMT(BOOT, "The ranch could not be decorated");
++    return false;
++  }
++  *content = std::move(archive.GetData());
++  content->resize((content->size() + 31) / 32 * 32);
++  s_is_decorated = true;
++  return true;
++}
++
++bool IsDecorated()
++{
++  return s_is_decorated;
++}
++
++void Reset()
++{
++  s_search_offset = 0;
++  s_flakes_address = 0;
++  s_fields = 0;
++}
++
++void Update(const Core::CPUThreadGuard& guard, std::string_view game_id)
++{
++  if (!s_is_decorated || !game_id.starts_with("WBME"))
++    return;
++  ++s_fields;
++
++  auto& memory = guard.GetSystem().GetMemory();
++  u8* const mem1 = memory.GetRAM();
++  u8* const mem2 = memory.GetEXRAM();
++  const u32 mem1_size = memory.GetRamSizeReal();
++  const u32 total = mem1_size + (mem2 ? memory.GetExRamSizeReal() : 0);
++  constexpr u32 CORNER_SIZE = 12;
++  constexpr u32 SIZE = CORNER_SIZE * (1 + FLAKES * FLAKE_CORNERS);
++  const auto get = [&](u32 offset) {
++    return offset < mem1_size ? mem1 + offset : mem2 + (offset - mem1_size);
++  };
++  const auto is_mark = [&](u32 offset) {
++    const u32 end = offset < mem1_size ? mem1_size : total;
++    if (offset + SIZE > end)
++      return false;
++    const u8* const data = get(offset);
++    return Common::swap32(data) == std::bit_cast<u32>(FLAKES_MARK.x) &&
++           Common::swap32(data + 4) == std::bit_cast<u32>(FLAKES_MARK.y) &&
++           Common::swap32(data + 8) == std::bit_cast<u32>(FLAKES_MARK.z);
++  };
++
++  // Looks through a piece of memory at a time, so it never costs a frame.
++  if (s_flakes_address == 0 || !is_mark(s_flakes_address))
++  {
++    s_flakes_address = 0;
++    constexpr u32 PIECE = 0x80000;
++    for (u32 i = 0; i < PIECE; i += 4)
++    {
++      s_search_offset = s_search_offset + 4 < total ? s_search_offset + 4 : 4;
++      if (is_mark(s_search_offset))
++      {
++        s_flakes_address = s_search_offset;
++        break;
++      }
++    }
++    if (s_flakes_address == 0)
++      return;
++  }
++
++  Vec center = SNOW_CENTER;
++  if (const auto focus = RanchPanel::GetFocusPosition(guard))
++    center = {(*focus)[0], (*focus)[1], (*focus)[2]};
++
++  const float seconds = s_fields / 60.0f;
++  u8* data = get(s_flakes_address) + CORNER_SIZE;
++  for (const Flake& flake : GetFlakes())
++  {
++    for (const Vec& corner : GetFlakeCorners(flake, center, seconds))
++    {
++      for (const float part : {corner.x, corner.y, corner.z})
++      {
++        const u32 value = Common::swap32(std::bit_cast<u32>(part));
++        std::copy_n(reinterpret_cast<const u8*>(&value), sizeof(value), data);
++        data += sizeof(value);
++      }
++    }
++  }
++}
++}  // namespace RanchHoliday
+diff --git a/Source/Core/Core/Cheats/RanchHoliday.h b/Source/Core/Core/Cheats/RanchHoliday.h
+new file mode 100644
+index 0000000..9f6b96f
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchHoliday.h
+@@ -0,0 +1,48 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <optional>
++#include <string_view>
++#include <vector>
++
++#include "Common/CommonTypes.h"
++#include "Common/Config/Config.h"
++
++namespace Core
++{
++class CPUThreadGuard;
++}
++
++// A snowy, decorated ranch for My Pokemon Ranch. Nothing of it is stored: when the game starts, the
++// player's own copy of the scenery is recoloured and the decorations are added to it. The save and
++// the installed game stay as they are.
++namespace RanchHoliday
++{
++enum class Mode
++{
++  Off,
++  Auto,  // In December
++  Always,
++};
++
++extern const Config::Info<int> MAIN_RANCH_HOLIDAY;
++
++// Whether the game should be decorated if it started now.
++bool IsOn();
++
++// Decorates the content that holds the scenery. Leaves it alone and returns false if it isn't what
++// was expected.
++bool Decorate(std::vector<u8>* content);
++
++// Called before a game is prepared, because the last one may have been decorated.
++void SetUndecorated();
++
++// Whether the running game is decorated.
++bool IsDecorated();
++
++// Keeps the snow falling. Called for every field.
++void Update(const Core::CPUThreadGuard& guard, std::string_view game_id);
++// Forgets where the snow is. Happens while the game starts as well as when it ends.
++void Reset();
++}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..6837bae
+index 0000000..dad493b
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,1692 @@
+@@ -0,0 +1,1928 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -14730,6 +17365,7 @@ index 0000000..6837bae
 +
 +#include "Common/BitUtils.h"
 +#include "Common/Contains.h"
++#include "Common/Hash.h"
 +#include "Common/StringUtil.h"
 +#include "Common/Swap.h"
 +#include "Core/Core.h"
@@ -14805,6 +17441,9 @@ index 0000000..6837bae
 +constexpr u32 FOCUS_ACTOR = 0x38;
 +// A Pokemon walking around on the ranch.
 +constexpr u32 ACTOR_VTABLE = 0x8057DE30;
++constexpr u32 ACTOR_SELF = 0x10;
++constexpr u32 ACTOR_HEADING = 0x50;
++constexpr u32 ACTOR_POSITION = 0x5C;
 +constexpr u32 ACTOR_ENTRY = 0x218;
 +constexpr u32 ACTOR_NAME = 0x23C;
 +// Its entry in the list of Pokemon. The data is stored the way the DS games store it, followed by
@@ -14816,6 +17455,23 @@ index 0000000..6837bae
 +constexpr u32 ENTRY_VTABLE_OFFSET = 0x14;
 +constexpr u32 DATA_SIZE = 0x88;
 +constexpr u32 ITEM_SIZE = 0xA4;
++
++// The ranch itself, with a list of everything that was put on it.
++constexpr u32 STAGE_VTABLE = 0x80580A80;
++constexpr u32 STAGE_SELF = 0x04;
++constexpr u32 STAGE_PIECES = 0x268;
++constexpr u32 STAGE_PIECE_COUNT = 0x26C;
++constexpr u32 PIECE_SIZE = 0x40;
++constexpr u32 PIECE_POSITION = 0x1C;
++constexpr u32 PIECE_LOW = 0x28;
++constexpr u32 PIECE_HIGH = 0x34;
++constexpr u32 PIECE_STAKES = 1;
++constexpr u32 PIECE_FENCE = 2;
++// What moves the camera.
++constexpr u32 CAMERA_VTABLE = 0x80575B80;
++constexpr u32 CAMERA_SELF = 0x04;
++constexpr u32 CAMERA_TARGET = 0x34;
++constexpr u32 CAMERA_POSITION = 0x40;
 +
 +// Code that loads the address of a table. The Gen 5 mod moves both tables.
 +constexpr u32 SPECIES_TABLE_CODE = 0x80173FF8;
@@ -15598,11 +18254,159 @@ index 0000000..6837bae
 +  }
 +}
 +
-+void ReadFocus(const Reader& reader, State* state)
++// The species and form of an entry in the list of Pokemon.
++std::optional<std::pair<int, int>> ReadSpecies(const Reader& reader, u32 entry)
 +{
-+  const auto focus = s_focus_finder.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
++  const u32 vtable = reader.Read(entry + ENTRY_VTABLE_OFFSET);
++  const bool is_players = vtable == PLAYERS_ENTRY_VTABLE;
++  if (!is_players && vtable != HAYLEYS_ENTRY_VTABLE)
++    return std::nullopt;
++  const u8* const encrypted =
++      reader.Get(entry + (is_players ? PLAYERS_ENTRY_DATA : HAYLEYS_ENTRY_DATA), DATA_SIZE);
++  if (!encrypted)
++    return std::nullopt;
++  const auto data = Decrypt(std::span<const u8, DATA_SIZE>(encrypted, DATA_SIZE));
++  if (!IsValid(data))
++    return std::nullopt;
++  return std::pair{data[0x08] | data[0x09] << 8, data[0x40] >> 3};
++}
++
++std::optional<u32> FindFocus(const Reader& reader)
++{
++  return s_focus_finder.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
 +    return reader.Read(address) == FOCUS_VTABLE && reader.Read(address + FOCUS_SELF) == address;
 +  });
++}
++
++struct KnownActor
++{
++  u32 entry = 0;
++  int species = 0;
++  int form = 0;
++};
++
++// Keeps track of the Pokemon for the map. All of this is for the CPU thread.
++class MapReader
++{
++public:
++  void Reset()
++  {
++    m_stage.Reset();
++    m_camera.Reset();
++    m_actors.clear();
++    m_offset = 0;
++  }
++
++  Map Read(const Reader& reader)
++  {
++    Map map;
++    const auto stage = m_stage.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
++      return reader.Read(address) == STAGE_VTABLE && reader.Read(address + STAGE_SELF) == address;
++    });
++    FindActors(reader);
++    if (!stage)
++      return map;
++
++    ReadPieces(reader, *stage, &map);
++    ReadPokemon(reader, &map);
++    const auto camera = m_camera.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
++      return reader.Read(address) == CAMERA_VTABLE && reader.Read(address + CAMERA_SELF) == address;
++    });
++    if (camera)
++    {
++      map.has_camera = true;
++      map.camera = {reader.ReadFloat(*camera + CAMERA_POSITION),
++                    reader.ReadFloat(*camera + CAMERA_POSITION + 8)};
++      map.camera_target = {reader.ReadFloat(*camera + CAMERA_TARGET),
++                           reader.ReadFloat(*camera + CAMERA_TARGET + 8)};
++    }
++    return map;
++  }
++
++private:
++  static bool IsActor(const Reader& reader, u32 address)
++  {
++    return reader.Read(address) == ACTOR_VTABLE && reader.Read(address + ACTOR_SELF) == address;
++  }
++
++  // Pokemon come and go, so this never stops looking. It goes through memory a piece at a time.
++  void FindActors(const Reader& reader)
++  {
++    constexpr u32 PIECE = 0x40000;
++    const u32 size = reader.GetMem1Size();
++    for (u32 i = 0; i < PIECE; i += 4)
++    {
++      m_offset = m_offset + 4 < size ? m_offset + 4 : 0;
++      if (reader.Read(MEM1 + m_offset) == ACTOR_VTABLE && IsActor(reader, MEM1 + m_offset))
++        m_actors.try_emplace(MEM1 + m_offset);
++    }
++  }
++
++  static void ReadPieces(const Reader& reader, u32 stage, Map* map)
++  {
++    constexpr u32 MAX_PIECES = 0x4000;
++    const u32 pieces = reader.Read(stage + STAGE_PIECES);
++    const u32 count = std::min(reader.Read(stage + STAGE_PIECE_COUNT), MAX_PIECES);
++    for (u32 i = 0; i < count; ++i)
++    {
++      const u32 piece = pieces + i * PIECE_SIZE;
++      const u32 kind = reader.Read(piece);
++      if (kind != PIECE_FENCE && kind != PIECE_STAKES)
++        continue;
++      const float width = reader.ReadFloat(piece + PIECE_HIGH) - reader.ReadFloat(piece + PIECE_LOW);
++      const float depth =
++          reader.ReadFloat(piece + PIECE_HIGH + 8) - reader.ReadFloat(piece + PIECE_LOW + 8);
++      (kind == PIECE_FENCE ? map->fences : map->stakes)
++          .push_back({reader.ReadFloat(piece + PIECE_POSITION),
++                      reader.ReadFloat(piece + PIECE_POSITION + 8), depth > width});
++    }
++  }
++
++  void ReadPokemon(const Reader& reader, Map* map)
++  {
++    const auto focus = FindFocus(reader);
++    const u32 focused = focus ? reader.Read(*focus + FOCUS_ACTOR) : 0;
++    for (auto it = m_actors.begin(); it != m_actors.end();)
++    {
++      auto& [address, actor] = *it;
++      if (!IsActor(reader, address))
++      {
++        it = m_actors.erase(it);
++        continue;
++      }
++      ++it;
++      const u32 entry = reader.Read(address + ACTOR_ENTRY);
++      if (entry != actor.entry || actor.species == 0)
++      {
++        const auto species = ReadSpecies(reader, entry);
++        if (!species)
++          continue;
++        actor = {entry, species->first, species->second};
++      }
++      map->pokemon.push_back({.id = address,
++                              .species = actor.species,
++                              .form = actor.form,
++                              .x = reader.ReadFloat(address + ACTOR_POSITION),
++                              .y = reader.ReadFloat(address + ACTOR_POSITION + 4),
++                              .z = reader.ReadFloat(address + ACTOR_POSITION + 8),
++                              .heading = reader.ReadFloat(address + ACTOR_HEADING),
++                              .is_focused = address == focused});
++    }
++  }
++
++  Finder m_stage{0x40000};
++  Finder m_camera{0x40000};
++  std::map<u32, KnownActor> m_actors;
++  u32 m_offset = 0;
++};
++
++MapReader s_map_reader;
++Map s_map;  // Guarded by s_state_mutex
++std::atomic<bool> s_is_map_showing{false};
++
++void ReadFocus(const Reader& reader, State* state)
++{
++  const auto focus = FindFocus(reader);
 +  if (!focus)
 +    return;
 +
@@ -16352,13 +19156,72 @@ index 0000000..6837bae
 +  s_ds_leave_field = 0;
 +  s_ds_step_field = 0;
 +  s_ds_exit_wait = 0;
++  s_map_reader.Reset();
 +  std::lock_guard lock(s_state_mutex);
 +  s_state = {};
++  s_map = {};
 +  for (ArchiveSlot& slot : s_archives)
 +  {
 +    slot.finder.Reset();
 +    slot.archive = nullptr;
 +  }
++}
++
++Map GetMap()
++{
++  std::lock_guard lock(s_state_mutex);
++  return s_map;
++}
++
++std::string DescribeMap(u32 known_layout)
++{
++  const Map map = GetMap();
++  const auto describe = [](const std::vector<Map::Piece>& pieces) {
++    std::string text;
++    for (const Map::Piece& piece : pieces)
++    {
++      text += fmt::format("{}[{:.1f},{:.1f},{}]", text.empty() ? "" : ",", piece.x, piece.z,
++                          piece.goes_north ? 1 : 0);
++    }
++    return text;
++  };
++  const std::string fences = describe(map.fences);
++  const std::string stakes = describe(map.stakes);
++  const u32 layout = Common::HashAdler32(reinterpret_cast<const u8*>((fences + "/" + stakes).data()),
++                                         fences.size() + stakes.size() + 1);
++
++  std::string pokemon;
++  for (const Map::Pokemon& p : map.pokemon)
++  {
++    pokemon += fmt::format("{}[{},{},{},{:.2f},{:.2f},{:.2f},{:.2f},{}]", pokemon.empty() ? "" : ",",
++                           p.id, p.species, p.form, p.x, p.y, p.z, p.heading, p.is_focused ? 1 : 0);
++  }
++  std::string text = fmt::format("{{\"layout\":{},\"pokemon\":[{}]", layout, pokemon);
++  if (layout != known_layout)
++    text += fmt::format(",\"fences\":[{}],\"stakes\":[{}]", fences, stakes);
++  if (map.has_camera)
++  {
++    text += fmt::format(",\"camera\":[{:.2f},{:.2f},{:.2f},{:.2f}]", map.camera[0], map.camera[1],
++                        map.camera_target[0], map.camera_target[1]);
++  }
++  return text + "}";
++}
++
++void SetMapShowing(bool is_showing)
++{
++  s_is_map_showing = is_showing;
++}
++
++std::optional<std::array<float, 3>> GetFocusPosition(const Core::CPUThreadGuard& guard)
++{
++  const Reader reader(guard.GetSystem().GetMemory());
++  const auto focus = FindFocus(reader);
++  const u32 actor = focus ? reader.Read(*focus + FOCUS_ACTOR) : 0;
++  if (!focus || reader.Read(actor) != ACTOR_VTABLE)
++    return std::nullopt;
++  return std::array{reader.ReadFloat(actor + ACTOR_POSITION),
++                    reader.ReadFloat(actor + ACTOR_POSITION + 4),
++                    reader.ReadFloat(actor + ACTOR_POSITION + 8)};
 +}
 +
 +void Update(const Core::CPUThreadGuard& guard, std::string_view game_id)
@@ -16390,6 +19253,14 @@ index 0000000..6837bae
 +  if (menu.IsFound() && s_update_count % 3 == 0)
 +    CopyArchives(reader);
 +
++  // The game moves everything on every second field.
++  if (s_is_map_showing && s_update_count % 2 == 0)
++  {
++    Map map = s_map_reader.Read(reader);
++    std::lock_guard lock(s_state_mutex);
++    s_map = std::move(map);
++  }
++
 +  // Four times a second is enough for a person to read.
 +  if (s_update_count++ % 15 != 0)
 +    return;
@@ -16405,15 +19276,17 @@ index 0000000..6837bae
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchPanel.h b/Source/Core/Core/Cheats/RanchPanel.h
 new file mode 100644
-index 0000000..fd7d2a3
+index 0000000..8078a0c
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.h
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,151 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
 +
++#include <array>
 +#include <memory>
++#include <optional>
 +#include <string>
 +#include <string_view>
 +#include <vector>
@@ -16494,6 +19367,49 @@ index 0000000..fd7d2a3
 +void SetPanelShowing(bool is_showing);
 +
 +State GetState();
++
++// Where the Pokemon that the camera follows is on the ranch. Only for the CPU thread.
++std::optional<std::array<float, 3>> GetFocusPosition(const Core::CPUThreadGuard& guard);
++
++// What a map of the ranch shows. Places are in the game's own units: the barn is in the north, which
++// is towards lower z, and a piece of fence is 6 long.
++struct Map
++{
++  struct Piece
++  {
++    float x = 0;
++    float z = 0;
++    bool goes_north = false;
++  };
++
++  struct Pokemon
++  {
++    u32 id = 0;  // Stays the same while it's on the ranch
++    int species = 0;
++    int form = 0;
++    float x = 0;
++    float y = 0;
++    float z = 0;
++    float heading = 0;
++    bool is_focused = false;
++  };
++
++  std::vector<Piece> fences;
++  std::vector<Piece> stakes;  // Around the part that's being added
++  std::vector<Pokemon> pokemon;
++  bool has_camera = false;
++  std::array<float, 2> camera{};
++  std::array<float, 2> camera_target{};
++};
++
++// Without any fences while there's no ranch to show.
++Map GetMap();
++
++// The map as JSON. The fences are only in it if they aren't the ones that the layout number is for.
++std::string DescribeMap(u32 known_layout);
++
++// The map is only kept up to date while somebody looks at it.
++void SetMapShowing(bool is_showing);
 +
 +// The game's own pictures and fonts. They can be used from any thread once the ranch has appeared
 +// on screen. Until then, and for names that don't exist, the result is null.
@@ -16761,10 +19677,10 @@ index 0000000..83e61b5
 +}  // namespace WiimoteEmu
 diff --git a/Source/Core/Core/IOS/ES/RanchGen5.cpp b/Source/Core/Core/IOS/ES/RanchGen5.cpp
 new file mode 100644
-index 0000000..881f352
+index 0000000..8664c10
 --- /dev/null
 +++ b/Source/Core/Core/IOS/ES/RanchGen5.cpp
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,257 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/IOS/ES/RanchGen5.h"
@@ -16785,6 +19701,7 @@ index 0000000..881f352
 +#include "Common/IOFile.h"
 +#include "Common/Logging/Log.h"
 +#include "Common/NandPaths.h"
++#include "Core/Cheats/RanchHoliday.h"
 +#include "Core/IOS/ES/Formats.h"
 +#include "Core/IOS/FS/FileSystem.h"
 +#include "Core/IOS/IOS.h"
@@ -16803,6 +19720,8 @@ index 0000000..881f352
 +                                                    0};
 +
 +static constexpr u64 TITLE_ID = 0x0001000157424D45;  // WBME
++// The content with the models, pictures and sounds.
++static constexpr u32 ASSETS = 4;
 +static std::map<u32, std::string> s_contents;
 +
 +// Keeps a copy of the save from just before it's first used in the other mode.
@@ -16852,9 +19771,13 @@ index 0000000..881f352
 +  return file && file->Write(data.data(), data.size()).has_value();
 +}
 +
-+static bool AddContent(IOS::HLE::FS::FileSystem& fs, u32 id, const std::vector<u8>& data,
++static bool AddContent(IOS::HLE::FS::FileSystem& fs, u32 id, std::vector<u8> data,
 +                       std::map<u32, std::string>* contents)
 +{
++  // The ranch is fine without decorations, so it doesn't matter here if that fails.
++  if (id == ASSETS && RanchHoliday::IsOn())
++    RanchHoliday::Decorate(&data);
++
 +  const Common::SHA1::Digest digest = Common::SHA1::CalculateDigest(data);
 +  const std::string path = fmt::format("/shared2/ranch/{:02x}{:02x}{:02x}{:02x}.app", digest[0],
 +                                       digest[1], digest[2], digest[3]);
@@ -16879,7 +19802,7 @@ index 0000000..881f352
 +      continue;
 +    std::vector<u8> data(file.GetSize());
 +    if (data.empty() || !file.ReadBytes(data.data(), data.size()) ||
-+        !AddContent(fs, content.id, data, contents))
++        !AddContent(fs, content.id, std::move(data), contents))
 +    {
 +      return false;
 +    }
@@ -16934,8 +19857,8 @@ index 0000000..881f352
 +    IOS::ES::Content original;
 +    if (!game_tmd.FindContentById(content.id, &original) || original.sha1 == content.sha1)
 +      continue;
-+    const std::vector<u8> data = ReadContent(*gen5, content);
-+    if (data.empty() || !AddContent(fs, content.id, data, contents))
++    std::vector<u8> data = ReadContent(*gen5, content);
++    if (data.empty() || !AddContent(fs, content.id, std::move(data), contents))
 +      return false;
 +  }
 +  return true;
@@ -16960,29 +19883,50 @@ index 0000000..881f352
 +  return true;
 +}
 +
++// Decorates the scenery of the game itself, for when Gen 5 mode doesn't bring its own.
++static void AddHolidayContent(IOS::HLE::FS::FileSystem& fs, const DiscIO::VolumeWAD& game,
++                              std::map<u32, std::string>* contents)
++{
++  IOS::ES::Content content;
++  if (contents->contains(ASSETS) || !RanchHoliday::IsOn() ||
++      !game.GetTMD().FindContentById(ASSETS, &content))
++  {
++    return;
++  }
++  std::vector<u8> data = ReadContent(game, content);
++  if (!data.empty())
++    AddContent(fs, ASSETS, std::move(data), contents);
++}
++
 +bool Prepare(IOS::HLE::Kernel& ios, const DiscIO::VolumeWAD& game)
 +{
 +  s_contents.clear();
++  RanchHoliday::SetUndecorated();
 +  const IOS::ES::TMDReader& game_tmd = game.GetTMD();
-+  const std::string wad_path = Config::Get(MAIN_RANCH_GEN5_WAD);
-+  if (game_tmd.GetTitleId() != TITLE_ID || wad_path.empty())
++  if (game_tmd.GetTitleId() != TITLE_ID)
 +    return true;
 +
-+  if (!Config::Get(MAIN_RANCH_GEN5))
-+    return BackUpSaveOnModeChange(1);
-+
 +  std::map<u32, std::string> contents;
-+  const bool is_built = File::IsDirectory(wad_path);
-+  if (!(is_built ? AddBuiltContents(*ios.GetFS(), game_tmd, wad_path, &contents) :
-+                   AddWADContents(*ios.GetFS(), game_tmd, wad_path, &contents)))
++  const std::string wad_path = Config::Get(MAIN_RANCH_GEN5_WAD);
++  if (!wad_path.empty())
 +  {
-+    return false;
++    const bool is_gen5 = Config::Get(MAIN_RANCH_GEN5);
++    if (is_gen5)
++    {
++      const bool is_built = File::IsDirectory(wad_path);
++      if (!(is_built ? AddBuiltContents(*ios.GetFS(), game_tmd, wad_path, &contents) :
++                       AddWADContents(*ios.GetFS(), game_tmd, wad_path, &contents)))
++      {
++        return false;
++      }
++    }
++    if (!BackUpSaveOnModeChange(is_gen5 ? 2 : 1))
++      return false;
++    NOTICE_LOG_FMT(BOOT, "Gen 5 mode: {} contents replaced", contents.size());
 +  }
 +
-+  if (!BackUpSaveOnModeChange(2))
-+    return false;
++  AddHolidayContent(*ios.GetFS(), game, &contents);
 +  s_contents = std::move(contents);
-+  NOTICE_LOG_FMT(BOOT, "Gen 5 mode: {} contents replaced", s_contents.size());
 +  return true;
 +}
 +

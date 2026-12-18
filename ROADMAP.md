@@ -19,6 +19,12 @@
 
 Steps 4 to 6 all need the game's Pokémon data mapped out in memory first.
 
+## New
+- **Live map on the second screen.** Reads the fences, Pokémon and camera from the running game, so it fits every ranch size.
+  Tested on desktop with 27 Pokémon. Still to check on the AYN Thor.
+- **Holiday ranch.** On in December. Tested on desktop in normal play. Still to check on the AYN Thor: speed, because the fences
+  have more detail. The game's night version hasn't been seen yet, and Pokémon can walk through the tree and the snowman.
+
 ## Also planned
 - **Gen 5 on or off from an original dump.** Written and tested on desktop. Still to check on the AYN Thor.
 - **Building the Gen 5 files in the app from the player's own dumps.** Written. On desktop it makes the same files as the

@@ -87,14 +87,22 @@ It also downloads about 19 MB of names and Pokédex text from [PokeAPI](https://
 only read, and nothing built from them leaves the device. The code is in `src/main/python/ranchgen5` of the Android app.
 
 ### Second screen
-On a device with two screens, the second one shows the Pokémon the camera follows and how many live on the ranch. The buttons
-underneath work the game's own menu, which is hidden on the main screen meanwhile. The pictures and fonts are read from your
+On a device with two screens, the second one shows a live map of the ranch: the real fences, every Pokémon where it is, and
+where the camera looks. **Menu** opens the buttons that work the game's own menu, which is hidden on the main screen
+meanwhile, and a tap on the board there goes back to the map. For pictures in one style, choose your own Pokémon Rumble World
+under **Game files**, **Add Rumble World for the map**. Until then the map uses the ranch's own. The pictures and fonts are read from your
 own running game. The panel only works with the US version.
 
 ### Settings
 
-**Settings** on the home screen has the few that matter for the ranch: resolution, smooth edges, FPS, the bottom screen, Gen 5,
+**Settings** on the home screen has the few that matter for the ranch: resolution, smooth edges, FPS, the bottom screen, Gen 5, holidays,
 skipping the home screen and Dual Core. All of Dolphin's own settings are behind **Advanced**.
+
+### Holidays
+
+In December the ranch gets snow, lights, wreaths, pine trees, a decorated tree and a snowman, and so does the map. **Settings**,
+**Holidays** turns that off or leaves it on all year. The decorations are added to a copy of the player's own scenery each time
+the game starts, in `RanchHoliday.cpp`. The save and the original game stay as they are.
 
 ### Transfer Pokémon
 
