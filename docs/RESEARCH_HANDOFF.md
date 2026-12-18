@@ -27,7 +27,7 @@ Game files (WAD, saves, dumps) never go in the repo. The owner supplies them. [r
 
 | Branch | State | What's left |
 |---|---|---|
-| `main` | Untouched by this research | — |
+| `main` | Has this handoff and the technical notes in `docs/`. No code changes from this research. | — |
 | `walk-mode` | Pushed. The Android build passed (Actions run 50363827306). | Not tried in the game yet. Check the camera at eye height, the hidden Mii and shadow, the ground and fences, A for a photo and B to stop. |
 | `wanted-ds-link-test` | Pushed (commit c942236). The Android build passed (run 50389441919). | Not run on a device yet. See section 6. |
 | Transfer menu speed | In progress in another chat. That chat found the lettering is redrawn many times per word, pieces load one by one, and the page waits on the save. | Ask that chat or check the repo for its branch. |
