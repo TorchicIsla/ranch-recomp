@@ -821,10 +821,10 @@ index 0000000..3c9f294
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/map.js b/Source/Android/app/src/main/assets/transfer/map.js
 new file mode 100644
-index 0000000..dac2e36
+index 0000000..3b72a03
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/map.js
-@@ -0,0 +1,791 @@
+@@ -0,0 +1,807 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -836,7 +836,7 @@ index 0000000..dac2e36
 +const context = canvas.getContext("2d", { alpha: false });
 +
 +const FRAME_MS = 33;
-+const STATE_MS = 400;
++const STATE_MS = 150;         // The board follows what's in focus this quickly
 +const PIECE = 6;              // How long a piece of fence is
 +const GATE_Z = -78;           // Where the yard in front of the barn ends
 +const BARN_Z = -86.4;
@@ -873,6 +873,8 @@ index 0000000..dac2e36
 +let pictures = null;          // Where each Pokémon is on Rumble World's sheet
 +let sheet = null;
 +const own = new Map();        // The ranch's own pictures
++const missing = new Map();    // When a picture last couldn't be found
++const RETRY_MS = 4000;        // The app saves the pictures while the game first runs, so they can turn up later
 +const moves = new Map();      // What's known about how each Pokémon moves
 +let scale = 1, dots = 1, unit = 1;
 +let view = null;              // What's in the middle of the map
@@ -894,9 +896,10 @@ index 0000000..dac2e36
 +  return result;
 +};
 +
++/** Loaded and decoded, so that drawing it the first time doesn't hold up a frame. */
 +const load = address => new Promise(resolve => {
 +  const image = new Image();
-+  image.onload = () => resolve(image);
++  image.onload = () => image.decode().catch(() => {}).then(() => resolve(image));
 +  image.onerror = () => resolve(null);
 +  image.src = address;
 +});
@@ -916,10 +919,22 @@ index 0000000..dac2e36
 +  }
 +  const pad = (number, size) => String(number).padStart(size, "0");
 +  const key = `p${pad(species, 3)}_${pad(form, 2)}`;
-+  if (!own.has(key)) {
++  const failedAt = missing.get(key);
++  if (!own.has(key) && !(failedAt && performance.now() - failedAt < RETRY_MS)) {
 +    own.set(key, null);
-+    load(`art/${key}.png`).then(image => image ? own.set(key, image) : form &&
-+      load(`art/p${pad(species, 3)}_00.png`).then(usual => own.set(key, usual)));
++    const found = image => {
++      if (image) {
++        own.set(key, image);
++        missing.delete(key);
++        // The board's picture doesn't have to wait for the next look at the game.
++        if (wanted && wanted[0] === species && wanted[1] === form && name) showPortrait(species, form);
++      } else {
++        // Tried again later, rather than left out until the map is opened again.
++        own.delete(key);
++        missing.set(key, performance.now());
++      }
++    };
++    load(`art/${key}.png`).then(image => image || !form ? image : load(`art/p${pad(species, 3)}_00.png`)).then(found);
 +  }
 +  const image = own.get(key);
 +  return image && { image, x: 0, y: 0, width: image.width, height: image.height };
@@ -1610,6 +1625,7 @@ index 0000000..dac2e36
 +  if (response && response.ok) {
 +    pictures = await response.json();
 +    sheet = await load("map/icons.png");
++    if (!sheet) pictures = null;
 +  }
 +  await Look.ready;
 +  document.body.hidden = false;
@@ -3286,10 +3302,10 @@ index 1802357..77c3a78 100644
          Settings.SECTION_INI_CORE,
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..6a46102
+index 0000000..bad191a
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,249 @@
+@@ -0,0 +1,259 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3396,9 +3412,13 @@ index 0000000..6a46102
 +        Presentation(owner, display, R.style.Theme_Dolphin_Main) {
 +        private val handler = Handler(Looper.getMainLooper())
 +
-+        /** On top of the menu, and made once the game's pictures for it are there. */
++        /**
++         * On top of the menu. It's made as soon as the pictures for its look are saved, and loads
++         * out of sight, so that it's ready by the time the ranch appears.
++         */
 +        private var map: WebView? = null
 +        private var isMapWanted = true
++        private var isLookReady = false
 +        private val refresh = object : Runnable {
 +            override fun run() {
 +                showState()
@@ -3458,10 +3478,15 @@ index 0000000..6a46102
 +
 +        /** The menu takes over again whenever there's no ranch to show. */
 +        private fun showMap() {
-+            val isShowing = isMapWanted && RanchArt.isReady && TransferArt.isLookReady(context)
-+            if (isShowing && map == null) {
++            // Read from storage, so it's only checked until it's there.
++            if (!isLookReady)
++                isLookReady = TransferArt.isLookReady(context)
++            val isShowing = isMapWanted && RanchArt.isReady && isLookReady
++            if (isLookReady && map == null) {
 +                map = TransferPage.create(context, MapBridge()).also {
 +                    it.setBackgroundColor(context.getColor(R.color.ranch_field))
++                    // Laid out at full size, but not seen or touched until it's wanted.
++                    it.visibility = View.INVISIBLE
 +                    addContentView(
 +                        it, ViewGroup.LayoutParams(
 +                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -3521,7 +3546,8 @@ index 0000000..6a46102
 +    }
 +
 +    private companion object {
-+        const val REFRESH_MS = 500L
++        /** How quickly the panel follows the game, such as the Pokémon in focus. */
++        const val REFRESH_MS = 200L
 +        const val ART_CHECK_MS = 3000L
 +
 +        /** In the order of RanchPanel::Button, with the game's picture for each. */
