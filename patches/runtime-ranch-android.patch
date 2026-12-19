@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..f5af78c
+index 0000000..745ebb4
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2249 @@
+@@ -0,0 +1,2267 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19455,6 +19455,8 @@ index 0000000..f5af78c
 +Step s_step = Step::Idle;
 +int s_field = 0;
 +u32 s_area = 0;
++u32 s_entry = 0;
++std::string s_last_entry;
 +std::vector<u8> s_original;
 +std::string s_last_wanted;
 +u16 s_last_date = 0;
@@ -19523,6 +19525,15 @@ index 0000000..f5af78c
 +  jit.InvalidateICache(address, size, true);
 +  for (u32 line = address & ~31u; line < address + size; line += 32)
 +    system.GetPPCState().iCache.Invalidate(system.GetMemory(), jit, line);
++}
++
++// What the Wanted step writes into the trainer's entry (0x802e1ac4 on): flags at +8 (bit 0 set
++// from a flag of the step, bit 1 when the Pokédex record says no Wanted entries), and the caught
++// and seen counts at +48 and +50. They show how far the step got.
++std::string DescribeEntry(const Reader& reader, u32 entry)
++{
++  return fmt::format("entry flags {:08x}, caught {}, seen {}", reader.Read(entry + 8),
++                     reader.Read16(entry + 48), reader.Read16(entry + 50));
 +}
 +
 +std::string DescribeKey(const u8* key)
@@ -19624,7 +19635,8 @@ index 0000000..f5af78c
 +        "deposited); not armed");
 +    return;
 +  }
-+  Log(fmt::format("using ranch trainer {:08x}", entry));
++  Log(fmt::format("using ranch trainer {:08x}: {}", entry, DescribeEntry(reader, entry)));
++  s_entry = entry;
 +  reader.WriteBytes(s_area, data);
 +  reader.Write32(s_area + AREA_ENTRY, entry);
 +  const std::array<u32, 15> routine = MakeRoutine(s_area);
@@ -19667,6 +19679,7 @@ index 0000000..f5af78c
 +    s_step = Step::Watch;
 +    s_field = 0;
 +    s_last_wanted.clear();
++    s_last_entry.clear();
 +    s_last_date = 0;
 +    return;
 +
@@ -19676,9 +19689,14 @@ index 0000000..f5af78c
 +      const std::string wanted = DescribeWanted(reader);
 +      const u32 block = reader.Read(SAVE_POINTER);
 +      const u16 date = IsInRam(reader, block, LINK_DATE + 2) ? reader.Read16(block + LINK_DATE) : 0;
-+      if (wanted != s_last_wanted || date != s_last_date)
-+        Log(fmt::format("field {}: link date {}, Wanted: {}", s_field, date, wanted));
++      const std::string entry = DescribeEntry(reader, s_entry);
++      if (wanted != s_last_wanted || date != s_last_date || entry != s_last_entry ||
++          s_field % 600 == 0)
++      {
++        Log(fmt::format("field {}: link date {}, {}, Wanted: {}", s_field, date, entry, wanted));
++      }
 +      s_last_wanted = wanted;
++      s_last_entry = entry;
 +      s_last_date = date;
 +    }
 +    if (++s_field >= WATCH_FIELDS)
