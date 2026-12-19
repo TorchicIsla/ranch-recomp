@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..27d1cf6
+index 0000000..292a2da
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2458 @@
+@@ -0,0 +1,2466 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19449,11 +19449,12 @@ index 0000000..27d1cf6
 +  u32 reg_b;
 +  const char* name;
 +};
-+constexpr std::array<Probe, 7> PROBES = {{
++constexpr std::array<Probe, 8> PROBES = {{
 +    {0x802e14f0, 0x80030008, 28, 31, "flag check (r28 slot, r31 frame)"},
 +    {0x802e1a44, 0x2c150000, 21, 20, "count gate (r21, r20)"},
 +    {0x802e1a98, 0x2c150000, 21, 20, "after gate (r21 adds, r20)"},
-+    {0x802e1b24, 0x2c190000, 25, 29, "progress (r25, r29 trainer)"},
++    {0x802e1ad8, 0x2c030000, 30, 29, "Pokedex byte check (r30 Pokedex, r29 trainer)"},
++    {0x802e1b24, 0x2c190000, 25, 30, "progress (r25, r30 Pokedex)"},
 +    {0x802e1d80, 0x801f020c, 21, 31, "pick loop (r21 adds, r31 frame)"},
 +    {0x802e1e24, 0x82940004, 20, 26, "added one (r20 node, r26 entry)"},
 +    {0x802e1e30, 0x38600021, 21, 27, "end of adding (r21, r27)"},
@@ -19712,6 +19713,13 @@ index 0000000..27d1cf6
 +    text += fmt::format("\n  {:08x} {}: reached {}, {:08x} {:08x}", PROBES[i].address,
 +                        PROBES[i].name, reader.Read(counter), reader.Read(counter + 4),
 +                        reader.Read(counter + 8));
++    // For the Pokédex check, what the game reads: the byte at +312 of the object it holds.
++    if (PROBES[i].address == 0x802e1ad8 && reader.Read(counter) != 0)
++    {
++      const u32 pokedex = reader.Read(counter + 4);
++      text += fmt::format(" (byte +312 there now {:02x}, records at {:08x})",
++                          reader.Read8(pokedex + 312), s_area + TRAINER_SIZE);
++    }
 +  }
 +  return text;
 +}
