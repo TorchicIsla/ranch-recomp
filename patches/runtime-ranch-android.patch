@@ -3176,21 +3176,24 @@ index 0000000..0d01ca0
 +})();
 diff --git a/Source/Android/app/src/main/assets/transfer/walk.css b/Source/Android/app/src/main/assets/transfer/walk.css
 new file mode 100644
-index 0000000..2adec4e
+index 0000000..9934c6e
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/walk.css
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,54 @@
 +/* Walking around the ranch, on top of either look. */
 +body.walk main { grid-template-columns: 1fr 1fr; }
 +body.walk section { align-items: stretch; gap: 6px; }
 +body.walk h2 { text-align: center; }
 +
 +#view { display: grid; justify-items: center; gap: 6px; flex: 1; align-content: center; }
-+#portrait { display: grid; place-items: center; width: 116px; height: 116px; border-radius: 50%; background: #2d7d4a; }
++#portrait { display: grid; place-items: center; width: 100px; height: 100px; border-radius: 50%; background: #2d7d4a; }
 +#portrait img { image-rendering: pixelated; }
 +#name { font-size: 18px; }
 +#about { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 +#about b { padding: 3px 9px; border: 2px solid #fff; border-radius: 9px; color: #fff; font-size: 12px; line-height: 1; }
++
++#acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 8px 2px; }
++#carry::before { background: linear-gradient(#f2b52c, #d98200); }
 +
 +#options { display: grid; gap: 6px; padding: 0 6px 4px; }
 +.option { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -3198,7 +3201,7 @@ index 0000000..2adec4e
 +.option button.off::before { background: #8a5a2c; }
 +
 +#controls { display: grid; gap: 4px; flex: 1; align-content: center; margin: 0; padding: 0 10px; list-style: none; }
-+#controls li { display: flex; align-items: center; gap: 14px; min-height: 38px; font-size: 17px; }
++#controls li { display: flex; align-items: center; gap: 14px; min-height: 34px; font-size: 17px; }
 +.chip {
 +  display: grid;
 +  place-items: center;
@@ -3233,10 +3236,10 @@ index 0000000..2adec4e
 +}
 diff --git a/Source/Android/app/src/main/assets/transfer/walk.html b/Source/Android/app/src/main/assets/transfer/walk.html
 new file mode 100644
-index 0000000..3a4cc0e
+index 0000000..e8ceb70
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/walk.html
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,60 @@
 +<!DOCTYPE html>
 +<html lang="en">
 +<head>
@@ -3263,6 +3266,10 @@ index 0000000..3a4cc0e
 +      <b id="name">No Pokémon in view</b>
 +      <p id="about"></p>
 +    </div>
++    <div id="acts">
++      <button id="play" class="small main">Play</button>
++      <button id="carry" class="small">Pick up</button>
++    </div>
 +    <h2>Walk settings</h2>
 +    <div id="options">
 +      <div class="option"><span>Head bob</span><button id="headBob" class="small"></button></div>
@@ -3277,13 +3284,15 @@ index 0000000..3a4cc0e
 +      <li><i class="chip round">R</i><span>Look around</span></li>
 +      <li><i class="chip">L2</i><span>Hold to run</span></li>
 +      <li><i class="chip round">A</i><span>Take a photo</span></li>
++      <li><i class="chip round">X</i><span>Play</span></li>
++      <li><i class="chip round">Y</i><span id="carryControl">Pick up</span></li>
 +      <li><i class="chip round">B</i><span>Stop walking</span></li>
 +    </ul>
 +  </section>
 +</main>
 +
 +<footer>
-+  <p id="help">Walk anywhere inside the fences. A takes a photo of what you see. Stop puts the camera back where the game had it. ? shows how to walk again.</p>
++  <p id="help">Walk anywhere inside the fences. Play makes the Pokémon look your way and do a trick. Pick up lifts the Pokémon in view, and Put down sets it on the ground. ? shows how to walk again.</p>
 +</footer>
 +
 +<img id="hand" data-picture="cursor_main" alt="" hidden>
@@ -3293,20 +3302,23 @@ index 0000000..3a4cc0e
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/walk.js b/Source/Android/app/src/main/assets/transfer/walk.js
 new file mode 100644
-index 0000000..5d84b24
+index 0000000..380ba47
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/walk.js
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,169 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
 +// Walking around the ranch. The game does the walking; this page shows what's in view, the walk's
-+// settings and the controls. RanchApp is the app: getWalk, setWalkOption, stopWalk, getState and
-+// isWalkShowing. The app makes this page ahead of time and keeps it hidden until walking starts.
++// settings and the controls. RanchApp is the app: getWalk, setWalkOption, stopWalk, playWalk,
++// toggleWalkCarry, getState and isWalkShowing. The app makes this page ahead of time and keeps it hidden until walking starts.
 +
 +const $ = id => document.getElementById(id);
 +const READ_MS = 250;
 +const STATUS = ["Stopped", "Getting ready", "Roaming the ranch"];
++// What carrying shows, by the app's number: nothing, picking up, carrying, didn't come up.
++const CARRY_STATUS = ["", "Picking up", "Carrying", "Couldn't pick it up"];
++const CARRYING = 2;
 +const TYPES = ["Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "???",
 +  "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark"];
 +const TYPE_COLORS = ["#9a9a78", "#b83028", "#8f78e0", "#9840a0", "#c2a04a", "#a08838", "#90a020", "#6a5494",
@@ -3318,6 +3330,8 @@ index 0000000..5d84b24
 +
 +let options = {};
 +let lastStatus = -1;
++let carry = 0;
++let shownName = "";
 +let lastState = "";
 +let shownPicture = "";
 +let isShowing = false;
@@ -3329,9 +3343,12 @@ index 0000000..5d84b24
 +  } catch (_) {
 +    return;
 +  }
-+  if (walk.status !== lastStatus) {
++  if (walk.status !== lastStatus || walk.carry !== carry) {
 +    lastStatus = walk.status;
-+    $("status").textContent = STATUS[walk.status] || "";
++    carry = walk.carry || 0;
++    lastState = "";  // The card says when it's carried
++    showStatus();
++    showActs();
 +  }
 +  for (const id of Object.keys(OPTIONS)) {
 +    if (options[id] === walk[id]) continue;
@@ -3339,6 +3356,25 @@ index 0000000..5d84b24
 +    const button = $(id);
 +    button.textContent = OPTIONS[id][walk[id] ? 1 : 0];
 +    button.classList.toggle("off", !walk[id]);
++  }
++}
++
++function showStatus() {
++  let text = STATUS[lastStatus] || "";
++  if (carry) text = carry === CARRYING && shownName ? `Carrying ${shownName}` : CARRY_STATUS[carry];
++  $("status").textContent = text;
++}
++
++/** Play waits while something is carried. Pick up is Put down while carrying. */
++function showActs() {
++  const isInView = shownName !== "";
++  const label = carry === CARRYING || carry === 1 ? "Put down" : "Pick up";
++  $("play").disabled = !isInView || (carry !== 0 && carry !== 3);
++  $("carry").disabled = !isInView && (carry === 0 || carry === 3);
++  if ($("carry").dataset.label !== label) {
++    $("carry").dataset.label = label;
++    $("carry").textContent = label;
++    $("carryControl").textContent = label;
 +  }
 +}
 +
@@ -3379,9 +3415,14 @@ index 0000000..5d84b24
 +  const name = species ? fields.slice(11).join("\t") : "";
 +  const gender = { M: " ♂", F: " ♀" }[fields[7]] || "";
 +  $("name").textContent = name ? name.toUpperCase() + gender : "No Pokémon in view";
++  shownName = name;
++  showStatus();
++  showActs();
 +  const about = $("about");
 +  about.replaceChildren();
-+  if (species) {
++  if (species && carry === CARRYING) {
++    about.textContent = "You’re carrying it";
++  } else if (species) {
 +    if (Number(fields[3])) {
 +      const level = document.createElement("span");
 +      level.textContent = `Lv. ${fields[3]}`;
@@ -3412,6 +3453,11 @@ index 0000000..5d84b24
 +  };
 +}
 +$("stop").onclick = () => RanchApp.stopWalk();
++$("play").onclick = () => RanchApp.playWalk();
++$("carry").onclick = () => {
++  RanchApp.toggleWalkCarry();
++  setTimeout(read, READ_MS);
++};
 +$("howto").onclick = () => RanchApp.showWalkHelp();
 +
 +/** The app calls this when the page is shown or hidden. */
@@ -3430,10 +3476,10 @@ index 0000000..5d84b24
 +  }, READ_MS);
 +});
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..57b30aa 100644
+index 2ead4b5..a7b05ed 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-@@ -282,6 +282,83 @@ object NativeLibrary {
+@@ -282,6 +282,95 @@ object NativeLibrary {
      @JvmStatic
      external fun SetCacheDirectory(directory: String)
  
@@ -3490,6 +3536,18 @@ index 2ead4b5..57b30aa 100644
 +    /** 0 when not walking, 1 while walking starts, 2 while walking. */
 +    @JvmStatic
 +    external fun GetRanchWalkStatus(): Int
++
++    /** Presses the game's Look This Way while walking: the Pokémon look and do a trick. */
++    @JvmStatic
++    external fun PlayRanchWalk()
++
++    /** Picks up the Pokémon in view while walking, or puts down the one being carried. */
++    @JvmStatic
++    external fun ToggleRanchWalkCarry()
++
++    /** 0 when nothing is carried, 1 while picking up, 2 while carrying, 3 if it didn't come up. */
++    @JvmStatic
++    external fun GetRanchWalkCarry(): Int
 +
 +    /** Whether the view bobs with each step, and whether the game's clock shows while walking. */
 +    @JvmStatic
@@ -3620,10 +3678,10 @@ index 1802357..77c3a78 100644
          Settings.SECTION_INI_CORE,
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..b2fe38a
+index 0000000..bed2f27
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,407 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3908,9 +3966,18 @@ index 0000000..b2fe38a
 +            @JavascriptInterface
 +            fun getWalk(): String = JSONObject()
 +                .put("status", NativeLibrary.GetRanchWalkStatus())
++                .put("carry", NativeLibrary.GetRanchWalkCarry())
 +                .put("headBob", RanchSettings.isWalkHeadBobOn(context))
 +                .put("clock", RanchSettings.isWalkClockShown(context))
 +                .toString()
++
++            /** The walk page's Play button: the game's own Look This Way. */
++            @JavascriptInterface
++            fun playWalk() = NativeLibrary.PlayRanchWalk()
++
++            /** The walk page's Pick up button, which is Put down while carrying. */
++            @JavascriptInterface
++            fun toggleWalkCarry() = NativeLibrary.ToggleRanchWalkCarry()
 +
 +            /** For the walk page, which only reads the walk while it's showing. */
 +            @JavascriptInterface
@@ -6087,10 +6154,10 @@ index 0000000..b236d07
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/WalkTutorial.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/WalkTutorial.kt
 new file mode 100644
-index 0000000..601fa3d
+index 0000000..1fa6665
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/WalkTutorial.kt
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,311 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -6217,12 +6284,14 @@ index 0000000..601fa3d
 +        )
 +    )
 +
-+    /** The control, then what it does. "A", "B" and "L2" are drawn, the sticks are letters. */
++    /** The control, then what it does. The buttons and L2 are drawn, the sticks are letters. */
 +    private val CONTROLS = listOf(
 +        LEFT_STICK to ": Walk",
 +        RIGHT_STICK to ": Look Around",
 +        "L2" to ": Run (hold)",
 +        "A" to ": Take Picture",
++        "X" to ": Play",
++        "Y" to ": Pick Up or Put Down",
 +        "B" to ": Stop Walking"
 +    )
 +
@@ -6362,12 +6431,12 @@ index 0000000..601fa3d
 +            for ((control, action) in CONTROLS) {
 +                when (control) {
 +                    "L2" -> drawChip(canvas, control, top)
-+                    "A", "B" -> drawCircle(canvas, control, top)
++                    "A", "B", "X", "Y" -> drawCircle(canvas, control, top)
 +                    else -> RanchArt.drawText(canvas, control, RanchArt.Font.BODY, 246f, top - 4,
 +                        ICON_SIZE, Color.WHITE)
 +                }
 +                shadowed(canvas, action, RanchArt.Font.BODY, 336f, top, TEXT_SIZE)
-+                top += 64f
++                top += CONTROL_STEP
 +            }
 +        }
 +
@@ -6394,6 +6463,9 @@ index 0000000..601fa3d
 +        companion object {
 +            /** One line of text and the gap under it. */
 +            const val LINE_STEP = 52f
++
++            /** One control's row. Seven rows fit in the panel at this height. */
++            const val CONTROL_STEP = 54f
 +        }
 +    }
 +}
@@ -16031,7 +16103,7 @@ index a15eb5c..2fe8526 100644
 +add_library(ranchgen5 SHARED RanchGen5/ranchgen5.c)
 +set_target_properties(ranchgen5 PROPERTIES C_VISIBILITY_PRESET hidden)
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..a27b9ec 100644
+index a5048e0..369ced9 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -16087,7 +16159,7 @@ index a5048e0..a27b9ec 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +378,142 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +378,159 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -16173,6 +16245,23 @@ index a5048e0..a27b9ec 100644
 +  return static_cast<jint>(RanchWalk::GetStatus());
 +}
 +
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_PlayRanchWalk(JNIEnv*, jclass)
++{
++  RanchWalk::Play();
++}
++
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_ToggleRanchWalkCarry(JNIEnv*,
++                                                                                         jclass)
++{
++  RanchWalk::ToggleCarry();
++}
++
++JNIEXPORT jint JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchWalkCarry(JNIEnv*,
++                                                                                      jclass)
++{
++  return static_cast<jint>(RanchWalk::GetCarry());
++}
++
 +JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetRanchWalkOptions(
 +    JNIEnv*, jclass, jboolean head_bob, jboolean clock)
 +{
@@ -16230,7 +16319,7 @@ index a5048e0..a27b9ec 100644
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +698,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +715,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -16349,7 +16438,7 @@ index a5048e0..a27b9ec 100644
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +830,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +847,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -18834,10 +18923,10 @@ index 0000000..0f7fd26
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..e0d8ba4
+index 0000000..accacf4
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,1976 @@
+@@ -0,0 +1,1982 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -20604,6 +20693,12 @@ index 0000000..e0d8ba4
 +  return s_pressed >= 0;
 +}
 +
++std::array<double, 2> GetPointerAim(double x, double y)
++{
++  const Point aim = GetAim({x, y});
++  return {aim.x, aim.y};
++}
++
 +void Press(Button button)
 +{
 +  const int index = static_cast<int>(button);
@@ -20816,10 +20911,10 @@ index 0000000..e0d8ba4
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchPanel.h b/Source/Core/Core/Cheats/RanchPanel.h
 new file mode 100644
-index 0000000..f357277
+index 0000000..8d005d0
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.h
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,158 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -20899,6 +20994,10 @@ index 0000000..f357277
 +// Whether a press from Press is still running.
 +bool IsPressing();
 +
++// Where the first Wii Remote points for a place on the screen, in the game's layout units: 0, 0 is
++// the middle. Gives the pointer's X and Y.
++std::array<double, 2> GetPointerAim(double x, double y);
++
 +// True once the player has asked for a DS and the game has saved. It stays on that page until it's
 +// told to go on.
 +bool IsWaitingForDS();
@@ -20976,10 +21075,10 @@ index 0000000..f357277
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchWalk.cpp b/Source/Core/Core/Cheats/RanchWalk.cpp
 new file mode 100644
-index 0000000..57541f4
+index 0000000..09b5fb9
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchWalk.cpp
-@@ -0,0 +1,1039 @@
+@@ -0,0 +1,1297 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchWalk.h"
@@ -21104,6 +21203,20 @@ index 0000000..57541f4
 +// The pointer is kept off the screen, so the game shows neither it nor its menu.
 +constexpr double POINTER_AWAY = 3.0;
 +constexpr u32 SEARCH_PIECE = 0x100000;
++// Picking up. The game's Grab takes what's under the pointer, so the view first turns to put the
++// Pokemon in the middle of the screen, where the pointer goes.
++constexpr float PICK_HEIGHT = 0.35f;     // Above its feet, roughly the middle of a Pokemon
++constexpr float TURN_FOLLOW = 0.25f;     // Of the difference, every field
++constexpr float TURNED_CLOSE = 0.03f;    // Radians
++constexpr int MAX_TURN_FIELDS = 40;
++constexpr int MODE_SETTLE_FIELDS = 30;   // After switching to Free Mode
++constexpr int B_FIRST_FIELDS = 4;        // B is held a moment before A, as a player would
++constexpr int MAX_LIFT_FIELDS = 60;      // To see it come up, or it counts as not picked up
++constexpr float LIFTED = 0.15f;          // Above the ground
++constexpr float CARRIED_AWAY = 0.6f;     // Or moved this far since the grab
++constexpr float CARRY_TILT = 0.2f;       // Looking down at least this much, so the pointer is on the ground
++constexpr int LET_GO_FIELDS = 10;
++constexpr u32 FAILED_SHOWN_FIELDS = 180;
 +// How finely the ranch is gone over when looking for a place inside the fence to start from.
 +constexpr float INSIDE_STEP = 1.5f;
 +constexpr u32 MAX_INSIDE_TRIES = 250000;
@@ -21286,7 +21399,29 @@ index 0000000..57541f4
 +std::optional<std::array<float, 3>> s_eye;
 +u32 s_fields = 0;
 +bool s_was_photo_down = false;
-+bool s_is_taking_photo = false;
++bool s_was_play_down = false;
++bool s_was_carry_down = false;
++// A press of one of the game's own buttons, through the panel, is running.
++bool s_is_pressing = false;
++std::atomic<bool> s_play_request{false};
++std::atomic<bool> s_carry_request{false};
++
++enum class CarryStep
++{
++  None,
++  Turning,
++  SwitchingMode,
++  Grabbing,
++  Holding,
++  LettingGo,
++};
++std::atomic<Carry> s_carry{Carry::None};
++CarryStep s_carry_step = CarryStep::None;
++u32 s_carried = 0;
++int s_carry_fields = 0;
++Vec s_carry_from;
++bool s_is_lifted = false;
++u32 s_failed_until = 0;
 +// The buttons that stopped walking are kept from the game until they're let go.
 +bool s_is_release_pending = false;
 +
@@ -21388,7 +21523,7 @@ index 0000000..57541f4
 +  struct Values
 +  {
 +    float move_x = 0, move_y = 0, look_x = 0, look_y = 0;
-+    bool run = false, photo = false, stop = false;
++    bool run = false, photo = false, play = false, carry = false, stop = false;
 +  };
 +
 +  void Read()
@@ -21414,6 +21549,8 @@ index 0000000..57541f4
 +    m_values.run = Button(*device, {"Button L2", "Axis 17+", "Axis 23+", "Button R2", "Axis 18+",
 +                                    "Axis 22+", "Axis R +"});
 +    m_values.photo = Button(*device, {"Button A"});
++    m_values.play = Button(*device, {"Button X"});
++    m_values.carry = Button(*device, {"Button Y"});
 +    m_values.stop = Button(*device, {"Button B", "Start", "Button START"});
 +  }
 +
@@ -21718,7 +21855,14 @@ index 0000000..57541f4
 +  s_bob_phase = 0;
 +  s_bob_strength = 0;
 +  s_was_photo_down = true;  // A press that started before walking isn't a photo
-+  s_is_taking_photo = false;
++  s_was_play_down = true;
++  s_was_carry_down = true;
++  s_is_pressing = false;
++  s_play_request = false;
++  s_carry_request = false;
++  s_carry_step = CarryStep::None;
++  s_carried = 0;
++  s_carry = Carry::None;
 +  SetCode(system, reader, true);
 +  HoldControls();
 +  NOTICE_LOG_FMT(CORE, "Walking from ({:.2f}, {:.2f}), {} things hidden", start.x, start.z,
@@ -21741,12 +21885,18 @@ index 0000000..57541f4
 +  s_view = 0;
 +  s_eye.reset();
 +  s_viewed_actor = 0;
++  if (s_carry_step != CarryStep::None)
++    NOTICE_LOG_FMT(CORE, "Walking: stopped while carrying {:08x}, let go", s_carried);
++  s_carry_step = CarryStep::None;
++  s_carried = 0;
++  s_carry = Carry::None;
 +}
 +
 +void Move(const Reader& reader, const Gamepad::Values& input)
 +{
 +  s_yaw -= input.look_x * TURN_SPEED * FIELD_SECONDS;
-+  s_tilt = std::clamp(s_tilt + input.look_y * TILT_SPEED * FIELD_SECONDS, -MAX_TILT, MAX_TILT);
++  const float highest = s_carry_step == CarryStep::Holding ? -CARRY_TILT : MAX_TILT;
++  s_tilt = std::clamp(s_tilt + input.look_y * TILT_SPEED * FIELD_SECONDS, -MAX_TILT, highest);
 +
 +  const float forward_x = std::sin(s_yaw), forward_z = std::cos(s_yaw);
 +  const float right_x = -forward_z, right_z = forward_x;
@@ -21828,6 +21978,11 @@ index 0000000..57541f4
 +
 +void FindViewedActor(const Reader& reader)
 +{
++  if (s_carried != 0)
++  {
++    s_viewed_actor = s_carried;
++    return;
++  }
 +  u32 best = 0;
 +  float best_score = 1e9f;
 +  for (const u32 actor : s_actors)
@@ -21848,22 +22003,200 @@ index 0000000..57541f4
 +  s_viewed_actor = best;
 +}
 +
-+void TakePhoto(const Gamepad::Values& input)
++bool IsActor(const Reader& reader, u32 actor)
 +{
-+  // The game's own camera button takes it, so the photo goes in the game's album. The pointer
-+  // has to be free to press it.
-+  if (input.photo && !s_was_photo_down && !s_is_taking_photo)
++  return actor != 0 && reader.Read(actor) == ACTOR_VTABLE && reader.Read(actor + ACTOR_SELF) == actor;
++}
++
++Vec ActorPosition(const Reader& reader, u32 actor)
++{
++  return {reader.ReadFloat(actor + ACTOR_POSITION), reader.ReadFloat(actor + ACTOR_POSITION + 4),
++          reader.ReadFloat(actor + ACTOR_POSITION + 8)};
++}
++
++// Presses one of the game's own icons. The pointer has to be free for it.
++void PressGameButton(RanchPanel::Button button)
++{
++  ReleaseControls();
++  RanchPanel::Press(button);
++  s_is_pressing = true;
++}
++
++// A takes a photo with the game's own camera button, so the photo goes in the game's album. X
++// presses Look This Way, so the Pokemon look at the eyes and do a trick.
++void PressButtons(const Gamepad::Values& input)
++{
++  const bool play = (input.play && !s_was_play_down) || s_play_request.exchange(false);
++  const bool is_free = !s_is_pressing && s_carry_step == CarryStep::None;
++  if (input.photo && !s_was_photo_down && is_free)
 +  {
-+    ReleaseControls();
-+    RanchPanel::Press(RanchPanel::Button::TakePicture);
-+    s_is_taking_photo = true;
++    PressGameButton(RanchPanel::Button::TakePicture);
 +  }
-+  else if (s_is_taking_photo && !RanchPanel::IsPressing())
++  else if (play && is_free)
 +  {
-+    s_is_taking_photo = false;
++    NOTICE_LOG_FMT(CORE, "Walking: Look This Way, {:08x} in view", s_viewed_actor.load());
++    PressGameButton(RanchPanel::Button::LookThisWay);
++  }
++  // Switching modes for a pick-up finishes its own press.
++  else if (s_is_pressing && s_carry_step != CarryStep::SwitchingMode && !RanchPanel::IsPressing())
++  {
++    s_is_pressing = false;
 +    HoldControls();
 +  }
 +  s_was_photo_down = input.photo;
++  s_was_play_down = input.play;
++}
++
++// The pointer in the middle of the screen, with the Wii Remote's A and B as given.
++void SetGrab(bool a, bool b)
++{
++  const auto aim = RanchPanel::GetPointerAim(0, 0);
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_X, aim[0]);
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_Y, aim[1]);
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_A_BUTTON, a ? 1.0 : 0.0);
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_B_BUTTON, b ? 1.0 : 0.0);
++}
++
++void SetCarryStep(CarryStep step)
++{
++  s_carry_step = step;
++  s_carry_fields = 0;
++}
++
++void LetGo(bool has_failed)
++{
++  NOTICE_LOG_FMT(CORE, "Walking: let go of {:08x}{}", s_carried,
++                 has_failed ? ", it didn't come up" : "");
++  SetCarryStep(CarryStep::LettingGo);
++  s_carry = has_failed ? Carry::Failed : Carry::None;
++  if (has_failed)
++    s_failed_until = s_fields + FAILED_SHOWN_FIELDS;
++}
++
++// Y picks up the Pokemon in view with the game's Grab, and puts it down again. The game only lets
++// go when A and B are let go, so they're held the whole time it's carried.
++void UpdateCarry(const Reader& reader, const Gamepad::Values& input)
++{
++  const bool toggle = (input.carry && !s_was_carry_down) || s_carry_request.exchange(false);
++  s_was_carry_down = input.carry;
++  if (s_carry == Carry::Failed && s_fields > s_failed_until)
++    s_carry = Carry::None;
++
++  if (toggle && !s_is_pressing)
++  {
++    if (s_carry_step == CarryStep::None)
++    {
++      const u32 actor = s_viewed_actor;
++      if (IsActor(reader, actor))
++      {
++        s_carried = actor;
++        s_is_lifted = false;
++        s_carry = Carry::PickingUp;
++        SetCarryStep(CarryStep::Turning);
++        NOTICE_LOG_FMT(CORE, "Walking: picking up {:08x}", actor);
++      }
++    }
++    else if (s_carry_step != CarryStep::LettingGo && s_carry_step != CarryStep::SwitchingMode)
++    {
++      LetGo(false);
++    }
++  }
++  if (s_carry_step == CarryStep::None)
++    return;
++
++  ++s_carry_fields;
++  if (s_carry_step != CarryStep::LettingGo && !IsActor(reader, s_carried))
++  {
++    WARN_LOG_FMT(CORE, "Walking: {:08x} went away while carried", s_carried);
++    LetGo(false);
++  }
++
++  switch (s_carry_step)
++  {
++  case CarryStep::Turning:
++  {
++    // Turns until the Pokemon is in the middle of the view.
++    const Vec at = ActorPosition(reader, s_carried);
++    const float dx = at.x - s_position.x, dz = at.z - s_position.z;
++    const float eye_y = s_ground_y + EYE_HEIGHT;
++    const float yaw = std::atan2(dx, dz);
++    const float tilt = std::clamp(std::atan2(at.y + PICK_HEIGHT - eye_y, std::hypot(dx, dz)),
++                                  -MAX_TILT, -CARRY_TILT);
++    const float yaw_left = std::remainder(yaw - s_yaw, 2 * std::numbers::pi_v<float>);
++    s_yaw += yaw_left * TURN_FOLLOW;
++    s_tilt += (tilt - s_tilt) * TURN_FOLLOW;
++    if ((std::abs(yaw_left) < TURNED_CLOSE && std::abs(tilt - s_tilt) < TURNED_CLOSE) ||
++        s_carry_fields >= MAX_TURN_FIELDS)
++    {
++      const RanchPanel::Mode mode = RanchPanel::GetState().mode;
++      NOTICE_LOG_FMT(CORE, "Walking: turned to {:08x} at ({:.2f}, {:.2f}, {:.2f}), mode button {}",
++                     s_carried, at.x, at.y, at.z, static_cast<int>(mode));
++      // Grab is a Free Mode control.
++      if (mode == RanchPanel::Mode::SwitchToFree)
++      {
++        PressGameButton(RanchPanel::Button::Mode);
++        SetCarryStep(CarryStep::SwitchingMode);
++      }
++      else
++      {
++        s_carry_from = at;
++        SetCarryStep(CarryStep::Grabbing);
++      }
++    }
++    break;
++  }
++  case CarryStep::SwitchingMode:
++    if (s_is_pressing && !RanchPanel::IsPressing())
++    {
++      s_is_pressing = false;
++      HoldControls();
++      s_carry_fields = 0;
++    }
++    if (!s_is_pressing && s_carry_fields >= MODE_SETTLE_FIELDS)
++    {
++      NOTICE_LOG_FMT(CORE, "Walking: switched modes, mode button now {}",
++                     static_cast<int>(RanchPanel::GetState().mode));
++      s_carry_from = ActorPosition(reader, s_carried);
++      SetCarryStep(CarryStep::Grabbing);
++    }
++    break;
++  case CarryStep::Grabbing:
++  case CarryStep::Holding:
++  {
++    SetGrab(s_carry_fields > B_FIRST_FIELDS || s_carry_step == CarryStep::Holding, true);
++    if (s_carry_step == CarryStep::Grabbing && s_carry_fields > B_FIRST_FIELDS)
++      SetCarryStep(CarryStep::Holding);
++    if (s_is_lifted)
++      break;
++    const Vec at = ActorPosition(reader, s_carried);
++    const float ground = s_ground.HeightAt(at.x, at.z).value_or(at.y);
++    const bool is_lifted = at.y - ground > LIFTED;
++    const bool is_moved = Distance2D(at, s_carry_from) > CARRIED_AWAY;
++    if (is_lifted || is_moved)
++    {
++      s_is_lifted = true;
++      s_carry = Carry::Carrying;
++      NOTICE_LOG_FMT(CORE, "Walking: carrying {:08x}, {:.2f} above the ground, moved {:.2f}",
++                     s_carried, at.y - ground, Distance2D(at, s_carry_from));
++    }
++    else if (s_carry_step == CarryStep::Holding && s_carry_fields > MAX_LIFT_FIELDS)
++    {
++      LetGo(true);
++    }
++    break;
++  }
++  case CarryStep::LettingGo:
++    SetGrab(false, false);
++    if (s_carry_fields >= LET_GO_FIELDS)
++    {
++      HoldControls();
++      s_carried = 0;
++      SetCarryStep(CarryStep::None);
++    }
++    break;
++  case CarryStep::None:
++    break;
++  }
 +}
 +
 +void FinishRelease()
@@ -21891,6 +22224,21 @@ index 0000000..57541f4
 +bool IsOn()
 +{
 +  return s_status == Status::On;
++}
++
++void Play()
++{
++  s_play_request = true;
++}
++
++void ToggleCarry()
++{
++  s_carry_request = true;
++}
++
++Carry GetCarry()
++{
++  return s_carry;
 +}
 +
 +void SetOptions(const Options& options)
@@ -21939,7 +22287,10 @@ index 0000000..57541f4
 +  s_actors.clear();
 +  s_eye.reset();
 +  s_viewed_actor = 0;
-+  s_is_taking_photo = false;
++  s_is_pressing = false;
++  s_carry_step = CarryStep::None;
++  s_carried = 0;
++  s_carry = Carry::None;
 +}
 +
 +void Update(const Core::CPUThreadGuard& guard, std::string_view game_id)
@@ -21988,7 +22339,8 @@ index 0000000..57541f4
 +  if (s_is_release_pending)
 +  {
 +    s_gamepad.Read();
-+    if (!s_gamepad.Get().stop && !s_gamepad.Get().photo)
++    if (!s_gamepad.Get().stop && !s_gamepad.Get().photo && !s_gamepad.Get().play &&
++        !s_gamepad.Get().carry)
 +      FinishRelease();
 +  }
 +  if (s_status != Status::On)
@@ -22004,15 +22356,20 @@ index 0000000..57541f4
 +
 +  s_gamepad.Read();
 +  const Gamepad::Values& input = s_gamepad.Get();
-+  if (input.stop && !s_is_taking_photo)
++  if (input.stop && !s_is_pressing)
 +  {
 +    End(system, reader);
 +    s_status = Status::Off;
 +    return;
 +  }
 +
-+  TakePhoto(input);
-+  Move(reader, s_is_taking_photo ? Gamepad::Values{} : input);
++  PressButtons(input);
++  UpdateCarry(reader, input);
++  // Standing still while turning to a Pokemon and taking hold of it.
++  const bool is_still = s_carry_step == CarryStep::Turning ||
++                        s_carry_step == CarryStep::SwitchingMode ||
++                        s_carry_step == CarryStep::Grabbing;
++  Move(reader, s_is_pressing || is_still ? Gamepad::Values{} : input);
 +  Look(reader, GetOptions().head_bob);
 +  FollowActors(reader);
 +  if (s_fields % 6 == 0)
@@ -22021,10 +22378,10 @@ index 0000000..57541f4
 +}  // namespace RanchWalk
 diff --git a/Source/Core/Core/Cheats/RanchWalk.h b/Source/Core/Core/Cheats/RanchWalk.h
 new file mode 100644
-index 0000000..afeaf0b
+index 0000000..b285a12
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchWalk.h
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,77 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -22044,7 +22401,8 @@ index 0000000..afeaf0b
 +
 +// Walking around the ranch at eye height. While it's on, the game's camera is held still and this
 +// moves it instead: the left stick walks, the right stick looks around, L2 or R2 runs, A takes a
-+// photo and B stops. The player's own Mii and its shadow aren't drawn. Nothing of it is saved.
++// photo, X plays, Y picks up or puts down and B stops. The player's own Mii and its shadow aren't
++// drawn. Nothing of it is saved.
 +namespace RanchWalk
 +{
 +enum class Status : int
@@ -22052,6 +22410,15 @@ index 0000000..afeaf0b
 +  Off,
 +  Starting,  // Looking for what it needs in memory
 +  On,
++};
++
++// Picking up the Pokemon in view, with the game's own Grab.
++enum class Carry : int
++{
++  None,
++  PickingUp,  // Turning to it, and grabbing
++  Carrying,
++  Failed,  // It didn't come up. Shown for a moment, then None.
 +};
 +
 +struct Options
@@ -22065,6 +22432,14 @@ index 0000000..afeaf0b
 +void Stop();
 +Status GetStatus();
 +bool IsOn();
++
++// Presses the game's own Look This Way: the Pokemon turn to look and do a trick. Not while
++// carrying.
++void Play();
++
++// Picks up the Pokemon in view, or puts down the one being carried.
++void ToggleCarry();
++Carry GetCarry();
 +
 +void SetOptions(const Options& options);
 +Options GetOptions();

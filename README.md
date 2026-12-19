@@ -124,9 +124,17 @@ Mii stands, or near the middle of the ranch if that spot is outside the fence.
 | Right stick | Looks around |
 | L2 or R2 (hold) | Runs |
 | A | Takes a photo, with the game's own camera button, so it goes in the album |
+| X | Plays: presses the game's own Look This Way, so the Pokémon turn to look and do a trick |
+| Y | Picks up the Pokémon in view, or puts down the one being carried |
 | B | Stops walking |
 
-**Stop** on the second screen does the same as B. While walking, the game gets none of the gamepad's input, and the menu is hidden.
+**Stop** on the second screen does the same as B, and its **Play** and **Pick up** buttons do the same as X and Y.
+
+Picking up uses the game's own Grab, which is a Free Mode control. The view turns to put the Pokémon in the middle of the screen,
+the game is switched to Free Mode if it's in Auto Mode, and the Wii Remote's pointer goes to the middle with B and then A held, as a
+player would hold them. They stay held while it's carried, and letting go of them puts it down. If the Pokémon hasn't left the
+ground or moved within a second, it's let go and the second screen says so. Photos and Play wait while something is carried. The log
+has a "Walking:" line for each step, to check what happened in the game. While walking, the game gets none of the gamepad's input, and the menu is hidden.
 The code is in `RanchWalk.cpp`. The shape of the ground is read from the player's own scenery when the game starts, and nothing is
 saved. Walking needs the US version, like the panel.
 
