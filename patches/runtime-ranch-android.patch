@@ -584,10 +584,10 @@ index 0000000..bc3e761
 +})();
 diff --git a/Source/Android/app/src/main/assets/transfer/map.css b/Source/Android/app/src/main/assets/transfer/map.css
 new file mode 100644
-index 0000000..700b95f
+index 0000000..d7ab342
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/map.css
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,123 @@
 +/* The ranch map, on top of either look. Everything is measured in u: the screen is 100 wide. */
 +html { --u: 1vw; font-size: 1vw; }
 +body.map { display: block; position: relative; padding: 0; background: #4fae4a; color: #fff; }
@@ -675,6 +675,17 @@ index 0000000..700b95f
 +  padding: 0;
 +  font-size: 2.8rem;
 +}
++body.map button#walk {
++  position: absolute;
++  right: 1.9rem;
++  top: 1.5rem;
++  z-index: 0;
++  width: 15.2rem;
++  height: 7.6rem;
++  min-height: 0;
++  padding: 0;
++  font-size: 3rem;
++}
 +#menu i { border-radius: .4rem; background: #fff; box-shadow: 0 .15rem 0 #0004; }
 +#menu span { grid-column: 1 / 4; justify-self: center; margin-top: .5rem; }
 +
@@ -691,6 +702,10 @@ index 0000000..700b95f
 +html.look #board .pin.left { left: -.4rem; }
 +html.look #board .pin.right { right: -.4rem; }
 +html.look #board .pin.low { top: auto; bottom: -.4rem; }
++html.look body.map button#walk { border-width: 1.9rem; border-image: url(art/ui_button_normal.png) 18 fill / 1.9rem; filter: drop-shadow(0 .5rem .6rem #0009); }
++html.look body.map button#walk::before { inset: -1.4rem; border-radius: 1.4rem; background: linear-gradient(#f2b52c, #d98200); }
++body.map button#walk:active { filter: brightness(1.25); }
++html:not(.look) #walk { border-radius: 1.4rem; background: #d98200; color: #fff; }
 +html.look body.map button#menu { border-width: 1.9rem; border-image: url(art/ui_button_normal.png) 18 fill / 1.9rem; filter: drop-shadow(0 .5rem .6rem #0009); }
 +html.look body.map button#menu::before { inset: -1.4rem; border-radius: 1.4rem; background: linear-gradient(#17643a, #2d7d4a); }
 +body.map button#menu:active { filter: brightness(1.25); }
@@ -698,10 +713,10 @@ index 0000000..700b95f
 +html:not(.look) #menu { border-radius: 1.4rem; background: #17643a; color: #fff; }
 diff --git a/Source/Android/app/src/main/assets/transfer/map.html b/Source/Android/app/src/main/assets/transfer/map.html
 new file mode 100644
-index 0000000..3c9f294
+index 0000000..59478f8
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/map.html
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,26 @@
 +<!DOCTYPE html>
 +<html lang="en">
 +<head>
@@ -721,6 +736,7 @@ index 0000000..3c9f294
 +  <div id="portrait"><canvas width="32" height="32"></canvas></div>
 +  <div id="about"><h2></h2><p></p></div>
 +</div>
++<button id="walk"><span>Walk</span></button>
 +<button id="menu"><i></i><i></i><i></i><i></i><i></i><i></i><span>Menu</span></button>
 +<img id="hand" data-picture="cursor_main" alt="" hidden>
 +<script src="look.js"></script>
@@ -729,10 +745,10 @@ index 0000000..3c9f294
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/map.js b/Source/Android/app/src/main/assets/transfer/map.js
 new file mode 100644
-index 0000000..dac2e36
+index 0000000..e9ae21a
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/map.js
-@@ -0,0 +1,791 @@
+@@ -0,0 +1,803 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -743,8 +759,11 @@ index 0000000..dac2e36
 +const canvas = $("map");
 +const context = canvas.getContext("2d", { alpha: false });
 +
-+const FRAME_MS = 33;
 +const STATE_MS = 400;
++// The game moves everything 30 times a second. In between, the map slides each Pokémon along, so it
++// moves smoothly at the screen's own refresh rate.
++const STEP_MS = 1000 / 30;
++const JUMP = 3;               // Farther than this in one step is a jump, which isn't slid
 +const PIECE = 6;              // How long a piece of fence is
 +const GATE_Z = -78;           // Where the yard in front of the barn ends
 +const BARN_Z = -86.4;
@@ -1290,21 +1309,30 @@ index 0000000..dac2e36
 +
 +// ----------------------------------------------------------------------------- Pokémon
 +
++/** Where a Pokémon is drawn: part way from where it was drawn to where the game has it now. */
++function placeOf(move, now) {
++  const t = Math.min(1, (now - move.movedAt) / STEP_MS);
++  return [move.fromX + (move.x - move.fromX) * t, move.fromZ + (move.z - move.fromZ) * t];
++}
++
 +function drawPokemon(pokemon, now) {
-+  const [id, species, form, x, y, z, heading, isFocused] = pokemon;
++  const [id, species, form, gameX, y, gameZ, heading, isFocused] = pokemon;
 +  const picture = getPicture(species, form);
-+  const left = pixelsX(x), top = pixelsY(z);
-+  const width = (picture ? picture.width : 20) * dots, height = (picture ? picture.height : 20) * dots;
-+  const up = y > FLYING_Y ? Math.round((y + 0.8) * 11 * scale / MOCKUP_SCALE) : 0;
 +
 +  let move = moves.get(id);
-+  if (!move) moves.set(id, move = { x, z, movedAt: 0, isFlipped: false });
-+  if (Math.hypot(x - move.x, z - move.z) > 0.01) {
-+    move.x = x;
-+    move.z = z;
++  if (!move) moves.set(id, move = { x: gameX, z: gameZ, fromX: gameX, fromZ: gameZ, movedAt: 0, isFlipped: false });
++  const step = Math.hypot(gameX - move.x, gameZ - move.z);
++  if (step > 0.01) {
++    [move.fromX, move.fromZ] = step > JUMP ? [gameX, gameZ] : placeOf(move, now);
++    move.x = gameX;
++    move.z = gameZ;
 +    move.movedAt = now;
 +  }
 +  move.seenAt = now;
++  const [x, z] = placeOf(move, now);
++  const left = pixelsX(x), top = pixelsY(z);
++  const width = (picture ? picture.width : 20) * dots, height = (picture ? picture.height : 20) * dots;
++  const up = y > FLYING_Y ? Math.round((y + 0.8) * 11 * scale / MOCKUP_SCALE) : 0;
 +  // Almost facing the camera or away from it, it stays the way it was.
 +  if (Math.abs(Math.sin(heading)) > 0.2) move.isFlipped = Math.sin(heading) > 0;
 +  const isMoving = now - move.movedAt < 200;
@@ -1488,12 +1516,11 @@ index 0000000..dac2e36
 +  shown = wanted;
 +}
 +
-+let lastFrame = 0, lastRead = 0;
++let lastRead = 0;
 +
++/** Every frame of the screen it's on, so the map moves at that screen's refresh rate. */
 +function tick(now) {
 +  requestAnimationFrame(tick);
-+  if (now - lastFrame < FRAME_MS - 4) return;
-+  lastFrame = now;
 +  if (now - lastRead > STATE_MS) {
 +    lastRead = now;
 +    const wasHoliday = isHoliday;
@@ -1511,6 +1538,7 @@ index 0000000..dac2e36
 +}
 +
 +$("menu").onclick = () => RanchApp.openMenu();
++$("walk").onclick = () => RanchApp.startWalk();
 +addEventListener("resize", measure);
 +
 +(async () => {
@@ -2995,11 +3023,262 @@ index 0000000..dd6b551
 +  draw();
 +  ($("choose").disabled ? $("close") : $("choose")).focus();
 +})();
+diff --git a/Source/Android/app/src/main/assets/transfer/walk.css b/Source/Android/app/src/main/assets/transfer/walk.css
+new file mode 100644
+index 0000000..a812730
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/walk.css
+@@ -0,0 +1,49 @@
++/* Walking around the ranch, on top of either look. */
++body.walk main { grid-template-columns: 1fr 1fr; }
++body.walk section { align-items: stretch; gap: 6px; }
++body.walk h2 { text-align: center; }
++
++#view { display: grid; justify-items: center; gap: 6px; flex: 1; align-content: center; }
++#portrait { display: grid; place-items: center; width: 116px; height: 116px; border-radius: 50%; background: #2d7d4a; }
++#portrait img { image-rendering: pixelated; }
++#name { font-size: 18px; }
++#about { display: flex; align-items: center; gap: 8px; font-size: 14px; }
++#about b { padding: 3px 9px; border: 2px solid #fff; border-radius: 9px; color: #fff; font-size: 12px; line-height: 1; }
++
++#options { display: grid; gap: 6px; padding: 0 6px 4px; }
++.option { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
++.option button { min-width: 116px; }
++.option button.off::before { background: #8a5a2c; }
++
++#controls { display: grid; gap: 4px; flex: 1; align-content: center; margin: 0; padding: 0 10px; list-style: none; }
++#controls li { display: flex; align-items: center; gap: 14px; min-height: 38px; font-size: 17px; }
++.chip {
++  display: grid;
++  place-items: center;
++  flex: none;
++  width: 34px;
++  height: 30px;
++  border: 3px solid #fff;
++  border-radius: 10px;
++  background: #1e180e;
++  color: #fff;
++  font: bold 13px sans-serif;
++  font-style: normal;
++}
++.chip.round { height: 34px; border-radius: 50%; }
++
++footer { min-height: 0; }
++#help { font-size: 13px; line-height: 1.25; }
++
++/* The game's own look. */
++html.look #game { color: var(--ink); }
++html.look #name { color: var(--ink); }
++html.look #about { --font: body; color: #8a4a10; }
++html.look #about b { --font: title; --outline: #3c3228; }
++html.look .option span { --font: body; color: #8a4a10; font-size: 16px; }
++html.look #help { --font: body; font-size: 13.5px; }
++html.look #controls li { --outline: var(--dark); }
++
++@media (orientation: portrait) {
++  body.walk main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
++}
+diff --git a/Source/Android/app/src/main/assets/transfer/walk.html b/Source/Android/app/src/main/assets/transfer/walk.html
+new file mode 100644
+index 0000000..5c35627
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/walk.html
+@@ -0,0 +1,53 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Walking</title>
++<link id="plain" rel="stylesheet" href="transfer.css">
++<link rel="stylesheet" href="walk.css">
++</head>
++<body class="walk" hidden>
++<header>
++  <button id="stop" class="small"><img data-picture="icon_back" alt=""><span>Stop</span></button>
++  <h1>Walking</h1>
++  <p id="status">Getting ready</p>
++</header>
++
++<main>
++  <section id="game">
++    <div class="sheet"></div><i class="pin left"></i><i class="pin right"></i>
++    <h2>In view</h2>
++    <div id="view">
++      <div id="portrait"><img alt="" hidden></div>
++      <b id="name">No Pokémon in view</b>
++      <p id="about"></p>
++    </div>
++    <h2>Walk settings</h2>
++    <div id="options">
++      <div class="option"><span>Head bob</span><button id="headBob" class="small"></button></div>
++      <div class="option"><span>Clock</span><button id="clock" class="small"></button></div>
++    </div>
++  </section>
++  <section id="ranch">
++    <div class="lawn"></div>
++    <h2>Controls</h2>
++    <ul id="controls">
++      <li><i class="chip round">L</i><span>Walk</span></li>
++      <li><i class="chip round">R</i><span>Look around</span></li>
++      <li><i class="chip">L2</i><span>Hold to run</span></li>
++      <li><i class="chip round">A</i><span>Take a photo</span></li>
++      <li><i class="chip round">B</i><span>Stop walking</span></li>
++    </ul>
++  </section>
++</main>
++
++<footer>
++  <p id="help">Walk anywhere inside the fences. A takes a photo of what you see. Stop puts the camera back where the game had it.</p>
++</footer>
++
++<img id="hand" data-picture="cursor_main" alt="" hidden>
++<script src="look.js"></script>
++<script src="walk.js"></script>
++</body>
++</html>
+diff --git a/Source/Android/app/src/main/assets/transfer/walk.js b/Source/Android/app/src/main/assets/transfer/walk.js
+new file mode 100644
+index 0000000..4c89a8e
+--- /dev/null
++++ b/Source/Android/app/src/main/assets/transfer/walk.js
+@@ -0,0 +1,131 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++"use strict";
++
++// Walking around the ranch. The game does the walking; this page shows what's in view, the walk's
++// settings and the controls. RanchApp is the app: getWalk, setWalkOption, stopWalk, getState and
++// isWalkShowing. The app makes this page ahead of time and keeps it hidden until walking starts.
++
++const $ = id => document.getElementById(id);
++const READ_MS = 250;
++const STATUS = ["Stopped", "Getting ready", "Roaming the ranch"];
++const TYPES = ["Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "???",
++  "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark"];
++const TYPE_COLORS = ["#9a9a78", "#b83028", "#8f78e0", "#9840a0", "#c2a04a", "#a08838", "#90a020", "#6a5494",
++  "#8c8cac", "#68a090", "#e87028", "#5080e8", "#58a840", "#d0a800", "#e85080", "#58b0b0", "#6838e8", "#604838"];
++const OPTIONS = {
++  headBob: ["Off", "On"],
++  clock: ["Hidden", "Shown"]
++};
++
++let options = {};
++let lastStatus = -1;
++let lastState = "";
++let shownPicture = "";
++let isShowing = false;
++
++function readWalk() {
++  let walk;
++  try {
++    walk = JSON.parse(RanchApp.getWalk());
++  } catch (_) {
++    return;
++  }
++  if (walk.status !== lastStatus) {
++    lastStatus = walk.status;
++    $("status").textContent = STATUS[walk.status] || "";
++  }
++  for (const id of Object.keys(OPTIONS)) {
++    if (options[id] === walk[id]) continue;
++    options[id] = walk[id];
++    const button = $(id);
++    button.textContent = OPTIONS[id][walk[id] ? 1 : 0];
++    button.classList.toggle("off", !walk[id]);
++  }
++}
++
++/** Whole steps only, so that every dot of the picture is the same size. */
++function showPicture(species, form) {
++  const image = $("portrait").firstElementChild;
++  const pad = (n, length) => String(n).padStart(length, "0");
++  const address = f => `art/p${pad(species, 3)}_${pad(f, 2)}.png`;
++  const wanted = species ? address(form) : "";
++  if (wanted === shownPicture) return;
++  shownPicture = wanted;
++  if (!species) {
++    image.hidden = true;
++    return;
++  }
++  image.onload = () => {
++    const room = $("portrait").clientWidth * 0.8;
++    const step = Math.max(1, Math.floor(room * devicePixelRatio / Math.max(image.naturalWidth, image.naturalHeight)));
++    image.width = image.naturalWidth * step / devicePixelRatio;
++    image.height = image.naturalHeight * step / devicePixelRatio;
++    image.hidden = false;
++  };
++  // A form without a picture of its own looks like the usual one.
++  image.onerror = () => {
++    if (form) image.src = address(0);
++    else image.hidden = true;
++  };
++  image.src = wanted;
++}
++
++/** The same text that RanchState reads. While walking it describes the Pokémon in view. */
++function readState() {
++  const text = RanchApp.getState();
++  if (text === lastState) return;
++  lastState = text;
++  const fields = text.split("\t");
++  const species = Number(fields[1]);
++  const name = species ? fields.slice(11).join("\t") : "";
++  const gender = { M: " ♂", F: " ♀" }[fields[7]] || "";
++  $("name").textContent = name ? name.toUpperCase() + gender : "No Pokémon in view";
++  const about = $("about");
++  about.replaceChildren();
++  if (species) {
++    if (Number(fields[3])) {
++      const level = document.createElement("span");
++      level.textContent = `Lv. ${fields[3]}`;
++      about.append(level);
++    }
++    for (const type of new Set([Number(fields[4]), Number(fields[5])])) {
++      if (!TYPES[type]) continue;
++      const badge = document.createElement("b");
++      badge.textContent = TYPES[type];
++      badge.style.background = TYPE_COLORS[type];
++      about.append(badge);
++    }
++  } else {
++    about.textContent = "Look at one to see it here";
++  }
++  showPicture(species, Number(fields[2]));
++}
++
++function read() {
++  readWalk();
++  readState();
++}
++
++for (const id of Object.keys(OPTIONS)) {
++  $(id).onclick = () => {
++    RanchApp.setWalkOption(id, !options[id]);
++    read();
++  };
++}
++$("stop").onclick = () => RanchApp.stopWalk();
++
++/** The app calls this when the page is shown or hidden. */
++function setShowing(showing) {
++  isShowing = showing;
++  if (isShowing) read();
++}
++
++Look.ready.then(() => {
++  document.body.hidden = false;
++  isShowing = RanchApp.isWalkShowing();
++  // Once even while hidden, so the page is lettered before it's first shown.
++  read();
++  setInterval(() => {
++    if (isShowing) read();
++  }, READ_MS);
++});
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..bef05c9 100644
+index 2ead4b5..57b30aa 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-@@ -282,6 +282,67 @@ object NativeLibrary {
+@@ -282,6 +282,83 @@ object NativeLibrary {
      @JvmStatic
      external fun SetCacheDirectory(directory: String)
  
@@ -3044,6 +3323,22 @@ index 2ead4b5..bef05c9 100644
 +    /** The map is only kept up to date while it's showing. */
 +    @JvmStatic
 +    external fun SetRanchMapShowing(isShowing: Boolean)
++
++    /** Starts walking around the ranch, once the game's camera and ground are found. */
++    @JvmStatic
++    external fun StartRanchWalk()
++
++    /** Goes back to the game's own camera. */
++    @JvmStatic
++    external fun StopRanchWalk()
++
++    /** 0 when not walking, 1 while walking starts, 2 while walking. */
++    @JvmStatic
++    external fun GetRanchWalkStatus(): Int
++
++    /** Whether the view bobs with each step, and whether the game's clock shows while walking. */
++    @JvmStatic
++    external fun SetRanchWalkOptions(headBob: Boolean, clock: Boolean)
 +
 +    /** Whether the running game has its holiday decorations. */
 +    @JvmStatic
@@ -3152,10 +3447,10 @@ index 1802357..77c3a78 100644
          Settings.SECTION_INI_CORE,
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..6a46102
+index 0000000..8e31010
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,249 @@
+@@ -0,0 +1,360 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3166,6 +3461,7 @@ index 0000000..6a46102
 +import android.os.Bundle
 +import android.os.Handler
 +import android.os.Looper
++import android.os.SystemClock
 +import android.view.Display
 +import android.view.KeyEvent
 +import android.view.MotionEvent
@@ -3179,6 +3475,7 @@ index 0000000..6a46102
 +import androidx.core.view.WindowInsetsControllerCompat
 +import org.dolphinemu.dolphinemu.NativeLibrary
 +import org.dolphinemu.dolphinemu.R
++import org.json.JSONObject
 +
 +/**
 + * Shows the Ranch panel on a second display, such as the AYN Thor's bottom screen, while the
@@ -3265,6 +3562,16 @@ index 0000000..6a46102
 +        /** On top of the menu, and made once the game's pictures for it are there. */
 +        private var map: WebView? = null
 +        private var isMapWanted = true
++
++        /**
++         * The walk page shows in place of the map's while walking. It's made soon after the map's
++         * and kept hidden, so it's already lettered when walking starts. Loading it only then
++         * left the second screen blank for a long time.
++         */
++        private var walk: WebView? = null
++        @Volatile private var isWalkShowing = false
++        private var walkStartedAt = 0L
++        private val makeWalk = Runnable { makeWalkPage() }
 +        private val refresh = object : Runnable {
 +            override fun run() {
 +                showState()
@@ -3307,13 +3614,19 @@ index 0000000..6a46102
 +
 +        override fun onStop() {
 +            handler.removeCallbacks(refresh)
++            handler.removeCallbacks(makeWalk)
++            if (isWalkShowing) {
++                NativeLibrary.StopRanchWalk()
++                isWalkShowing = false
++            }
 +            NativeLibrary.SetRanchPanelShowing(false)
 +            NativeLibrary.SetRanchMapShowing(false)
-+            map?.let {
-+                (it.parent as? ViewGroup)?.removeView(it)
-+                it.destroy()
++            for (page in listOfNotNull(map, walk)) {
++                (page.parent as? ViewGroup)?.removeView(page)
++                page.destroy()
 +            }
 +            map = null
++            walk = null
 +            super.onStop()
 +        }
 +
@@ -3322,26 +3635,50 @@ index 0000000..6a46102
 +            showMap()
 +        }
 +
++        private fun makePage(address: String): WebView =
++            TransferPage.create(context, MapBridge()).also {
++                it.setBackgroundColor(context.getColor(R.color.ranch_field))
++                addContentView(
++                    it, ViewGroup.LayoutParams(
++                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
++                    )
++                )
++                it.loadUrl(address)
++            }
++
++        /** Hidden, but laid out at full size, so its lettering is drawn at the right size. */
++        private fun makeWalkPage() {
++            if (walk != null || map == null) return
++            walk = makePage(TransferPage.WALK).also {
++                it.visibility = View.INVISIBLE
++                it.onPause()
++            }
++            showMap()
++        }
++
++        private fun setShowing(page: WebView, isShowing: Boolean, hidden: Int) {
++            if ((page.visibility == View.VISIBLE) == isShowing) return
++            page.visibility = if (isShowing) View.VISIBLE else hidden
++            if (isShowing) page.onResume() else page.onPause()
++        }
++
 +        /** The menu takes over again whenever there's no ranch to show. */
 +        private fun showMap() {
 +            val isShowing = isMapWanted && RanchArt.isReady && TransferArt.isLookReady(context)
 +            if (isShowing && map == null) {
-+                map = TransferPage.create(context, MapBridge()).also {
-+                    it.setBackgroundColor(context.getColor(R.color.ranch_field))
-+                    addContentView(
-+                        it, ViewGroup.LayoutParams(
-+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-+                        )
-+                    )
-+                    it.loadUrl(TransferPage.MAP)
-+                }
++                map = makePage(TransferPage.MAP)
++                handler.postDelayed(makeWalk, WALK_PAGE_DELAY_MS)
 +            }
 +            val page = map ?: return
-+            if ((page.visibility == View.VISIBLE) != isShowing) {
-+                page.visibility = if (isShowing) View.VISIBLE else View.GONE
-+                if (isShowing) page.onResume() else page.onPause()
-+            }
++            // The map stays laid out underneath the walk page, so it's ready again straight after.
++            setShowing(page, isShowing && !isWalkShowing, if (isShowing) View.INVISIBLE else View.GONE)
++            walk?.let { setShowing(it, isShowing && isWalkShowing, View.INVISIBLE) }
 +            NativeLibrary.SetRanchMapShowing(isShowing)
++        }
++
++        /** Tells the walk page whether it's showing, so it only reads the walk while it is. */
++        private fun tellWalkPage(isShowing: Boolean) {
++            walk?.evaluateJavascript("if (window.setShowing) setShowing($isShowing);", null)
 +        }
 +
 +        /** What the map can ask for. These run on a thread of their own. */
@@ -3359,6 +3696,68 @@ index 0000000..6a46102
 +            fun openMenu() {
 +                handler.post { wantMap(false) }
 +            }
++
++            @JavascriptInterface
++            fun startWalk() {
++                handler.post { showWalk(true) }
++            }
++
++            @JavascriptInterface
++            fun stopWalk() {
++                handler.post { showWalk(false) }
++            }
++
++            @JavascriptInterface
++            fun getWalk(): String = JSONObject()
++                .put("status", NativeLibrary.GetRanchWalkStatus())
++                .put("headBob", RanchSettings.isWalkHeadBobOn(context))
++                .put("clock", RanchSettings.isWalkClockShown(context))
++                .toString()
++
++            /** For the walk page, which only reads the walk while it's showing. */
++            @JavascriptInterface
++            fun isWalkShowing(): Boolean = isWalkShowing
++
++            @JavascriptInterface
++            fun setWalkOption(id: String, isOn: Boolean) {
++                RanchSettings.setWalkOption(context, id, isOn)
++                sendWalkOptions()
++            }
++        }
++
++        private fun sendWalkOptions() = NativeLibrary.SetRanchWalkOptions(
++            RanchSettings.isWalkHeadBobOn(context), RanchSettings.isWalkClockShown(context)
++        )
++
++        /** Walking happens in the game. The page shows what's in view and the controls. */
++        private fun showWalk(isWalking: Boolean) {
++            if (isWalking == isWalkShowing) return
++            if (isWalking) {
++                if (!NativeLibrary.IsRunning()) return
++                sendWalkOptions()
++                NativeLibrary.StartRanchWalk()
++                walkStartedAt = SystemClock.uptimeMillis()
++            } else {
++                NativeLibrary.StopRanchWalk()
++            }
++            isWalkShowing = isWalking
++            if (isWalking && walk == null) {
++                handler.removeCallbacks(makeWalk)
++                makeWalkPage()
++            }
++            tellWalkPage(isWalking)
++            showMap()
++        }
++
++        /** Walking also ends in the game: B, or the ranch going away. Starting can take a moment. */
++        private fun followWalk() {
++            if (!isWalkShowing) return
++            val isOff = !NativeLibrary.IsRunning() || NativeLibrary.GetRanchWalkStatus() == 0
++            if (isOff && SystemClock.uptimeMillis() - walkStartedAt > WALK_START_MS) {
++                isWalkShowing = false
++                tellWalkPage(false)
++                showMap()
++            }
 +        }
 +
 +        private fun showState() {
@@ -3368,6 +3767,7 @@ index 0000000..6a46102
 +                MENU_BUTTONS.forEach { (id, _) -> findViewById<View>(id).invalidate() }
 +            }
 +            showMap()
++            followWalk()
 +
 +            val state = RanchState.read()
 +            findViewById<RanchCard>(R.id.ranch_selected).show(state)
@@ -3389,6 +3789,12 @@ index 0000000..6a46102
 +    private companion object {
 +        const val REFRESH_MS = 500L
 +        const val ART_CHECK_MS = 3000L
++
++        /** How long the game may take to find what walking needs. */
++        const val WALK_START_MS = 3000L
++
++        /** The walk page is made this long after the map's, so the map shows first. */
++        const val WALK_PAGE_DELAY_MS = 2000L
 +
 +        /** In the order of RanchPanel::Button, with the game's picture for each. */
 +        val MENU_BUTTONS = listOf(
@@ -4465,10 +4871,10 @@ index 0000000..dbfe74d
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchSettings.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchSettings.kt
 new file mode 100644
-index 0000000..bfab419
+index 0000000..dc317fa
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchSettings.kt
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,103 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -4490,6 +4896,8 @@ index 0000000..bfab419
 +object RanchSettings {
 +    private const val SKIP_HOME = "ranch_skip_home"
 +    private const val BOTTOM_SCREEN = "ranch_bottom_screen"
++    private const val WALK_HEAD_BOB = "ranch_walk_head_bob"
++    private const val WALK_CLOCK = "ranch_walk_clock"
 +
 +    /** What the game is set to the first time it starts. See ApplyResolutionPreset. */
 +    private const val NORMAL_RESOLUTION = 3
@@ -4502,6 +4910,20 @@ index 0000000..bfab419
 +
 +    fun isBottomScreenOn(context: Context): Boolean =
 +        preferences(context).getBoolean(BOTTOM_SCREEN, true)
++
++    /** The settings of walking around the ranch, which the walk page changes. */
++    fun isWalkHeadBobOn(context: Context): Boolean =
++        preferences(context).getBoolean(WALK_HEAD_BOB, true)
++
++    fun isWalkClockShown(context: Context): Boolean =
++        preferences(context).getBoolean(WALK_CLOCK, true)
++
++    fun setWalkOption(context: Context, id: String, isOn: Boolean) {
++        when (id) {
++            "headBob" -> preferences(context).edit { putBoolean(WALK_HEAD_BOB, isOn) }
++            "clock" -> preferences(context).edit { putBoolean(WALK_CLOCK, isOn) }
++        }
++    }
 +
 +    /** Everything that the settings page shows, with the value it has and its normal value. */
 +    fun describe(context: Context): String {
@@ -5183,10 +5605,10 @@ index 0000000..05bd9f4
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPage.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPage.kt
 new file mode 100644
-index 0000000..efe7485
+index 0000000..4e6a443
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferPage.kt
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,103 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -5203,7 +5625,7 @@ index 0000000..efe7485
 +import java.io.IOException
 +import java.io.InputStream
 +
-+/** The pages that are drawn with the game's pictures: transfers, settings and the map. They come from the app's assets, and the pictures from the game. */
++/** The pages that are drawn with the game's pictures: transfers, settings, the map and walking. They come from the app's assets, and the pictures from the game. */
 +object TransferPage {
 +    /** Never looked up. It has to be https for the page to be allowed to calculate hashes. */
 +    private const val ORIGIN = "https://transfer.invalid/"
@@ -5211,6 +5633,7 @@ index 0000000..efe7485
 +    const val PROMPT = "${ORIGIN}prompt.html"
 +    const val SETTINGS = "${ORIGIN}settings.html"
 +    const val MAP = "${ORIGIN}map.html"
++    const val WALK = "${ORIGIN}walk.html"
 +
 +    private val PICTURE_NAME = Regex("art/(p\\d{3}_\\d{2}\\.png|ui_[a-z0-9_]+\\.(png|json))")
 +    private val MAP_ICONS = Regex("map/icons\\.(png|json)")
@@ -15050,7 +15473,7 @@ index a15eb5c..2fe8526 100644
 +add_library(ranchgen5 SHARED RanchGen5/ranchgen5.c)
 +set_target_properties(ranchgen5 PROPERTIES C_VISIBILITY_PRESET hidden)
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..75302aa 100644
+index a5048e0..a27b9ec 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -15062,12 +15485,13 @@ index a5048e0..75302aa 100644
  #include <condition_variable>
  #include <cstdio>
  #include <cstdlib>
-@@ -36,15 +38,22 @@
+@@ -36,15 +38,23 @@
  #include "Core/Achievements/AchievementManager.h"
  #include "Core/Boot/Boot.h"
  #include "Core/Boot/BootManager.h"
 +#include "Core/Cheats/RanchHoliday.h"
 +#include "Core/Cheats/RanchPanel.h"
++#include "Core/Cheats/RanchWalk.h"
  #include "Core/CommonTitles.h"
  #include "Core/ConfigLoaders/GameConfigLoader.h"
  #include "Core/Config/ConfigManager.h"
@@ -15085,7 +15509,7 @@ index a5048e0..75302aa 100644
  #include "Core/PowerPC/JitInterface.h"
  #include "Core/PowerPC/PowerPC.h"
  #include "Core/State.h"
-@@ -55,6 +64,9 @@
+@@ -55,6 +65,9 @@
  #include "DiscIO/RiivolutionParser.h"
  #include "DiscIO/ScrubbedBlob.h"
  #include "DiscIO/Volume.h"
@@ -15095,7 +15519,7 @@ index a5048e0..75302aa 100644
  
  #include "UICommon/GameFile.h"
  #include "UICommon/UICommon.h"
-@@ -72,6 +84,9 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
+@@ -72,6 +85,9 @@ constexpr char DOLPHIN_TAG[] = "DolphinEmuNative";
  
  ANativeWindow* s_surf;
  
@@ -15105,7 +15529,7 @@ index a5048e0..75302aa 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +377,120 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +378,142 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -15175,6 +15599,28 @@ index a5048e0..75302aa 100644
 +  RanchPanel::SetMapShowing(is_showing == JNI_TRUE);
 +}
 +
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_StartRanchWalk(JNIEnv*, jclass)
++{
++  RanchWalk::Start();
++}
++
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_StopRanchWalk(JNIEnv*, jclass)
++{
++  RanchWalk::Stop();
++}
++
++JNIEXPORT jint JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchWalkStatus(JNIEnv*,
++                                                                                       jclass)
++{
++  return static_cast<jint>(RanchWalk::GetStatus());
++}
++
++JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetRanchWalkOptions(
++    JNIEnv*, jclass, jboolean head_bob, jboolean clock)
++{
++  RanchWalk::SetOptions({.head_bob = head_bob == JNI_TRUE, .clock = clock == JNI_TRUE});
++}
++
 +JNIEXPORT jboolean JNICALL
 +Java_org_dolphinemu_dolphinemu_NativeLibrary_IsRanchDecorated(JNIEnv*, jclass)
 +{
@@ -15226,7 +15672,7 @@ index a5048e0..75302aa 100644
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +675,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +698,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -15345,7 +15791,7 @@ index a5048e0..75302aa 100644
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +807,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +830,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -16165,7 +16611,7 @@ index f08f826..910f0e1 100644
    return BootNANDTitle(system, wad.GetTMD().GetTitleId());
  }
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index f30654c..7f2f891 100644
+index f30654c..972da23 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -392,6 +392,8 @@ add_library(core
@@ -16186,7 +16632,7 @@ index f30654c..7f2f891 100644
    IOS/ES/TitleContents.cpp
    IOS/ES/TitleInformation.cpp
    IOS/ES/TitleManagement.cpp
-@@ -557,6 +561,10 @@ add_library(core
+@@ -557,6 +561,12 @@ add_library(core
    NetPlay/NetworkCaptureLogger.h
    Cheats/PatchEngine.cpp
    Cheats/PatchEngine.h
@@ -16194,10 +16640,12 @@ index f30654c..7f2f891 100644
 +  Cheats/RanchHoliday.h
 +  Cheats/RanchPanel.cpp
 +  Cheats/RanchPanel.h
++  Cheats/RanchWalk.cpp
++  Cheats/RanchWalk.h
    PowerPC/BreakPoints.cpp
    PowerPC/BreakPoints.h
    PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp
-@@ -754,6 +762,10 @@ elseif(_M_ARM_64)
+@@ -754,6 +764,10 @@ elseif(_M_ARM_64)
    )
  endif()
  
@@ -16208,7 +16656,7 @@ index f30654c..7f2f891 100644
  target_link_libraries(core
  PUBLIC
    audiocommon
-@@ -935,3 +947,13 @@ if(USE_RETRO_ACHIEVEMENTS)
+@@ -935,3 +949,13 @@ if(USE_RETRO_ACHIEVEMENTS)
      target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
    endif()
  endif()
@@ -16223,42 +16671,45 @@ index f30654c..7f2f891 100644
 +  target_link_libraries(core PRIVATE recompcore_gxruntime_core)
 +endif()
 diff --git a/Source/Core/Core/Cheats/PatchEngine.cpp b/Source/Core/Core/Cheats/PatchEngine.cpp
-index 128301d..a110d80 100644
+index 128301d..aa73aef 100644
 --- a/Source/Core/Core/Cheats/PatchEngine.cpp
 +++ b/Source/Core/Core/Cheats/PatchEngine.cpp
-@@ -26,6 +26,8 @@
+@@ -26,6 +26,9 @@
  #include "Core/Achievements/AchievementManager.h"
  #include "Core/Cheats/ActionReplay.h"
  #include "Core/Cheats/CheatCodes.h"
 +#include "Core/Cheats/RanchHoliday.h"
 +#include "Core/Cheats/RanchPanel.h"
++#include "Core/Cheats/RanchWalk.h"
  #include "Core/Config/SessionSettings.h"
  #include "Core/Config/ConfigManager.h"
  #include "Core/Core.h"
-@@ -343,6 +345,8 @@ bool ApplyFramePatches(Core::System& system)
+@@ -343,6 +346,9 @@ bool ApplyFramePatches(Core::System& system)
      return false;
    }
  
 +  RanchPanel::Update(guard, SConfig::GetInstance().GetGameID());
++  RanchWalk::Update(guard, SConfig::GetInstance().GetGameID());
 +  RanchHoliday::Update(guard, SConfig::GetInstance().GetGameID());
    ApplyPatches(guard, s_on_frame);
    ApplyMemoryPatches(guard, s_on_frame_memory);
  
-@@ -355,6 +359,8 @@ bool ApplyFramePatches(Core::System& system)
+@@ -355,6 +361,9 @@ bool ApplyFramePatches(Core::System& system)
  
  void Shutdown()
  {
 +  RanchPanel::Reset();
++  RanchWalk::Reset();
 +  RanchHoliday::Reset();
    s_on_frame.clear();
    ActionReplay::ApplyCodes({}, "", 0);
    Gecko::Shutdown();
 diff --git a/Source/Core/Core/Cheats/RanchHoliday.cpp b/Source/Core/Core/Cheats/RanchHoliday.cpp
 new file mode 100644
-index 0000000..9446f7c
+index 0000000..c655b46
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchHoliday.cpp
-@@ -0,0 +1,1380 @@
+@@ -0,0 +1,1503 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchHoliday.h"
@@ -16284,6 +16735,7 @@ index 0000000..9446f7c
 +#include "Common/Logging/Log.h"
 +#include "Common/Swap.h"
 +#include "Core/Cheats/RanchPanel.h"
++#include "Core/Cheats/RanchWalk.h"
 +#include "Core/Core.h"
 +#include "Core/HW/Memmap.h"
 +#include "Core/System.h"
@@ -17568,6 +18020,125 @@ index 0000000..9446f7c
 +  return s_is_decorated;
 +}
 +
++std::vector<GroundTriangle> ReadGround(std::span<const u8> content)
++{
++  // Steeper than this is a wall, not ground. Higher than this is a tree or a rock, not the hills.
++  constexpr float MIN_UPWARD = 0.5f;
++  constexpr float MAX_GROUND_Y = 3.0f;
++
++  std::vector<GroundTriangle> result;
++  const Scenery archive(std::vector<u8>(content.begin(), content.end()));
++  const auto node = FindFile(archive, "stage", "stage_tile_hilly.brres.ash");
++  if (!node)
++    return result;
++  const size_t at = archive.Read32(*node + 4), size = archive.Read32(*node + 8);
++  if (at > content.size() || size > content.size() - at)
++    return result;
++  const Scenery file(RunCodec(rg_ash_decompress, content.subspan(at, size)));
++  const auto found = file.Find("3DModels", "stage_tile_hilly");
++  if (!found || file.Read32(*found) != 0x4D444C30 || file.Read32(*found + 8) != 11)
++    return result;
++  const size_t model = *found;
++  constexpr size_t POINTS = 2, OBJECTS = 10;
++  const auto section = [&](size_t index) {
++    const size_t field = 0x10 + 4 * index;
++    return file.Read32(model + field) ?
++               file.List(model + static_cast<s32>(file.Read32(model + field))) :
++               std::vector<std::pair<std::string, size_t>>{};
++  };
++  const auto all_points = section(POINTS);
++  const std::vector<u8>& data = const_cast<Scenery&>(file).GetData();
++
++  for (const auto& [object_name, object] : section(OBJECTS))
++  {
++    // The object's points, as plain floats.
++    std::optional<size_t> points_at;
++    for (const auto& [name, points] : all_points)
++    {
++      if (file.Read32(points + 0x10) == file.Read16(object + 0x48))
++        points_at = points;
++    }
++    if (!points_at || file.Read32(*points_at + 0x18) != 4 || file.Read32(*points_at + 0x14) != 1)
++      continue;
++    std::vector<Vec> points(file.Read16(*points_at + 0x1E));
++    const size_t points_data = file.Follow(*points_at, 8);
++    for (size_t i = 0; i < points.size(); ++i)
++    {
++      const size_t p = points_data + i * 12;
++      points[i] = {file.ReadFloat(p), file.ReadFloat(p + 4), file.ReadFloat(p + 8)};
++    }
++
++    // How each corner is laid out in the drawing list.
++    const u32 low = file.Read32(object + 0x0C), high = file.Read32(object + 0x10);
++    size_t corner_size = 0;
++    size_t position_at = 0, position_size = 0;
++    for (int i = 0; i < 9; ++i)
++      corner_size += (low >> i) & 1;
++    bool is_readable = true;
++    for (int i = 0; i < 12; ++i)
++    {
++      const u32 kind = i < 4 ? (low >> (9 + 2 * i)) & 3 : (high >> (2 * (i - 4))) & 3;
++      if (kind == 1)
++        is_readable = false;
++      const size_t part = kind == 2 ? 1 : kind == 3 ? 2 : 0;
++      if (i == 0)
++        position_at = corner_size, position_size = part;
++      corner_size += part;
++    }
++    if (!is_readable || position_size == 0)
++      continue;
++
++    const auto corner = [&](size_t at) -> std::optional<Vec> {
++      const size_t p = at + position_at;
++      const u32 index = position_size == 1 ? data[p] : (data[p] << 8 | data[p + 1]);
++      if (index >= points.size())
++        return std::nullopt;
++      return points[index];
++    };
++    const auto add = [&](const Vec& a, const Vec& b, const Vec& c) {
++      const Vec normal = Cross(b - a, c - a);
++      const float length = std::sqrt(Dot(normal, normal));
++      if (length < 1e-6f || std::abs(normal.y) / length < MIN_UPWARD)
++        return;
++      if (std::max({a.y, b.y, c.y}) > MAX_GROUND_Y)
++        return;
++      result.push_back({{{a.x, a.y, a.z}, {b.x, b.y, b.z}, {c.x, c.y, c.z}}});
++    };
++
++    size_t list = file.Follow(object + 0x24, 8);
++    const size_t end = std::min(list + file.Read32(object + 0x28), data.size());
++    while (list + 3 <= end)
++    {
++      const u8 command = data[list];
++      if (command != 0x90 && command != 0x98 && command != 0xA0)
++        break;
++      const u32 count = data[list + 1] << 8 | data[list + 2];
++      list += 3;
++      if (list + size_t{count} * corner_size > end)
++        break;
++      std::vector<Vec> corners;
++      corners.reserve(count);
++      for (u32 i = 0; i < count; ++i, list += corner_size)
++      {
++        if (const auto c = corner(list))
++          corners.push_back(*c);
++      }
++      if (corners.size() != count)
++        continue;
++      for (u32 i = 0; i + 2 < count; i += command == 0x90 ? 3 : 1)
++      {
++        if (command == 0x90)
++          add(corners[i], corners[i + 1], corners[i + 2]);
++        else if (command == 0x98)
++          add(corners[i], corners[i + 1], corners[i + 2]);
++        else
++          add(corners[0], corners[i + 1], corners[i + 2]);
++      }
++    }
++  }
++  return result;
++}
++
 +void Reset()
 +{
 +  s_search_offset = 0;
@@ -17619,8 +18190,11 @@ index 0000000..9446f7c
 +      return;
 +  }
 +
++  // The snow follows whoever is walking, or else whatever the camera looks at.
 +  Vec center = SNOW_CENTER;
-+  if (const auto focus = RanchPanel::GetFocusPosition(guard))
++  if (const auto eye = RanchWalk::GetPosition())
++    center = {(*eye)[0], (*eye)[1], (*eye)[2]};
++  else if (const auto focus = RanchPanel::GetFocusPosition(guard))
 +    center = {(*focus)[0], (*focus)[1], (*focus)[2]};
 +
 +  const float seconds = s_fields / 60.0f;
@@ -17641,15 +18215,17 @@ index 0000000..9446f7c
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchHoliday.h b/Source/Core/Core/Cheats/RanchHoliday.h
 new file mode 100644
-index 0000000..9f6b96f
+index 0000000..0f7fd26
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchHoliday.h
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,55 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
 +
++#include <array>
 +#include <optional>
++#include <span>
 +#include <string_view>
 +#include <vector>
 +
@@ -17688,6 +18264,11 @@ index 0000000..9f6b96f
 +// Whether the running game is decorated.
 +bool IsDecorated();
 +
++// The ranch's ground, as triangles of three points, read from the content that holds the scenery.
++// Only parts that are low and face upwards are included, so hills count but walls and trees don't.
++using GroundTriangle = std::array<std::array<float, 3>, 3>;
++std::vector<GroundTriangle> ReadGround(std::span<const u8> content);
++
 +// Keeps the snow falling. Called for every field.
 +void Update(const Core::CPUThreadGuard& guard, std::string_view game_id);
 +// Forgets where the snow is. Happens while the game starts as well as when it ends.
@@ -17695,10 +18276,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..dad493b
+index 0000000..e0d8ba4
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,1928 @@
+@@ -0,0 +1,1976 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -17721,6 +18302,7 @@ index 0000000..dad493b
 +#include "Common/Hash.h"
 +#include "Common/StringUtil.h"
 +#include "Common/Swap.h"
++#include "Core/Cheats/RanchWalk.h"
 +#include "Core/Core.h"
 +#include "Core/HW/Memmap.h"
 +#include "Core/HW/Wiimote.h"
@@ -18196,6 +18778,26 @@ index 0000000..dad493b
 +           reader.Read8(address + PANE_POSITION) == PANE_POSITION_CENTER;
 +  });
 +  SetLayoutHidden(reader, count.value_or(0), is_hidden);
++}
++
++// The clock in the corner of the ranch, which walking can hide.
++Finder s_clock_finder{0x20000};  // Used for every field
++bool s_is_clock_hidden = false;
++
++void SetClockHidden(const Reader& reader, bool is_hidden)
++{
++  if (!is_hidden && !s_is_clock_hidden)
++    return;
++  const auto clock = s_clock_finder.Get(MEM1, reader.GetMem1Size(), [&](u32 address) {
++    if (!reader.HasText(address, "time_c"))
++      return false;
++    const u32 parent = reader.Read(address + PANE_PARENT) + PANE_TO_NAME;
++    return reader.HasText(parent, "RootPane");
++  });
++  if (!clock)
++    return;
++  SetLayoutHidden(reader, *clock, is_hidden);
++  s_is_clock_hidden = is_hidden;
 +}
 +
 +// One of the game's archives, copied so that pictures can be read from any thread. The game turns
@@ -18759,11 +19361,19 @@ index 0000000..dad493b
 +
 +void ReadFocus(const Reader& reader, State* state)
 +{
-+  const auto focus = FindFocus(reader);
-+  if (!focus)
-+    return;
-+
-+  const u32 actor = reader.Read(*focus + FOCUS_ACTOR);
++  // While walking, the Pokemon in front of the player is the one shown.
++  u32 actor = 0;
++  if (RanchWalk::IsOn())
++  {
++    actor = RanchWalk::GetViewedActor();
++  }
++  else
++  {
++    const auto focus = FindFocus(reader);
++    if (!focus)
++      return;
++    actor = reader.Read(*focus + FOCUS_ACTOR);
++  }
 +  if (reader.Read(actor) != ACTOR_VTABLE)
 +    return;
 +  const u32 entry = reader.Read(actor + ACTOR_ENTRY);
@@ -19431,6 +20041,11 @@ index 0000000..dad493b
 +    s_is_leaving_ds = true;
 +}
 +
++bool IsPressing()
++{
++  return s_pressed >= 0;
++}
++
 +void Press(Button button)
 +{
 +  const int index = static_cast<int>(button);
@@ -19502,6 +20117,8 @@ index 0000000..dad493b
 +  s_save_finder.Reset();
 +  s_menu_finder.Reset();
 +  s_count_finder.Reset();
++  s_clock_finder.Reset();
++  s_is_clock_hidden = false;
 +  s_ds_page_finder.Reset();
 +  s_ds_prompt_finder.Reset();
 +  s_is_waiting_for_ds = false;
@@ -19585,11 +20202,23 @@ index 0000000..dad493b
 +  const Reader reader(guard.GetSystem().GetMemory());
 +  const Menu menu(reader);
 +  const bool is_panel_showing = s_is_panel_showing;
-+  UpdateNavigation(reader, menu);
-+  const bool is_hidden =
-+      s_navigation == Navigation::Closing || (is_panel_showing && s_navigation != Navigation::Menu);
++  // Walking has the controls to itself, and the menu stays out of the view.
++  const bool is_walking = RanchWalk::GetStatus() != RanchWalk::Status::Off;
++  if (is_walking)
++  {
++    SetNavigation(Navigation::Off);
++    s_target.reset();
++    s_targets.clear();
++  }
++  else
++  {
++    UpdateNavigation(reader, menu);
++  }
++  const bool is_hidden = is_walking || s_navigation == Navigation::Closing ||
++                         (is_panel_showing && s_navigation != Navigation::Menu);
 +  menu.SetHidden(is_hidden);
 +  SetCountHidden(reader, is_hidden);
++  SetClockHidden(reader, RanchWalk::IsOn() && !RanchWalk::GetOptions().clock);
 +  UpdateDS(reader, menu);
 +  UpdatePress(menu);
 +
@@ -19629,10 +20258,10 @@ index 0000000..dad493b
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchPanel.h b/Source/Core/Core/Cheats/RanchPanel.h
 new file mode 100644
-index 0000000..8078a0c
+index 0000000..f357277
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.h
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,154 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -19709,6 +20338,9 @@ index 0000000..8078a0c
 +// come. Ignored while another press is still running.
 +void Press(Button button);
 +
++// Whether a press from Press is still running.
++bool IsPressing();
++
 +// True once the player has asked for a DS and the game has saved. It stays on that page until it's
 +// told to go on.
 +bool IsWaitingForDS();
@@ -19784,6 +20416,1116 @@ index 0000000..8078a0c
 +// Called once per field from the CPU thread.
 +void Update(const Core::CPUThreadGuard& guard, std::string_view game_id);
 +}  // namespace RanchPanel
+diff --git a/Source/Core/Core/Cheats/RanchWalk.cpp b/Source/Core/Core/Cheats/RanchWalk.cpp
+new file mode 100644
+index 0000000..57541f4
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchWalk.cpp
+@@ -0,0 +1,1039 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "Core/Cheats/RanchWalk.h"
++
++#include <algorithm>
++#include <atomic>
++#include <bit>
++#include <cmath>
++#include <initializer_list>
++#include <mutex>
++#include <numbers>
++#include <optional>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "Common/Logging/Log.h"
++#include "Common/Swap.h"
++#include "Core/Cheats/RanchPanel.h"
++#include "Core/Core.h"
++#include "Core/HW/Memmap.h"
++#include "Core/HW/Wiimote.h"
++#include "Core/PowerPC/JitInterface.h"
++#include "Core/PowerPC/PowerPC.h"
++#include "Core/System.h"
++#include "InputCommon/ControllerEmu/ControllerEmu.h"
++#include "InputCommon/ControllerInterface/ControllerInterface.h"
++#include "InputCommon/ControllerInterface/Touch/InputOverrider.h"
++#include "InputCommon/InputConfig.h"
++
++namespace RanchWalk
++{
++namespace
++{
++using ciface::Touch::ControlID;
++
++constexpr u32 MEM1 = 0x80000000;
++constexpr u32 MEM2 = 0x90000000;
++
++// What moves the camera. It hands the game's own camera its position on every frame.
++constexpr u32 CAMERA_VTABLE = 0x80575B80;
++constexpr u32 CAMERA_SELF = 0x04;
++constexpr u32 CAMERA_VIEW = 0x0C;  // The camera that the ranch is drawn with
++constexpr u32 CAMERA_TARGET = 0x34;
++constexpr u32 CAMERA_POSITION = 0x40;
++// That camera's own fields.
++constexpr u32 VIEW_FLAGS = 0x70;
++constexpr u32 VIEW_POSITION = 0x74;
++constexpr u32 VIEW_UP = 0x80;
++constexpr u32 VIEW_TARGET = 0x8C;
++constexpr u32 VIEW_IS_CURRENT = 0x8;  // Cleared to have the view worked out again
++
++// Where the game stores a new position, up direction or target in that camera. While walking these
++// stores do nothing, so the game can't move it back. They're put back afterwards. Walking doesn't
++// start unless every one of them holds what's expected here.
++struct CodeWord
++{
++  u32 address;
++  u32 original;
++};
++constexpr std::array<CodeWord, 12> CAMERA_STORES{{
++    {0x8044A50C, 0xD0230074},  // Position, from three numbers
++    {0x8044A510, 0xD0430078},
++    {0x8044A514, 0xD063007C},
++    {0x8044A53C, 0xD0030074},  // Position, from a vector
++    {0x8044A544, 0xD0230078},
++    {0x8044A548, 0xD003007C},
++    {0x8044A670, 0xD0230080},  // Up direction
++    {0x8044A678, 0xD0030084},
++    {0x8044A680, 0xD0630088},
++    {0x8044A684, 0xD043008C},  // Target
++    {0x8044A688, 0xD0230090},
++    {0x8044A68C, 0xD0030094},
++}};
++constexpr u32 NOTHING = 0x60000000;
++
++// Things that are drawn. A group holds a person: a body, and a face that's drawn separately.
++constexpr u32 SCENE_MODEL_VTABLE = 0x805B3E18;
++constexpr u32 FACE_VTABLE = 0x805AD3D0;
++constexpr u32 SCENE_PARENT = 0x04;
++constexpr u32 SCENE_HEAP = 0x08;
++constexpr u32 SCENE_HEAP_VALUE = 0x805A1B00;
++constexpr u32 SCENE_WORLD_X = 0x48;
++constexpr u32 SCENE_WORLD_Y = 0x58;
++constexpr u32 SCENE_WORLD_Z = 0x68;
++constexpr u32 SCENE_FLAGS = 0xCC;
++constexpr u32 SCENE_NOT_DRAWN = 0x60;  // Neither the solid nor the see-through parts
++constexpr u32 SCENE_MODEL_DATA = 0xE8;
++constexpr u32 MODEL_NAME = 0x48;  // Offset of the name, in a version 11 model
++
++// A Pokemon walking around on the ranch.
++constexpr u32 ACTOR_VTABLE = 0x8057DE30;
++constexpr u32 ACTOR_SELF = 0x10;
++constexpr u32 ACTOR_POSITION = 0x5C;
++
++// The ranch itself, with a list of everything that was put on it.
++constexpr u32 STAGE_VTABLE = 0x80580A80;
++constexpr u32 STAGE_SELF = 0x04;
++constexpr u32 STAGE_PIECES = 0x268;
++constexpr u32 STAGE_PIECE_COUNT = 0x26C;
++constexpr u32 PIECE_SIZE = 0x40;
++constexpr u32 PIECE_LOW = 0x28;
++constexpr u32 PIECE_HIGH = 0x34;
++constexpr u32 PIECE_FENCE = 2;
++
++// How it feels. Lengths are the game's own: a piece of fence is 6 long and a person about 1.1 tall.
++constexpr float FIELD_SECONDS = 1.0f / 60;
++constexpr float EYE_HEIGHT = 1.0f;
++constexpr float WALK_SPEED = 2.0f;
++constexpr float RUN_SPEED = 4.4f;
++constexpr float TURN_SPEED = 2.2f;  // Radians per second
++constexpr float TILT_SPEED = 1.3f;
++constexpr float MAX_TILT = 0.75f;
++constexpr float BODY_RADIUS = 0.55f;  // Kept that far from fences
++constexpr float STEP_LENGTH = 0.85f;
++constexpr float BOB_HEIGHT = 0.045f;
++constexpr float BOB_SWAY = 0.018f;
++constexpr float STICK_DEADZONE = 0.15f;
++constexpr float GROUND_FOLLOW = 0.3f;  // Of the difference, every field
++constexpr float VIEW_ANGLE = 0.3f;     // How far from the middle a Pokemon still counts as in view
++constexpr float VIEW_DISTANCE = 14.0f;
++// The pointer is kept off the screen, so the game shows neither it nor its menu.
++constexpr double POINTER_AWAY = 3.0;
++constexpr u32 SEARCH_PIECE = 0x100000;
++// How finely the ranch is gone over when looking for a place inside the fence to start from.
++constexpr float INSIDE_STEP = 1.5f;
++constexpr u32 MAX_INSIDE_TRIES = 250000;
++
++struct Vec
++{
++  float x = 0, y = 0, z = 0;
++};
++
++// The ground as a grid, so only a few triangles are tried for each place.
++class Ground
++{
++public:
++  void Set(std::vector<RanchHoliday::GroundTriangle> triangles)
++  {
++    m_triangles = std::move(triangles);
++    m_cells.assign(CELLS * CELLS, {});
++    for (u32 i = 0; i < m_triangles.size(); ++i)
++    {
++      const auto& t = m_triangles[i];
++      const float low_x = std::min({t[0][0], t[1][0], t[2][0]});
++      const float high_x = std::max({t[0][0], t[1][0], t[2][0]});
++      const float low_z = std::min({t[0][2], t[1][2], t[2][2]});
++      const float high_z = std::max({t[0][2], t[1][2], t[2][2]});
++      for (int cx = Cell(low_x); cx <= Cell(high_x); ++cx)
++      {
++        for (int cz = Cell(low_z); cz <= Cell(high_z); ++cz)
++          m_cells[cz * CELLS + cx].push_back(i);
++      }
++    }
++  }
++
++  bool IsEmpty() const { return m_triangles.empty(); }
++
++  // The highest ground at a place, if there is any.
++  std::optional<float> HeightAt(float x, float z) const
++  {
++    if (m_triangles.empty())
++      return std::nullopt;
++    std::optional<float> best;
++    for (const u32 i : m_cells[Cell(z) * CELLS + Cell(x)])
++    {
++      const auto& t = m_triangles[i];
++      const float d = (t[1][2] - t[2][2]) * (t[0][0] - t[2][0]) +
++                      (t[2][0] - t[1][0]) * (t[0][2] - t[2][2]);
++      if (std::abs(d) < 1e-9f)
++        continue;
++      const float a =
++          ((t[1][2] - t[2][2]) * (x - t[2][0]) + (t[2][0] - t[1][0]) * (z - t[2][2])) / d;
++      const float b =
++          ((t[2][2] - t[0][2]) * (x - t[2][0]) + (t[0][0] - t[2][0]) * (z - t[2][2])) / d;
++      const float c = 1 - a - b;
++      constexpr float EDGE = -1e-4f;
++      if (a < EDGE || b < EDGE || c < EDGE)
++        continue;
++      const float y = a * t[0][1] + b * t[1][1] + c * t[2][1];
++      best = best ? std::max(*best, y) : y;
++    }
++    return best;
++  }
++
++private:
++  static constexpr int CELLS = 256;
++  static constexpr float EXTENT = 576;  // The ground reaches a little past 537 each way
++
++  static int Cell(float value)
++  {
++    const int cell = static_cast<int>((value + EXTENT) / (2 * EXTENT) * CELLS);
++    return std::clamp(cell, 0, CELLS - 1);
++  }
++
++  std::vector<RanchHoliday::GroundTriangle> m_triangles;
++  std::vector<std::vector<u32>> m_cells;
++};
++
++class Reader
++{
++public:
++  explicit Reader(Memory::MemoryManager& memory)
++      : m_mem1(memory.GetRAM()), m_mem1_size(memory.GetRamSizeReal()), m_mem2(memory.GetEXRAM()),
++        m_mem2_size(memory.GetExRamSizeReal())
++  {
++  }
++
++  u32 GetMem1Size() const { return m_mem1_size; }
++
++  u8* Get(u32 address, u32 size) const
++  {
++    if (address >= MEM1 && size <= m_mem1_size && address - MEM1 <= m_mem1_size - size)
++      return m_mem1 + (address - MEM1);
++    if (m_mem2 && address >= MEM2 && size <= m_mem2_size && address - MEM2 <= m_mem2_size - size)
++      return m_mem2 + (address - MEM2);
++    return nullptr;
++  }
++
++  u32 Read(u32 address) const
++  {
++    const u8* const data = Get(address, 4);
++    return data ? Common::swap32(data) : 0;
++  }
++  float ReadFloat(u32 address) const { return std::bit_cast<float>(Read(address)); }
++
++  void Write(u32 address, u32 value) const
++  {
++    if (u8* const data = Get(address, 4))
++    {
++      const u32 swapped = Common::swap32(value);
++      std::copy_n(reinterpret_cast<const u8*>(&swapped), 4, data);
++    }
++  }
++  void WriteFloat(u32 address, float value) const { Write(address, std::bit_cast<u32>(value)); }
++
++  bool HasText(u32 address, std::string_view text) const
++  {
++    const u8* const data = Get(address, static_cast<u32>(text.size()) + 1);
++    return data && std::equal(text.begin(), text.end(), data) && data[text.size()] == 0;
++  }
++
++  bool StartsWith(u32 address, std::string_view text) const
++  {
++    const u8* const data = Get(address, static_cast<u32>(text.size()));
++    return data && std::equal(text.begin(), text.end(), data);
++  }
++
++private:
++  u8* m_mem1;
++  u32 m_mem1_size;
++  u8* m_mem2;
++  u32 m_mem2_size;
++};
++
++// What one look through memory found.
++struct Found
++{
++  u32 camera = 0;
++  u32 stage = 0;
++  std::vector<u32> bodies;  // People's bodies, not Hayley's
++  std::vector<u32> faces;
++  std::vector<u32> shadows;
++  std::vector<u32> actors;
++};
++
++// A thing that isn't drawn while walking, with how it was before.
++struct Hidden
++{
++  u32 address;
++  u32 flags;
++};
++
++enum class Request
++{
++  None,
++  Start,
++  Stop,
++};
++
++std::atomic<Status> s_status{Status::Off};
++std::atomic<Request> s_request{Request::None};
++std::mutex s_options_mutex;
++Options s_options;
++std::mutex s_ground_mutex;
++Ground s_ground;
++
++// Everything below is for the CPU thread.
++Found s_found;
++u32 s_search_offset = 0;
++u32 s_camera = 0;
++u32 s_view = 0;
++u32 s_stage = 0;
++std::vector<Hidden> s_hidden;
++std::vector<u32> s_actors;
++u32 s_actor_offset = 0;
++Vec s_position;
++float s_ground_y = 0;
++float s_yaw = 0;
++float s_tilt = 0;
++float s_bob_phase = 0;
++float s_bob_strength = 0;
++std::atomic<u32> s_viewed_actor{0};
++std::optional<std::array<float, 3>> s_eye;
++u32 s_fields = 0;
++bool s_was_photo_down = false;
++bool s_is_taking_photo = false;
++// The buttons that stopped walking are kept from the game until they're let go.
++bool s_is_release_pending = false;
++
++bool IsSceneObject(const Reader& reader, u32 address, u32 vtable)
++{
++  return reader.Read(address) == vtable && reader.Read(address + SCENE_HEAP) == SCENE_HEAP_VALUE;
++}
++
++bool HasModelName(const Reader& reader, u32 object, std::string_view prefix, bool exact)
++{
++  const u32 model = reader.Read(object + SCENE_MODEL_DATA);
++  if (reader.Read(model) != 0x4D444C30)  // MDL0
++    return false;
++  const u32 name = model + reader.Read(model + MODEL_NAME);
++  return exact ? reader.HasText(name, prefix) : reader.StartsWith(name, prefix);
++}
++
++Vec WorldPosition(const Reader& reader, u32 object)
++{
++  return {reader.ReadFloat(object + SCENE_WORLD_X), reader.ReadFloat(object + SCENE_WORLD_Y),
++          reader.ReadFloat(object + SCENE_WORLD_Z)};
++}
++
++// Looks through a piece of memory. True once all of it has been seen.
++bool Search(const Reader& reader)
++{
++  const u32 size = reader.GetMem1Size();
++  for (u32 i = 0; i < SEARCH_PIECE && s_search_offset + 0x100 <= size; i += 4, s_search_offset += 4)
++  {
++    const u32 address = MEM1 + s_search_offset;
++    const u32 vtable = reader.Read(address);
++    if (vtable == CAMERA_VTABLE && reader.Read(address + CAMERA_SELF) == address)
++    {
++      s_found.camera = address;
++    }
++    else if (vtable == STAGE_VTABLE && reader.Read(address + STAGE_SELF) == address)
++    {
++      s_found.stage = address;
++    }
++    else if (vtable == ACTOR_VTABLE && reader.Read(address + ACTOR_SELF) == address)
++    {
++      s_found.actors.push_back(address);
++    }
++    else if (IsSceneObject(reader, address, FACE_VTABLE))
++    {
++      s_found.faces.push_back(address);
++    }
++    else if (IsSceneObject(reader, address, SCENE_MODEL_VTABLE))
++    {
++      if (HasModelName(reader, address, "Mii_", false) &&
++          !HasModelName(reader, address, "Mii_yukari", true))
++      {
++        s_found.bodies.push_back(address);
++      }
++      else if (HasModelName(reader, address, "shadow", true))
++      {
++        s_found.shadows.push_back(address);
++      }
++    }
++  }
++  return s_search_offset + 0x100 > size;
++}
++
++float Distance2D(const Vec& a, const Vec& b)
++{
++  return std::hypot(a.x - b.x, a.z - b.z);
++}
++
++bool IsCamera(const Reader& reader, u32 camera)
++{
++  return camera != 0 && reader.Read(camera) == CAMERA_VTABLE &&
++         reader.Read(camera + CAMERA_SELF) == camera;
++}
++
++// The game's code changes, so the recompiled copy of that part is set aside until it's put back.
++void SetCode(Core::System& system, const Reader& reader, bool is_walking)
++{
++  auto& ppc = system.GetPPCState();
++  for (const CodeWord& word : CAMERA_STORES)
++  {
++    reader.Write(word.address, is_walking ? NOTHING : word.original);
++    ppc.iCache.Invalidate(system.GetMemory(), system.GetJitInterface(), word.address);
++  }
++}
++
++bool IsCodeAsExpected(const Reader& reader)
++{
++  return std::all_of(CAMERA_STORES.begin(), CAMERA_STORES.end(), [&](const CodeWord& word) {
++    return reader.Read(word.address) == word.original;
++  });
++}
++
++// ----------------------------------------------------------------------------------- Controls
++
++// The gamepad's own inputs, read straight from it, so that the game can be given nothing at all.
++class Gamepad
++{
++public:
++  struct Values
++  {
++    float move_x = 0, move_y = 0, look_x = 0, look_y = 0;
++    bool run = false, photo = false, stop = false;
++  };
++
++  void Read()
++  {
++    m_values = {};
++    const auto* const controller = Wiimote::GetConfig()->GetController(0);
++    if (!controller)
++      return;
++    const auto device = g_controller_interface.FindDevice(controller->GetDefaultDevice());
++    if (!device)
++      return;
++    // Names on Android, then the names of a pipe on desktop.
++    m_values.move_x = Axis(*device, {{"Axis 0-", "Axis 0+"}, {"Axis MAIN X -", "Axis MAIN X +"}});
++    m_values.move_y = -Axis(*device, {{"Axis 1-", "Axis 1+"}, {"Axis MAIN Y -", "Axis MAIN Y +"}});
++    m_values.look_x = Axis(*device, {{"Axis 11-", "Axis 11+"}, {"Axis C X -", "Axis C X +"}});
++    m_values.look_y = -Axis(*device, {{"Axis 14-", "Axis 14+"}, {"Axis C Y -", "Axis C Y +"}});
++    // The pipe counts up as positive.
++    if (device->FindInput("Axis MAIN Y +"))
++    {
++      m_values.move_y = -m_values.move_y;
++      m_values.look_y = -m_values.look_y;
++    }
++    m_values.run = Button(*device, {"Button L2", "Axis 17+", "Axis 23+", "Button R2", "Axis 18+",
++                                    "Axis 22+", "Axis R +"});
++    m_values.photo = Button(*device, {"Button A"});
++    m_values.stop = Button(*device, {"Button B", "Start", "Button START"});
++  }
++
++  const Values& Get() const { return m_values; }
++
++private:
++  static float Axis(const ciface::Core::Device& device,
++                    std::initializer_list<std::pair<const char*, const char*>> names)
++  {
++    for (const auto& [minus, plus] : names)
++    {
++      const auto* const low = device.FindInput(minus);
++      const auto* const high = device.FindInput(plus);
++      if (!low || !high)
++        continue;
++      const float value = static_cast<float>(high->GetState() - low->GetState());
++      if (std::abs(value) < STICK_DEADZONE)
++        return 0;
++      // From the edge of the dead zone, so small pushes start slowly.
++      const float sign = value < 0 ? -1.0f : 1.0f;
++      return sign * std::min(1.0f, (std::abs(value) - STICK_DEADZONE) / (1 - STICK_DEADZONE));
++    }
++    return 0;
++  }
++
++  static bool Button(const ciface::Core::Device& device, std::initializer_list<const char*> names)
++  {
++    return std::any_of(names.begin(), names.end(), [&](const char* name) {
++      const auto* const input = device.FindInput(name);
++      return input && input->GetState() > 0.5;
++    });
++  }
++
++  Values m_values;
++};
++
++Gamepad s_gamepad;
++
++// What the game gets from the Wii Remote and Nunchuk while walking: nothing.
++constexpr std::array<ControlID, 15> HELD_CONTROLS{
++    ControlID::WIIMOTE_A_BUTTON,   ControlID::WIIMOTE_B_BUTTON,    ControlID::WIIMOTE_ONE_BUTTON,
++    ControlID::WIIMOTE_TWO_BUTTON, ControlID::WIIMOTE_PLUS_BUTTON, ControlID::WIIMOTE_MINUS_BUTTON,
++    ControlID::WIIMOTE_DPAD_UP,    ControlID::WIIMOTE_DPAD_DOWN,   ControlID::WIIMOTE_DPAD_LEFT,
++    ControlID::WIIMOTE_DPAD_RIGHT, ControlID::NUNCHUK_C_BUTTON,    ControlID::NUNCHUK_Z_BUTTON,
++    ControlID::NUNCHUK_STICK_X,    ControlID::NUNCHUK_STICK_Y,     ControlID::WIIMOTE_IR_X};
++
++void HoldControls()
++{
++  ciface::Touch::RegisterWiiInputOverrider(0);
++  for (const ControlID control : HELD_CONTROLS)
++  {
++    ciface::Touch::SetControlState(0, control,
++                                   control == ControlID::WIIMOTE_IR_X ? POINTER_AWAY : 0);
++    ciface::Touch::SetControlHeld(0, control, true);
++  }
++  ciface::Touch::SetControlState(0, ControlID::WIIMOTE_IR_Y, POINTER_AWAY);
++  ciface::Touch::SetControlHeld(0, ControlID::WIIMOTE_IR_Y, true);
++}
++
++void ReleaseControls()
++{
++  // The panel keeps C for its own menu button, so it stays held as the panel left it.
++  for (const ControlID control : HELD_CONTROLS)
++  {
++    if (control != ControlID::NUNCHUK_C_BUTTON)
++      ciface::Touch::ClearControlState(0, control);
++  }
++  ciface::Touch::ClearControlState(0, ControlID::WIIMOTE_IR_Y);
++}
++
++// ----------------------------------------------------------------------------------- Walking
++
++bool IsBlocked(const Reader& reader, const Vec& at)
++{
++  if (!s_ground.HeightAt(at.x, at.z))
++    return true;
++  if (s_stage == 0 || reader.Read(s_stage) != STAGE_VTABLE)
++    return false;
++  constexpr u32 MAX_PIECES = 0x4000;
++  const u32 pieces = reader.Read(s_stage + STAGE_PIECES);
++  const u32 count = std::min(reader.Read(s_stage + STAGE_PIECE_COUNT), MAX_PIECES);
++  for (u32 i = 0; i < count; ++i)
++  {
++    const u32 piece = pieces + i * PIECE_SIZE;
++    if (reader.Read(piece) != PIECE_FENCE)
++      continue;
++    const float low_x = reader.ReadFloat(piece + PIECE_LOW) - BODY_RADIUS;
++    const float low_z = reader.ReadFloat(piece + PIECE_LOW + 8) - BODY_RADIUS;
++    const float high_x = reader.ReadFloat(piece + PIECE_HIGH) + BODY_RADIUS;
++    const float high_z = reader.ReadFloat(piece + PIECE_HIGH + 8) + BODY_RADIUS;
++    if (at.x > low_x && at.x < high_x && at.z > low_z && at.z < high_z)
++      return true;
++  }
++  return false;
++}
++
++// A piece of fence, as the box it takes up on the ground.
++struct Fence
++{
++  float low_x, low_z, high_x, high_z;
++};
++
++std::vector<Fence> ReadFences(const Reader& reader, u32 stage)
++{
++  std::vector<Fence> fences;
++  if (stage == 0 || reader.Read(stage) != STAGE_VTABLE)
++    return fences;
++  constexpr u32 MAX_PIECES = 0x4000;
++  const u32 pieces = reader.Read(stage + STAGE_PIECES);
++  const u32 count = std::min(reader.Read(stage + STAGE_PIECE_COUNT), MAX_PIECES);
++  for (u32 i = 0; i < count; ++i)
++  {
++    const u32 piece = pieces + i * PIECE_SIZE;
++    if (reader.Read(piece) != PIECE_FENCE)
++      continue;
++    const float x1 = reader.ReadFloat(piece + PIECE_LOW);
++    const float z1 = reader.ReadFloat(piece + PIECE_LOW + 8);
++    const float x2 = reader.ReadFloat(piece + PIECE_HIGH);
++    const float z2 = reader.ReadFloat(piece + PIECE_HIGH + 8);
++    if (!std::isfinite(x1) || !std::isfinite(z1) || !std::isfinite(x2) || !std::isfinite(z2))
++      continue;
++    fences.push_back({std::min(x1, x2), std::min(z1, z2), std::max(x1, x2), std::max(z1, z2)});
++  }
++  return fences;
++}
++
++// Whether a place is inside the fence. A line from there in each of the four directions crosses
++// the fence an odd number of times when it is. Three of the four lines are enough, so one gap in
++// the fence can't spoil the answer. A piece only counts for the lines it runs across.
++bool IsInside(const std::vector<Fence>& fences, float x, float z)
++{
++  int east = 0, west = 0, north = 0, south = 0;
++  for (const Fence& fence : fences)
++  {
++    const float width = fence.high_x - fence.low_x;
++    const float depth = fence.high_z - fence.low_z;
++    if (depth > width && z >= fence.low_z && z < fence.high_z)
++      ++((fence.low_x + fence.high_x) / 2 > x ? east : west);
++    else if (width > depth && x >= fence.low_x && x < fence.high_x)
++      ++((fence.low_z + fence.high_z) / 2 > z ? north : south);
++  }
++  return east % 2 + west % 2 + north % 2 + south % 2 >= 3;
++}
++
++// Whether someone could stand there: there's ground, and no fence within reach.
++bool IsClear(const std::vector<Fence>& fences, float x, float z)
++{
++  if (!s_ground.HeightAt(x, z))
++    return false;
++  return std::none_of(fences.begin(), fences.end(), [&](const Fence& fence) {
++    return x > fence.low_x - BODY_RADIUS && x < fence.high_x + BODY_RADIUS &&
++           z > fence.low_z - BODY_RADIUS && z < fence.high_z + BODY_RADIUS;
++  });
++}
++
++// A place inside the fence to stand, as near the middle of the fenced ground as there is.
++std::optional<Vec> FindInside(const std::vector<Fence>& fences)
++{
++  if (fences.empty())
++    return std::nullopt;
++  float low_x = fences[0].low_x, low_z = fences[0].low_z;
++  float high_x = fences[0].high_x, high_z = fences[0].high_z;
++  for (const Fence& fence : fences)
++  {
++    low_x = std::min(low_x, fence.low_x), low_z = std::min(low_z, fence.low_z);
++    high_x = std::max(high_x, fence.high_x), high_z = std::max(high_z, fence.high_z);
++  }
++  const float columns = (high_x - low_x) / INSIDE_STEP;
++  const float rows = (high_z - low_z) / INSIDE_STEP;
++  if (!(columns * rows < MAX_INSIDE_TRIES))
++    return std::nullopt;
++
++  std::vector<Vec> spots;
++  for (float z = low_z + INSIDE_STEP / 2; z < high_z; z += INSIDE_STEP)
++  {
++    for (float x = low_x + INSIDE_STEP / 2; x < high_x; x += INSIDE_STEP)
++    {
++      if (IsInside(fences, x, z) && IsClear(fences, x, z))
++        spots.push_back({x, 0, z});
++    }
++  }
++  if (spots.empty())
++    return std::nullopt;
++
++  Vec middle;
++  for (const Vec& spot : spots)
++    middle.x += spot.x, middle.z += spot.z;
++  middle.x /= spots.size(), middle.z /= spots.size();
++  return *std::min_element(spots.begin(), spots.end(), [&](const Vec& a, const Vec& b) {
++    return Distance2D(a, middle) < Distance2D(b, middle);
++  });
++}
++
++void Hide(const Reader& reader, u32 address)
++{
++  const u32 flags = reader.Read(address + SCENE_FLAGS);
++  s_hidden.push_back({address, flags});
++  reader.Write(address + SCENE_FLAGS, flags | SCENE_NOT_DRAWN);
++}
++
++void ShowHidden(const Reader& reader)
++{
++  for (const Hidden& hidden : s_hidden)
++  {
++    // Only if it's still the same thing.
++    const u32 flags = reader.Read(hidden.address + SCENE_FLAGS);
++    if ((flags | SCENE_NOT_DRAWN) == (hidden.flags | SCENE_NOT_DRAWN))
++      reader.Write(hidden.address + SCENE_FLAGS, hidden.flags);
++  }
++  s_hidden.clear();
++}
++
++// Starts from where the player's Mii stands, looking the way the camera did. If that's outside the
++// fence, it starts in the middle of the ranch instead.
++bool Begin(Core::System& system, const Reader& reader)
++{
++  if (!IsCamera(reader, s_found.camera) || s_ground.IsEmpty())
++    return false;
++  const u32 view = reader.Read(s_found.camera + CAMERA_VIEW);
++  if (!reader.Get(view, 0xC0) || !IsCodeAsExpected(reader))
++    return false;
++
++  const Vec camera{reader.ReadFloat(s_found.camera + CAMERA_POSITION),
++                   reader.ReadFloat(s_found.camera + CAMERA_POSITION + 4),
++                   reader.ReadFloat(s_found.camera + CAMERA_POSITION + 8)};
++  const Vec target{reader.ReadFloat(s_found.camera + CAMERA_TARGET),
++                   reader.ReadFloat(s_found.camera + CAMERA_TARGET + 4),
++                   reader.ReadFloat(s_found.camera + CAMERA_TARGET + 8)};
++
++  // The player's Mii is the body nearest to what the camera looks at.
++  u32 body = 0;
++  float best = 1e9f;
++  for (const u32 candidate : s_found.bodies)
++  {
++    if (!IsSceneObject(reader, candidate, SCENE_MODEL_VTABLE))
++      continue;
++    const float distance = Distance2D(WorldPosition(reader, candidate), target);
++    if (distance < best)
++      best = distance, body = candidate;
++  }
++
++  s_hidden.clear();
++  Vec start = target;
++  if (body != 0)
++  {
++    start = WorldPosition(reader, body);
++    const u32 group = reader.Read(body + SCENE_PARENT);
++    Hide(reader, body);
++    for (const u32 face : s_found.faces)
++    {
++      if (IsSceneObject(reader, face, FACE_VTABLE) && reader.Read(face + SCENE_PARENT) == group)
++        Hide(reader, face);
++    }
++    u32 shadow = 0;
++    float nearest = 1.0f;
++    for (const u32 candidate : s_found.shadows)
++    {
++      if (!IsSceneObject(reader, candidate, SCENE_MODEL_VTABLE))
++        continue;
++      const float distance = Distance2D(WorldPosition(reader, candidate), start);
++      if (distance < nearest)
++        nearest = distance, shadow = candidate;
++    }
++    if (shadow != 0)
++      Hide(reader, shadow);
++  }
++
++  const std::vector<Fence> fences = ReadFences(reader, s_found.stage);
++  if (!fences.empty() && !(IsInside(fences, start.x, start.z) && IsClear(fences, start.x, start.z)))
++  {
++    if (const auto inside = FindInside(fences))
++    {
++      NOTICE_LOG_FMT(CORE, "Walking: ({:.2f}, {:.2f}) is outside the fence, moved to ({:.2f}, "
++                           "{:.2f})",
++                     start.x, start.z, inside->x, inside->z);
++      start = *inside;
++    }
++    else
++    {
++      WARN_LOG_FMT(CORE,
++                   "Walking: ({:.2f}, {:.2f}) is outside the fence and no place inside was found "
++                   "among {} pieces",
++                   start.x, start.z, fences.size());
++    }
++  }
++
++  const auto ground = s_ground.HeightAt(start.x, start.z);
++  if (!ground)
++  {
++    ShowHidden(reader);
++    return false;
++  }
++
++  s_camera = s_found.camera;
++  s_view = view;
++  s_stage = s_found.stage;
++  s_actors = s_found.actors;
++  s_position = {start.x, 0, start.z};
++  s_ground_y = *ground;
++  s_yaw = std::atan2(target.x - camera.x, target.z - camera.z);
++  s_tilt = 0;
++  s_bob_phase = 0;
++  s_bob_strength = 0;
++  s_was_photo_down = true;  // A press that started before walking isn't a photo
++  s_is_taking_photo = false;
++  SetCode(system, reader, true);
++  HoldControls();
++  NOTICE_LOG_FMT(CORE, "Walking from ({:.2f}, {:.2f}), {} things hidden", start.x, start.z,
++                 s_hidden.size());
++  return true;
++}
++
++void End(Core::System& system, const Reader& reader)
++{
++  if (s_camera != 0)
++  {
++    SetCode(system, reader, false);
++    ShowHidden(reader);
++    // The game works the view out again from its own camera.
++    if (reader.Get(s_view, 0xC0))
++      reader.Write(s_view + VIEW_FLAGS, reader.Read(s_view + VIEW_FLAGS) & ~VIEW_IS_CURRENT);
++    s_is_release_pending = true;
++  }
++  s_camera = 0;
++  s_view = 0;
++  s_eye.reset();
++  s_viewed_actor = 0;
++}
++
++void Move(const Reader& reader, const Gamepad::Values& input)
++{
++  s_yaw -= input.look_x * TURN_SPEED * FIELD_SECONDS;
++  s_tilt = std::clamp(s_tilt + input.look_y * TILT_SPEED * FIELD_SECONDS, -MAX_TILT, MAX_TILT);
++
++  const float forward_x = std::sin(s_yaw), forward_z = std::cos(s_yaw);
++  const float right_x = -forward_z, right_z = forward_x;
++  const float speed = (input.run ? RUN_SPEED : WALK_SPEED) * FIELD_SECONDS;
++  float step_x = (forward_x * input.move_y + right_x * input.move_x) * speed;
++  float step_z = (forward_z * input.move_y + right_z * input.move_x) * speed;
++  const float length = std::hypot(step_x, step_z);
++  if (length > speed)
++    step_x *= speed / length, step_z *= speed / length;
++
++  // Slides along a fence rather than stopping dead.
++  Vec moved = s_position;
++  for (const auto& [dx, dz] : {std::pair{step_x, step_z}, {step_x, 0.0f}, {0.0f, step_z}})
++  {
++    const Vec next{s_position.x + dx, 0, s_position.z + dz};
++    if ((dx != 0 || dz != 0) && !IsBlocked(reader, next))
++    {
++      moved = next;
++      break;
++    }
++  }
++  const float travelled = Distance2D(moved, s_position);
++  s_position = moved;
++
++  if (const auto ground = s_ground.HeightAt(s_position.x, s_position.z))
++    s_ground_y += (*ground - s_ground_y) * GROUND_FOLLOW;
++
++  const float wanted = travelled > 1e-4f ? std::min(1.0f, travelled / (speed * 0.8f)) : 0.0f;
++  s_bob_strength += (wanted - s_bob_strength) * 0.15f;
++  s_bob_phase += travelled / STEP_LENGTH * std::numbers::pi_v<float>;
++}
++
++void Look(const Reader& reader, bool head_bob)
++{
++  const float bob = head_bob ? s_bob_strength : 0;
++  const float rise = BOB_HEIGHT * bob * std::abs(std::sin(s_bob_phase));
++  const float sway = BOB_SWAY * bob * std::sin(s_bob_phase);
++  const float right_x = -std::cos(s_yaw), right_z = std::sin(s_yaw);
++
++  const Vec eye{s_position.x + right_x * sway, s_ground_y + EYE_HEIGHT + rise,
++                s_position.z + right_z * sway};
++  constexpr float AHEAD = 4;
++  const Vec target{eye.x + std::sin(s_yaw) * std::cos(s_tilt) * AHEAD,
++                   eye.y + std::sin(s_tilt) * AHEAD,
++                   eye.z + std::cos(s_yaw) * std::cos(s_tilt) * AHEAD};
++
++  reader.WriteFloat(s_view + VIEW_POSITION, eye.x);
++  reader.WriteFloat(s_view + VIEW_POSITION + 4, eye.y);
++  reader.WriteFloat(s_view + VIEW_POSITION + 8, eye.z);
++  reader.WriteFloat(s_view + VIEW_UP, 0);
++  reader.WriteFloat(s_view + VIEW_UP + 4, 1);
++  reader.WriteFloat(s_view + VIEW_UP + 8, 0);
++  reader.WriteFloat(s_view + VIEW_TARGET, target.x);
++  reader.WriteFloat(s_view + VIEW_TARGET + 4, target.y);
++  reader.WriteFloat(s_view + VIEW_TARGET + 8, target.z);
++  reader.Write(s_view + VIEW_FLAGS, reader.Read(s_view + VIEW_FLAGS) & ~VIEW_IS_CURRENT);
++  s_eye = std::array{eye.x, eye.y, eye.z};
++}
++
++// Pokemon come and go, so this keeps looking, a piece at a time.
++void FollowActors(const Reader& reader)
++{
++  constexpr u32 PIECE = 0x40000;
++  const u32 size = reader.GetMem1Size();
++  for (u32 i = 0; i < PIECE; i += 4)
++  {
++    s_actor_offset = s_actor_offset + 0x100 < size ? s_actor_offset + 4 : 0;
++    const u32 address = MEM1 + s_actor_offset;
++    if (reader.Read(address) == ACTOR_VTABLE && reader.Read(address + ACTOR_SELF) == address &&
++        std::find(s_actors.begin(), s_actors.end(), address) == s_actors.end())
++    {
++      s_actors.push_back(address);
++    }
++  }
++  std::erase_if(s_actors, [&](u32 actor) {
++    return reader.Read(actor) != ACTOR_VTABLE || reader.Read(actor + ACTOR_SELF) != actor;
++  });
++}
++
++void FindViewedActor(const Reader& reader)
++{
++  u32 best = 0;
++  float best_score = 1e9f;
++  for (const u32 actor : s_actors)
++  {
++    const float dx = reader.ReadFloat(actor + ACTOR_POSITION) - s_position.x;
++    const float dz = reader.ReadFloat(actor + ACTOR_POSITION + 8) - s_position.z;
++    const float distance = std::hypot(dx, dz);
++    if (distance < 0.3f || distance > VIEW_DISTANCE)
++      continue;
++    float angle = std::atan2(dx, dz) - s_yaw;
++    angle = std::remainder(angle, 2 * std::numbers::pi_v<float>);
++    if (std::abs(angle) > VIEW_ANGLE)
++      continue;
++    const float score = std::abs(angle) * 6 + distance;
++    if (score < best_score)
++      best_score = score, best = actor;
++  }
++  s_viewed_actor = best;
++}
++
++void TakePhoto(const Gamepad::Values& input)
++{
++  // The game's own camera button takes it, so the photo goes in the game's album. The pointer
++  // has to be free to press it.
++  if (input.photo && !s_was_photo_down && !s_is_taking_photo)
++  {
++    ReleaseControls();
++    RanchPanel::Press(RanchPanel::Button::TakePicture);
++    s_is_taking_photo = true;
++  }
++  else if (s_is_taking_photo && !RanchPanel::IsPressing())
++  {
++    s_is_taking_photo = false;
++    HoldControls();
++  }
++  s_was_photo_down = input.photo;
++}
++
++void FinishRelease()
++{
++  ReleaseControls();
++  s_is_release_pending = false;
++}
++}  // namespace
++
++void Start()
++{
++  s_request = Request::Start;
++}
++
++void Stop()
++{
++  s_request = Request::Stop;
++}
++
++Status GetStatus()
++{
++  return s_status;
++}
++
++bool IsOn()
++{
++  return s_status == Status::On;
++}
++
++void SetOptions(const Options& options)
++{
++  std::lock_guard lock(s_options_mutex);
++  s_options = options;
++}
++
++Options GetOptions()
++{
++  std::lock_guard lock(s_options_mutex);
++  return s_options;
++}
++
++void SetGround(std::vector<RanchHoliday::GroundTriangle> ground)
++{
++  std::lock_guard lock(s_ground_mutex);
++  INFO_LOG_FMT(CORE, "Ranch ground: {} triangles", ground.size());
++  s_ground.Set(std::move(ground));
++}
++
++std::optional<std::array<float, 3>> GetPosition()
++{
++  return s_eye;
++}
++
++u32 GetViewedActor()
++{
++  return s_viewed_actor;
++}
++
++void Reset()
++{
++  // The game's memory is gone or about to be, so nothing is put back there.
++  if (s_camera != 0 || s_is_release_pending)
++    ReleaseControls();
++  s_is_release_pending = false;
++  s_status = Status::Off;
++  s_request = Request::None;
++  s_found = {};
++  s_search_offset = 0;
++  s_camera = 0;
++  s_view = 0;
++  s_stage = 0;
++  s_hidden.clear();
++  s_actors.clear();
++  s_eye.reset();
++  s_viewed_actor = 0;
++  s_is_taking_photo = false;
++}
++
++void Update(const Core::CPUThreadGuard& guard, std::string_view game_id)
++{
++  if (!game_id.starts_with("WBME"))
++    return;
++  auto& system = guard.GetSystem();
++  const Reader reader(system.GetMemory());
++  std::lock_guard lock(s_ground_mutex);
++  ++s_fields;
++
++  switch (s_request.exchange(Request::None))
++  {
++  case Request::Start:
++    if (s_status == Status::Off)
++    {
++      if (s_is_release_pending)
++        FinishRelease();
++      s_found = {};
++      s_search_offset = 0;
++      s_status = Status::Starting;
++    }
++    break;
++  case Request::Stop:
++    if (s_status == Status::On)
++      End(system, reader);
++    s_status = Status::Off;
++    break;
++  case Request::None:
++    break;
++  }
++
++  if (s_status == Status::Starting)
++  {
++    if (!Search(reader))
++      return;
++    s_status = Begin(system, reader) ? Status::On : Status::Off;
++    if (s_status == Status::Off)
++    {
++      WARN_LOG_FMT(CORE, "Walking couldn't start: camera {:08x}, {} bodies, ground {}",
++                   s_found.camera, s_found.bodies.size(), !s_ground.IsEmpty());
++    }
++    return;
++  }
++
++  if (s_is_release_pending)
++  {
++    s_gamepad.Read();
++    if (!s_gamepad.Get().stop && !s_gamepad.Get().photo)
++      FinishRelease();
++  }
++  if (s_status != Status::On)
++    return;
++
++  // The ranch went away, as when the game goes to another screen.
++  if (!IsCamera(reader, s_camera) || reader.Read(s_camera + CAMERA_VIEW) != s_view)
++  {
++    End(system, reader);
++    s_status = Status::Off;
++    return;
++  }
++
++  s_gamepad.Read();
++  const Gamepad::Values& input = s_gamepad.Get();
++  if (input.stop && !s_is_taking_photo)
++  {
++    End(system, reader);
++    s_status = Status::Off;
++    return;
++  }
++
++  TakePhoto(input);
++  Move(reader, s_is_taking_photo ? Gamepad::Values{} : input);
++  Look(reader, GetOptions().head_bob);
++  FollowActors(reader);
++  if (s_fields % 6 == 0)
++    FindViewedActor(reader);
++}
++}  // namespace RanchWalk
+diff --git a/Source/Core/Core/Cheats/RanchWalk.h b/Source/Core/Core/Cheats/RanchWalk.h
+new file mode 100644
+index 0000000..afeaf0b
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchWalk.h
+@@ -0,0 +1,59 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <array>
++#include <optional>
++#include <string_view>
++#include <vector>
++
++#include "Common/CommonTypes.h"
++#include "Core/Cheats/RanchHoliday.h"
++
++namespace Core
++{
++class CPUThreadGuard;
++}
++
++// Walking around the ranch at eye height. While it's on, the game's camera is held still and this
++// moves it instead: the left stick walks, the right stick looks around, L2 or R2 runs, A takes a
++// photo and B stops. The player's own Mii and its shadow aren't drawn. Nothing of it is saved.
++namespace RanchWalk
++{
++enum class Status : int
++{
++  Off,
++  Starting,  // Looking for what it needs in memory
++  On,
++};
++
++struct Options
++{
++  bool head_bob = true;
++  bool clock = true;
++};
++
++// Asked for from any thread. It starts or stops on the next field.
++void Start();
++void Stop();
++Status GetStatus();
++bool IsOn();
++
++void SetOptions(const Options& options);
++Options GetOptions();
++
++// The ground that is walked on, from the content that holds the scenery. Called while the game is
++// prepared.
++void SetGround(std::vector<RanchHoliday::GroundTriangle> ground);
++
++// Where the eyes are, while walking. Only for the CPU thread.
++std::optional<std::array<float, 3>> GetPosition();
++
++// The Pokemon nearest the middle of the view, while walking. Its address, or 0 if there is none.
++u32 GetViewedActor();
++
++void Reset();
++
++// Called once per field from the CPU thread.
++void Update(const Core::CPUThreadGuard& guard, std::string_view game_id);
++}  // namespace RanchWalk
 diff --git a/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp b/Source/Core/Core/HW/WiimoteEmu/GamepadPreset.cpp
 new file mode 100644
 index 0000000..1b97f1c
@@ -20030,10 +21772,10 @@ index 0000000..83e61b5
 +}  // namespace WiimoteEmu
 diff --git a/Source/Core/Core/IOS/ES/RanchGen5.cpp b/Source/Core/Core/IOS/ES/RanchGen5.cpp
 new file mode 100644
-index 0000000..8664c10
+index 0000000..f896b2b
 --- /dev/null
 +++ b/Source/Core/Core/IOS/ES/RanchGen5.cpp
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,269 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/IOS/ES/RanchGen5.h"
@@ -20055,6 +21797,7 @@ index 0000000..8664c10
 +#include "Common/Logging/Log.h"
 +#include "Common/NandPaths.h"
 +#include "Core/Cheats/RanchHoliday.h"
++#include "Core/Cheats/RanchWalk.h"
 +#include "Core/IOS/ES/Formats.h"
 +#include "Core/IOS/FS/FileSystem.h"
 +#include "Core/IOS/IOS.h"
@@ -20127,6 +21870,10 @@ index 0000000..8664c10
 +static bool AddContent(IOS::HLE::FS::FileSystem& fs, u32 id, std::vector<u8> data,
 +                       std::map<u32, std::string>* contents)
 +{
++  // Walking needs the shape of the ground, which is read before any snow is added to it.
++  if (id == ASSETS)
++    RanchWalk::SetGround(RanchHoliday::ReadGround(data));
++
 +  // The ranch is fine without decorations, so it doesn't matter here if that fails.
 +  if (id == ASSETS && RanchHoliday::IsOn())
 +    RanchHoliday::Decorate(&data);
@@ -20255,6 +22002,7 @@ index 0000000..8664c10
 +{
 +  s_contents.clear();
 +  RanchHoliday::SetUndecorated();
++  RanchWalk::SetGround({});
 +  const IOS::ES::TMDReader& game_tmd = game.GetTMD();
 +  if (game_tmd.GetTitleId() != TITLE_ID)
 +    return true;
@@ -20279,6 +22027,12 @@ index 0000000..8664c10
 +  }
 +
 +  AddHolidayContent(*ios.GetFS(), game, &contents);
++
++  // Otherwise the ground comes from the game's own scenery.
++  IOS::ES::Content scenery;
++  if (!contents.contains(ASSETS) && game_tmd.FindContentById(ASSETS, &scenery))
++    RanchWalk::SetGround(RanchHoliday::ReadGround(ReadContent(game, scenery)));
++
 +  s_contents = std::move(contents);
 +  return true;
 +}

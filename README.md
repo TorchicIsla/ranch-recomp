@@ -112,6 +112,23 @@ meanwhile, and a tap on the board there goes back to the map. For pictures in on
 under **Game files**, **Add Rumble World for the map**. Until then the map uses the ranch's own. The pictures and fonts are read from your
 own running game. The panel only works with the US version.
 
+### Walking
+**Walk** on the second screen's map puts you on the ranch at eye height, as if you were standing there. Your Mii and its
+shadow are hidden, the view bobs gently as you walk, and the fences keep you in. The second screen shows the Pokémon in front
+of you, the controls, and two settings: **Head bob** and **Clock** (the game's clock in the corner).
+
+| Gamepad | While walking |
+| --- | --- |
+| Left stick | Walks |
+| Right stick | Looks around |
+| L2 or R2 (hold) | Runs |
+| A | Takes a photo, with the game's own camera button, so it goes in the album |
+| B | Stops walking |
+
+**Stop** on the second screen does the same as B. While walking, the game gets none of the gamepad's input, and the menu is hidden.
+The code is in `RanchWalk.cpp`. The shape of the ground is read from the player's own scenery when the game starts, and nothing is
+saved. Walking needs the US version, like the panel.
+
 ### Settings
 
 **Settings** on the home screen has the few that matter for the ranch: resolution, smooth edges, FPS, the bottom screen, Gen 5, holidays,
