@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..c490b6f
+index 0000000..5683b07
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2276 @@
+@@ -0,0 +1,2307 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19436,6 +19436,9 @@ index 0000000..c490b6f
 +constexpr u32 AREA_MARKER = 0x160;
 +constexpr u32 AREA_ENTRY = 0x168;
 +constexpr u32 TRAINER_LIST = 0x805D3A2C;  // +4 is the list's own node, +8 its first node
++// The ranch's Pokémon, as CMain walks them at the start of the Wanted step (0x802e12a4): bit 0
++// of the word at +24 of each object marks one that just arrived.
++constexpr u32 POKEMON_LIST = 0x80616664;
 +constexpr u32 NODE_NEXT = 4;
 +constexpr u32 NODE_OBJECT = 8;
 +constexpr u32 ENTRY_KEY = 12;
@@ -19534,6 +19537,32 @@ index 0000000..c490b6f
 +{
 +  return fmt::format("entry flags {:08x}, caught {}, seen {}", reader.Read(entry + 8),
 +                     reader.Read16(entry + 48), reader.Read16(entry + 50));
++}
++
++// The inputs of the Wanted step's gate (0x802e14f0 and 0x802e1a44): how many Pokémon are marked
++// as just arrived, the word at the start of the trainer list (the limit is that plus 2), and the
++// raw first Wanted entry.
++std::string DescribeGate(const Reader& reader)
++{
++  int pokemon = 0;
++  int arrived = 0;
++  const u32 end = POKEMON_LIST + 4;
++  u32 node = reader.Read(POKEMON_LIST + 8);
++  for (int count = 0; node != end && count < 2000 && IsInRam(reader, node, 12); ++count)
++  {
++    const u32 object = reader.Read(node + 8);
++    ++pokemon;
++    if (IsInRam(reader, object, 28) && (reader.Read(object + 24) & 1) != 0)
++      ++arrived;
++    node = reader.Read(node + 4);
++  }
++  const u32 block = reader.Read(SAVE_POINTER);
++  std::string first = "?";
++  if (const u8* entry = reader.Get(block + WANTED, 8))
++    first = fmt::format("{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}", entry[0], entry[1],
++                        entry[2], entry[3], entry[4], entry[5], entry[6], entry[7]);
++  return fmt::format("Pokemon list {} (arrived {}), trainer list word {:08x}, Wanted[0] {}",
++                     pokemon, arrived, reader.Read(TRAINER_LIST), first);
 +}
 +
 +std::string DescribeKey(const u8* key)
@@ -19658,6 +19687,7 @@ index 0000000..c490b6f
 +  File::Rename(GetPath("ds_link.bin"), GetPath("ds_link.bin.used"));
 +  s_step = Step::Armed;
 +  Log(fmt::format("armed: records at {:08x}, DS scene replaced; open the DS page", s_area));
++  Log(DescribeGate(reader));
 +}
 +
 +void Restore(Core::System& system, const Reader& reader)
@@ -19685,6 +19715,7 @@ index 0000000..c490b6f
 +      return;
 +    Restore(system, reader);
 +    Log("the game took the records and went to the Wanted step; DS scene put back");
++    Log(DescribeGate(reader));
 +    s_step = Step::Watch;
 +    s_field = 0;
 +    s_last_wanted.clear();
