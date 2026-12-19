@@ -3025,10 +3025,10 @@ index 0000000..dd6b551
 +})();
 diff --git a/Source/Android/app/src/main/assets/transfer/walk.css b/Source/Android/app/src/main/assets/transfer/walk.css
 new file mode 100644
-index 0000000..a812730
+index 0000000..2adec4e
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/walk.css
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,51 @@
 +/* Walking around the ranch, on top of either look. */
 +body.walk main { grid-template-columns: 1fr 1fr; }
 +body.walk section { align-items: stretch; gap: 6px; }
@@ -3063,6 +3063,8 @@ index 0000000..a812730
 +}
 +.chip.round { height: 34px; border-radius: 50%; }
 +
++#howto { min-width: 44px; font-size: 18px; }
++
 +footer { min-height: 0; }
 +#help { font-size: 13px; line-height: 1.25; }
 +
@@ -3080,10 +3082,10 @@ index 0000000..a812730
 +}
 diff --git a/Source/Android/app/src/main/assets/transfer/walk.html b/Source/Android/app/src/main/assets/transfer/walk.html
 new file mode 100644
-index 0000000..5c35627
+index 0000000..3a4cc0e
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/walk.html
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,54 @@
 +<!DOCTYPE html>
 +<html lang="en">
 +<head>
@@ -3098,6 +3100,7 @@ index 0000000..5c35627
 +  <button id="stop" class="small"><img data-picture="icon_back" alt=""><span>Stop</span></button>
 +  <h1>Walking</h1>
 +  <p id="status">Getting ready</p>
++  <button id="howto" class="small" aria-label="How to walk"><span>?</span></button>
 +</header>
 +
 +<main>
@@ -3129,7 +3132,7 @@ index 0000000..5c35627
 +</main>
 +
 +<footer>
-+  <p id="help">Walk anywhere inside the fences. A takes a photo of what you see. Stop puts the camera back where the game had it.</p>
++  <p id="help">Walk anywhere inside the fences. A takes a photo of what you see. Stop puts the camera back where the game had it. ? shows how to walk again.</p>
 +</footer>
 +
 +<img id="hand" data-picture="cursor_main" alt="" hidden>
@@ -3139,10 +3142,10 @@ index 0000000..5c35627
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/walk.js b/Source/Android/app/src/main/assets/transfer/walk.js
 new file mode 100644
-index 0000000..4c89a8e
+index 0000000..5d84b24
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/walk.js
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,132 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -3258,6 +3261,7 @@ index 0000000..4c89a8e
 +  };
 +}
 +$("stop").onclick = () => RanchApp.stopWalk();
++$("howto").onclick = () => RanchApp.showWalkHelp();
 +
 +/** The app calls this when the page is shown or hidden. */
 +function setShowing(showing) {
@@ -3363,20 +3367,21 @@ index 2ead4b5..57b30aa 100644
      external fun GetCacheDirectory(): String
  
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
-index 8a1d8ad..d03527b 100644
+index 8a1d8ad..9b6237b 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/activities/EmulationActivity.kt
-@@ -58,6 +58,9 @@ import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment
+@@ -58,6 +58,10 @@ import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment
  import org.dolphinemu.dolphinemu.fragments.SaveLoadStateFragment.SaveOrLoad
  import org.dolphinemu.dolphinemu.overlay.InputOverlay
  import org.dolphinemu.dolphinemu.overlay.InputOverlayPointer
 +import org.dolphinemu.dolphinemu.ranch.BottomScreen
 +import org.dolphinemu.dolphinemu.ranch.TransferActivity
 +import org.dolphinemu.dolphinemu.ranch.TransferPrompt
++import org.dolphinemu.dolphinemu.ranch.WalkTutorial
  import org.dolphinemu.dolphinemu.ui.main.MainPresenter
  import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
  import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
-@@ -68,6 +71,9 @@ import org.dolphinemu.dolphinemu.utils.ThemeHelper
+@@ -68,6 +72,9 @@ import org.dolphinemu.dolphinemu.utils.ThemeHelper
  import kotlin.math.roundToInt
  
  class EmulationActivity : AppCompatActivity(), ThemeProvider {
@@ -3386,7 +3391,7 @@ index 8a1d8ad..d03527b 100644
      private var emulationFragment: EmulationFragment? = null
  
      private lateinit var settings: Settings
-@@ -314,7 +320,33 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
+@@ -314,7 +321,33 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
          DolphinSensorEventListener.setDeviceRotation(windowManager.defaultDisplay.rotation)
      }
  
@@ -3420,6 +3425,23 @@ index 8a1d8ad..d03527b 100644
          super.onStop()
          settings.saveSettings()
      }
+@@ -542,6 +575,8 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
+ 
+     // Gets button presses
+     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
++        // The walk tutorial takes the controller while it shows, so the game doesn't see it.
++        if (WalkTutorial.handleKey(event)) return true
+         if (!menuVisible) {
+             if (ControllerInterface.dispatchKeyEvent(event)) {
+                 return true
+@@ -979,6 +1014,7 @@ class EmulationActivity : AppCompatActivity(), ThemeProvider {
+     }
+ 
+     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
++        if (WalkTutorial.handleMotion(event)) return true
+         if (!menuVisible) {
+             if (ControllerInterface.dispatchGenericMotionEvent(event)) {
+                 return true
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
 index 8edd5bd..2eb5103 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/features/settings/model/BooleanSetting.kt
@@ -3447,10 +3469,10 @@ index 1802357..77c3a78 100644
          Settings.SECTION_INI_CORE,
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..8e31010
+index 0000000..72fec5c
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,360 @@
+@@ -0,0 +1,373 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3513,6 +3535,7 @@ index 0000000..8e31010
 +        started = false
 +        handler.removeCallbacks(saveArt)
 +        displayManager.unregisterDisplayListener(this)
++        WalkTutorial.hide()
 +        dismiss()
 +    }
 +
@@ -3616,6 +3639,7 @@ index 0000000..8e31010
 +            handler.removeCallbacks(refresh)
 +            handler.removeCallbacks(makeWalk)
 +            if (isWalkShowing) {
++                WalkTutorial.hide()
 +                NativeLibrary.StopRanchWalk()
 +                isWalkShowing = false
 +            }
@@ -3718,6 +3742,12 @@ index 0000000..8e31010
 +            @JavascriptInterface
 +            fun isWalkShowing(): Boolean = isWalkShowing
 +
++            /** The walk page's ? button: the help pages again, without Hayley. */
++            @JavascriptInterface
++            fun showWalkHelp() {
++                handler.post { if (isWalkShowing) WalkTutorial.show(owner, false) }
++            }
++
 +            @JavascriptInterface
 +            fun setWalkOption(id: String, isOn: Boolean) {
 +                RanchSettings.setWalkOption(context, id, isOn)
@@ -3737,7 +3767,11 @@ index 0000000..8e31010
 +                sendWalkOptions()
 +                NativeLibrary.StartRanchWalk()
 +                walkStartedAt = SystemClock.uptimeMillis()
++                // The first time, the tutorial shows while walking gets ready behind it.
++                if (!RanchSettings.isWalkTutorialSeen(context))
++                    WalkTutorial.show(owner, true)
 +            } else {
++                WalkTutorial.hide()
 +                NativeLibrary.StopRanchWalk()
 +            }
 +            isWalkShowing = isWalking
@@ -3754,6 +3788,7 @@ index 0000000..8e31010
 +            if (!isWalkShowing) return
 +            val isOff = !NativeLibrary.IsRunning() || NativeLibrary.GetRanchWalkStatus() == 0
 +            if (isOff && SystemClock.uptimeMillis() - walkStartedAt > WALK_START_MS) {
++                WalkTutorial.hide()
 +                isWalkShowing = false
 +                tellWalkPage(false)
 +                showMap()
@@ -4871,10 +4906,10 @@ index 0000000..dbfe74d
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchSettings.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchSettings.kt
 new file mode 100644
-index 0000000..dc317fa
+index 0000000..61a3afa
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/RanchSettings.kt
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,111 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -4898,6 +4933,7 @@ index 0000000..dc317fa
 +    private const val BOTTOM_SCREEN = "ranch_bottom_screen"
 +    private const val WALK_HEAD_BOB = "ranch_walk_head_bob"
 +    private const val WALK_CLOCK = "ranch_walk_clock"
++    private const val WALK_TUTORIAL_SEEN = "ranch_walk_tutorial_seen"
 +
 +    /** What the game is set to the first time it starts. See ApplyResolutionPreset. */
 +    private const val NORMAL_RESOLUTION = 3
@@ -4917,6 +4953,13 @@ index 0000000..dc317fa
 +
 +    fun isWalkClockShown(context: Context): Boolean =
 +        preferences(context).getBoolean(WALK_CLOCK, true)
++
++    /** Whether the walk tutorial has been seen to the end, so it doesn't show by itself again. */
++    fun isWalkTutorialSeen(context: Context): Boolean =
++        preferences(context).getBoolean(WALK_TUTORIAL_SEEN, false)
++
++    fun setWalkTutorialSeen(context: Context, isSeen: Boolean) =
++        preferences(context).edit { putBoolean(WALK_TUTORIAL_SEEN, isSeen) }
 +
 +    fun setWalkOption(context: Context, id: String, isOn: Boolean) {
 +        when (id) {
@@ -5837,6 +5880,318 @@ index 0000000..b236d07
 +        /** The second screen's buttons wait while this is on. */
 +        var isAsking = false
 +            private set
++    }
++}
+diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/WalkTutorial.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/WalkTutorial.kt
+new file mode 100644
+index 0000000..601fa3d
+--- /dev/null
++++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/WalkTutorial.kt
+@@ -0,0 +1,306 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++package org.dolphinemu.dolphinemu.ranch
++
++import android.annotation.SuppressLint
++import android.app.Activity
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.RectF
++import android.graphics.Shader
++import android.view.KeyEvent
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewGroup
++import androidx.core.graphics.withSave
++import kotlin.math.min
++
++/**
++ * How walking works, shown on the game's screen the first time someone walks. It looks like the
++ * game's own tutorials: Hayley says a line in her talk box, then three help pages follow. The walk
++ * page's ? button opens the help pages again.
++ *
++ * While it shows, every controller button and stick goes to it rather than to the game, so A and B
++ * turn the pages instead of taking a photo or stopping. Only for use on the main thread.
++ */
++object WalkTutorial {
++    private var view: TutorialView? = null
++
++    val isShowing: Boolean
++        get() = view != null
++
++    /** [withHayley] is for the first time. The ? button shows only the help pages. */
++    fun show(activity: Activity, withHayley: Boolean) {
++        if (view != null || activity.isFinishing) return
++        val next = TutorialView(activity, if (withHayley) HAYLEY else FIRST_HELP) { isFinished ->
++            if (isFinished) RanchSettings.setWalkTutorialSeen(activity, true)
++            hide()
++        }
++        activity.addContentView(
++            next, ViewGroup.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
++            )
++        )
++        view = next
++    }
++
++    fun hide() {
++        val current = view ?: return
++        view = null
++        (current.parent as? ViewGroup)?.removeView(current)
++    }
++
++    /** Returns true when the key was for the tutorial. */
++    fun handleKey(event: KeyEvent): Boolean {
++        val current = view ?: return false
++        current.onKey(event)
++        return true
++    }
++
++    /** The sticks don't reach the game while the tutorial shows. */
++    fun handleMotion(event: MotionEvent): Boolean = view != null
++
++    private const val HAYLEY = 0
++    private const val FIRST_HELP = 1
++    private const val LAST_PAGE = 3
++
++    /** Everything is laid out on the game's own 16:9 frame, and scaled to fit the screen. */
++    private const val FRAME_WIDTH = 1280f
++    private const val FRAME_HEIGHT = 720f
++
++    // Sizes for RanchArt.drawText, where 24 is the fonts' own size.
++    private const val TITLE_SIZE = 33f
++    private const val HEADING_SIZE = 25f
++    private const val TEXT_SIZE = 28.3f
++    private const val NAME_SIZE = 24.6f
++    private const val SMALL_SIZE = 19.7f
++    private const val ICON_SIZE = 35f
++
++    private const val HEADING_COLOR = 0xFFFFEA5A.toInt()
++    private const val SHADOW_COLOR = 0xC80A1E0F.toInt()
++    private const val PANEL_COLOR = 0xAA041E0C.toInt()
++    private const val NAME_COLOR = 0xFF00A0FF.toInt()
++    private const val PAGE_COLOR = 0xBEFFFFFF.toInt()
++
++    // The game's own button letters: its A, the Classic Controller's sticks.
++    private const val A_BUTTON = "\uE042"
++    private const val LEFT_STICK = "\uE050"
++    private const val RIGHT_STICK = "\uE051"
++
++    private const val HAYLEY_NAME = "Hayley"
++    private val HAYLEY_LINES = listOf(
++        "You can walk around the Ranch now!",
++        "Take a good look at everyone",
++        "up close, okay?"
++    )
++
++    private class Page(val title: String, val heading: String?, val lines: List<String>)
++
++    private val PAGES = listOf(
++        Page(
++            "Walk Mode (1)", null, listOf(
++                "You can now walk around the Ranch",
++                "and see it the way your Pokémon do!",
++                "",
++                "The camera moves down to eye level,",
++                "and your Mii steps aside while you walk."
++            )
++        ),
++        Page("Walk Mode (2)", "Controls", emptyList()),
++        Page(
++            "Walk Mode (3)", null, listOf(
++                "Walk anywhere inside the fences.",
++                "",
++                "Pictures you take go to the Album.",
++                "When you run out, the oldest one",
++                "is replaced.",
++                "",
++                "To see this again, tap ? on the",
++                "bottom screen while you walk."
++            )
++        )
++    )
++
++    /** The control, then what it does. "A", "B" and "L2" are drawn, the sticks are letters. */
++    private val CONTROLS = listOf(
++        LEFT_STICK to ": Walk",
++        RIGHT_STICK to ": Look Around",
++        "L2" to ": Run (hold)",
++        "A" to ": Take Picture",
++        "B" to ": Stop Walking"
++    )
++
++    @SuppressLint("ViewConstructor")
++    private class TutorialView(
++        context: Context,
++        private var page: Int,
++        private val onClose: (isFinished: Boolean) -> Unit
++    ) : View(context) {
++        private val firstPage = page
++        private val density = context.resources.displayMetrics.density
++        private val backdrop = RanchBackground(density * 1.5f)
++        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
++        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
++        private val box = RectF()
++
++        init {
++            isClickable = true
++        }
++
++        fun onKey(event: KeyEvent) {
++            // Pages turn when the button comes up, so the game never sees half of a press.
++            if (event.action != KeyEvent.ACTION_UP) return
++            when (event.keyCode) {
++                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> next()
++                KeyEvent.KEYCODE_BUTTON_B -> previous()
++                KeyEvent.KEYCODE_BACK -> onClose(true)
++            }
++        }
++
++        @SuppressLint("ClickableViewAccessibility")
++        override fun onTouchEvent(event: MotionEvent): Boolean {
++            if (event.actionMasked == MotionEvent.ACTION_UP) next()
++            return true
++        }
++
++        private fun next() {
++            if (page >= LAST_PAGE) {
++                onClose(true)
++                return
++            }
++            page++
++            invalidate()
++        }
++
++        private fun previous() {
++            if (page <= firstPage) return
++            page--
++            invalidate()
++        }
++
++        override fun onDraw(canvas: Canvas) {
++            if (page != HAYLEY) {
++                backdrop.setBounds(0, 0, width, height)
++                backdrop.draw(canvas)
++            }
++            val scale = min(width / FRAME_WIDTH, height / FRAME_HEIGHT)
++            canvas.withSave {
++                translate((width - FRAME_WIDTH * scale) / 2, (height - FRAME_HEIGHT * scale) / 2)
++                scale(scale, scale)
++                if (page == HAYLEY) drawHayley(this) else drawHelp(this, PAGES[page - FIRST_HELP])
++            }
++        }
++
++        /** White text with the game's soft shadow below and to the right. */
++        private fun shadowed(
++            canvas: Canvas,
++            text: String,
++            font: RanchArt.Font,
++            x: Float,
++            top: Float,
++            size: Float,
++            color: Int = Color.WHITE,
++            shadow: Int = SHADOW_COLOR,
++            align: RanchArt.Align = RanchArt.Align.LEFT
++        ): Float {
++            RanchArt.drawText(canvas, text, font, x + 3, top + 3, size, shadow, align = align)
++            return RanchArt.drawText(canvas, text, font, x, top, size, color, align = align)
++        }
++
++        /** Like the game's talk box: a dark band, her name in a blue tab, and the A to go on. */
++        private fun drawHayley(canvas: Canvas) {
++            val bandTop = 390f
++            fill.shader = LinearGradient(
++                0f, bandTop, 0f, bandTop + 110, Color.TRANSPARENT, 0xBE000000.toInt(),
++                Shader.TileMode.CLAMP
++            )
++            canvas.drawRect(-FRAME_WIDTH, bandTop, FRAME_WIDTH * 2, FRAME_HEIGHT * 2, fill)
++            fill.shader = null
++
++            val nameWidth = RanchArt.measureText(HAYLEY_NAME, RanchArt.Font.BODY, NAME_SIZE)
++            fill.color = NAME_COLOR
++            box.set(130f, 420f, 130f + nameWidth + 56, 470f)
++            canvas.drawRoundRect(box, 25f, 25f, fill)
++            shadowed(canvas, HAYLEY_NAME, RanchArt.Font.BODY, 158f, 426f, NAME_SIZE, shadow = Color.BLACK)
++
++            var top = 492f
++            for (line in HAYLEY_LINES) {
++                RanchArt.drawText(canvas, line, RanchArt.Font.BODY, 160f, top, TEXT_SIZE, Color.WHITE)
++                top += LINE_STEP
++            }
++            RanchArt.drawText(canvas, A_BUTTON, RanchArt.Font.BODY, 1150f, 632f, 32f, Color.WHITE)
++        }
++
++        /** Like the game's help pages: a title, then a dark panel with the page on it. */
++        private fun drawHelp(canvas: Canvas, help: Page) {
++            shadowed(canvas, help.title, RanchArt.Font.TITLE, FRAME_WIDTH / 2, 66f, TITLE_SIZE,
++                align = RanchArt.Align.CENTER)
++            var panelTop = 150f
++            if (help.heading != null) {
++                shadowed(canvas, help.heading, RanchArt.Font.TITLE, FRAME_WIDTH / 2, 140f,
++                    HEADING_SIZE, HEADING_COLOR, align = RanchArt.Align.CENTER)
++                panelTop = 200f
++            }
++            fill.color = PANEL_COLOR
++            box.set(40f, panelTop, FRAME_WIDTH - 40, FRAME_HEIGHT - 40)
++            canvas.drawRoundRect(box, 10f, 10f, fill)
++
++            if (help.lines.isEmpty()) {
++                drawControls(canvas, panelTop + 40)
++            } else {
++                var top = panelTop + 56
++                for (line in help.lines) {
++                    if (line.isNotEmpty())
++                        shadowed(canvas, line, RanchArt.Font.BODY, 170f, top, TEXT_SIZE)
++                    top += LINE_STEP
++                }
++            }
++
++            RanchArt.drawText(canvas, "${page - FIRST_HELP + 1}/${PAGES.size}", RanchArt.Font.BODY,
++                70f, 626f, SMALL_SIZE, PAGE_COLOR)
++            RanchArt.drawText(canvas, A_BUTTON, RanchArt.Font.BODY, 1166f, 614f, ICON_SIZE, Color.WHITE)
++        }
++
++        private fun drawControls(canvas: Canvas, firstTop: Float) {
++            var top = firstTop
++            for ((control, action) in CONTROLS) {
++                when (control) {
++                    "L2" -> drawChip(canvas, control, top)
++                    "A", "B" -> drawCircle(canvas, control, top)
++                    else -> RanchArt.drawText(canvas, control, RanchArt.Font.BODY, 246f, top - 4,
++                        ICON_SIZE, Color.WHITE)
++                }
++                shadowed(canvas, action, RanchArt.Font.BODY, 336f, top, TEXT_SIZE)
++                top += 64f
++            }
++        }
++
++        /** The game has no letter for L2, so it's drawn in the style of its others. */
++        private fun drawChip(canvas: Canvas, label: String, top: Float) {
++            stroke.color = Color.WHITE
++            stroke.strokeWidth = 3.2f
++            box.set(253f, top + 6, 314f, top + 46)
++            canvas.drawRoundRect(box, 13f, 13f, stroke)
++            RanchArt.drawText(canvas, label, RanchArt.Font.BODY, box.centerX(), top + 12, 17f,
++                Color.WHITE, align = RanchArt.Align.CENTER)
++        }
++
++        private fun drawCircle(canvas: Canvas, label: String, top: Float) {
++            stroke.color = Color.WHITE
++            stroke.strokeWidth = 3.5f
++            val centerY = top + 25
++            canvas.drawCircle(274f, centerY, 21f, stroke)
++            RanchArt.drawText(canvas, label, RanchArt.Font.BODY, 274f,
++                centerY - RanchArt.getLineHeight(19.5f) / 2, 19.5f, Color.WHITE,
++                align = RanchArt.Align.CENTER)
++        }
++
++        companion object {
++            /** One line of text and the gap under it. */
++            const val LINE_STEP = 52f
++        }
 +    }
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ui/main/MainPresenter.kt
