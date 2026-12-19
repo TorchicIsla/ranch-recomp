@@ -143,7 +143,9 @@ and Pokédex records straight to the step that fills the Wanted list, as a real 
 
 1. Back up the ranch save first. The game may save after the Wanted list changes.
 2. Build the file from a Diamond, Pearl, Platinum, HeartGold or SoulSilver save:
-   `python3 tools/make_ds_link.py your.sav --out ds_link.bin`. Copy it to `RanchDebug/` in the user folder.
+   `python3 tools/make_ds_link.py your.sav --out ds_link.bin`. Copy it to `RanchDebug/` in the user folder. The
+   ranch must already have Pokémon from that save's trainer, because the Wanted step works on the ranch's own entry
+   for the trainer. If it has none, the log says so and the test doesn't run.
 3. Start the game and wait on the ranch for a few seconds. The test finds the file, puts the records in an empty
    spot in memory, and swaps the start of the DS link scene for a short routine that hands them over. The file is
    renamed to `ds_link.bin.used`, so the test runs once. Rename it back to run it again.

@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..e8950f5
+index 0000000..f5af78c
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2173 @@
+@@ -0,0 +1,2249 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19411,10 +19411,12 @@ index 0000000..e8950f5
 +//
 +// The DS link scene (0x802dd820) has one caller, CMain at 0x802d0818. When the scene returns
 +// nonzero, CMain passes its three output slots to 0x802e1254, which fills the Wanted list: r4 is
-+// the list of arrived Pokémon (left empty here), r5 the trainer slot and r6 the Pokédex slot,
-+// each a {pointer, control block} pair. While the test is armed, the scene's first words are
-+// replaced with a short routine that points those two slots at the records and returns 1, so
-+// opening the DS page goes straight to the Wanted step. A null control block is safe: the game's
++// the ranch's own entry for this DS trainer, r5 the trainer record slot and r6 the Pokédex slot,
++// each a {pointer, control block} pair. The scene finds the entry with 0x800de8e0, which walks
++// the ranch's trainer list (0x805D3A2C) for a matching 24-byte key: trainer ID, the first 16
++// bytes of the trainer record (the name) and the record's byte at +24. While the test is armed,
++// the scene's first words are replaced with a short routine that points the three slots at the
++// entry and the records and returns 1, so opening the DS page goes straight to the Wanted step. A null control block is safe: the game's
 +// copy and release code (0x802f40d8, 0x801526f0) skip it. The scene's code is put back as soon
 +// as the routine has run.
 +namespace DSLinkTest
@@ -19432,6 +19434,12 @@ index 0000000..e8950f5
 +// game leaves empty. The first area that is all zeros is used.
 +constexpr u32 AREA_SIZE = 0x180;
 +constexpr u32 AREA_MARKER = 0x160;
++constexpr u32 AREA_ENTRY = 0x168;
++constexpr u32 TRAINER_LIST = 0x805D3A2C;  // +4 is the list's own node, +8 its first node
++constexpr u32 NODE_NEXT = 4;
++constexpr u32 NODE_OBJECT = 8;
++constexpr u32 ENTRY_KEY = 12;
++constexpr u32 KEY_SIZE = 24;
 +constexpr std::array<u32, 3> AREAS = {0x80001800, 0x80002000, 0x80002800};
 +constexpr int LOOK_FIELDS = 120;
 +constexpr int WATCH_FIELDS = 7200;
@@ -19487,8 +19495,8 @@ index 0000000..e8950f5
 +  return text.empty() ? "empty" : text;
 +}
 +
-+// The routine: r5 = trainer slot, r6 = Pokédex slot, r7 = the area.
-+std::array<u32, 12> MakeRoutine(u32 area)
++// The routine: r4 = entry slot, r5 = trainer slot, r6 = Pokédex slot, r7 = the area.
++std::array<u32, 15> MakeRoutine(u32 area)
 +{
 +  return {
 +      0x3CE00000 | (area >> 16),     // lis r7, area@h
@@ -19499,6 +19507,9 @@ index 0000000..e8950f5
 +      0x39070000 | TRAINER_SIZE,     // addi r8, r7, TRAINER_SIZE
 +      0x91060000,                    // stw r8, 0(r6)
 +      0x90060004,                    // stw r0, 4(r6)
++      0x81070000 | AREA_ENTRY,       // lwz r8, AREA_ENTRY(r7)
++      0x91040000,                    // stw r8, 0(r4)
++      0x90040004,                    // stw r0, 4(r4)
 +      0x38000001,                    // li r0, 1
 +      0x98070000 | AREA_MARKER,      // stb r0, AREA_MARKER(r7)
 +      0x38600001,                    // li r3, 1
@@ -19512,6 +19523,62 @@ index 0000000..e8950f5
 +  jit.InvalidateICache(address, size, true);
 +  for (u32 line = address & ~31u; line < address + size; line += 32)
 +    system.GetPPCState().iCache.Invalidate(system.GetMemory(), jit, line);
++}
++
++std::string DescribeKey(const u8* key)
++{
++  std::string name;
++  for (u32 i = 4; i + 1 < 20; i += 2)
++  {
++    const u16 c = key[i] | (key[i + 1] << 8);
++    if (c == 0xFFFF || c == 0)
++      break;
++    name += fmt::format("{:04x} ", c);
++  }
++  return fmt::format("ID {:08x}, name {}, last {:08x}", Common::swap32(key), name,
++                     Common::swap32(key + 20));
++}
++
++// The ranch's entry for the trainer in the record, or 0. An exact key match wins; failing that,
++// the only entry with the same trainer ID.
++u32 FindEntry(const Reader& reader, const std::span<const u8> data)
++{
++  std::array<u8, KEY_SIZE> key{};
++  std::memcpy(key.data(), data.data() + 16, 4);
++  std::memcpy(key.data() + 4, data.data(), 16);
++  key[23] = data[24];
++  Log(fmt::format("looking for {}", DescribeKey(key.data())));
++
++  u32 exact = 0;
++  u32 by_id = 0;
++  int id_matches = 0;
++  const u32 end = TRAINER_LIST + 4;
++  u32 node = reader.Read(TRAINER_LIST + 8);
++  for (int count = 0; node != end && count < 1000; ++count)
++  {
++    if (!IsInRam(reader, node, 16))
++    {
++      Log(fmt::format("trainer list breaks at {:08x}", node));
++      break;
++    }
++    const u32 entry = reader.Read(node + NODE_OBJECT);
++    const u8* entry_key = reader.Get(entry + ENTRY_KEY, KEY_SIZE);
++    if (entry_key)
++    {
++      Log(fmt::format("ranch trainer {:08x}: {}", entry, DescribeKey(entry_key)));
++      if (std::equal(key.begin(), key.end(), entry_key))
++        exact = entry;
++      if (std::equal(key.begin(), key.begin() + 4, entry_key))
++      {
++        by_id = entry;
++        ++id_matches;
++      }
++    }
++    node = reader.Read(node + NODE_NEXT);
++  }
++  if (exact != 0)
++    return exact;
++  return id_matches == 1 ? by_id : 0;
 +}
 +
 +void Arm(Core::System& system, const Reader& reader)
@@ -19550,8 +19617,17 @@ index 0000000..e8950f5
 +  }
 +
 +  const std::span<const u8> data(reinterpret_cast<const u8*>(bytes.data()), bytes.size());
++  const u32 entry = FindEntry(reader, data);
++  if (entry == 0)
++  {
++    Log("this trainer has no entry on the ranch yet (one is made when their Pokémon are "
++        "deposited); not armed");
++    return;
++  }
++  Log(fmt::format("using ranch trainer {:08x}", entry));
 +  reader.WriteBytes(s_area, data);
-+  const std::array<u32, 12> routine = MakeRoutine(s_area);
++  reader.Write32(s_area + AREA_ENTRY, entry);
++  const std::array<u32, 15> routine = MakeRoutine(s_area);
 +  const u32 size = static_cast<u32>(routine.size() * sizeof(u32));
 +  const u8* original = reader.Get(DS_SCENE, size);
 +  s_original.assign(original, original + size);
