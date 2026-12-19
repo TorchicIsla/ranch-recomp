@@ -21075,10 +21075,10 @@ index 0000000..8d005d0
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchWalk.cpp b/Source/Core/Core/Cheats/RanchWalk.cpp
 new file mode 100644
-index 0000000..09b5fb9
+index 0000000..227923b
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchWalk.cpp
-@@ -0,0 +1,1297 @@
+@@ -0,0 +1,1374 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchWalk.h"
@@ -21203,18 +21203,30 @@ index 0000000..09b5fb9
 +// The pointer is kept off the screen, so the game shows neither it nor its menu.
 +constexpr double POINTER_AWAY = 3.0;
 +constexpr u32 SEARCH_PIECE = 0x100000;
-+// Picking up. The game's Grab takes what's under the pointer, so the view first turns to put the
-+// Pokemon in the middle of the screen, where the pointer goes.
-+constexpr float PICK_HEIGHT = 0.35f;     // Above its feet, roughly the middle of a Pokemon
-+constexpr float TURN_FOLLOW = 0.25f;     // Of the difference, every field
-+constexpr float TURNED_CLOSE = 0.03f;    // Radians
-+constexpr int MAX_TURN_FIELDS = 40;
++// The game's ranch screen. It knows what each Wii Remote points at, and which one holds something.
++constexpr u32 MAIN_VTABLE = 0x805A04B0;
++constexpr u32 MAIN_POINTED = 0x54;   // What the first Wii Remote points at, as {object, count}
++constexpr u32 MAIN_GRABBING = 0xBC;  // A byte per Wii Remote, set while it holds something
++constexpr u32 MAIN_POKEMON = 0x13C;  // The list of Pokemon, only to check that it's the right thing
++
++// Play: the game's Look This Way is also on the Wii Remote's 2 button.
++constexpr int PLAY_PRESS_FIELDS = 6;
++
++// Picking up. The game's Grab takes what the pointer is on when A is pressed while B is held. The
++// pointer stays in the middle of the screen, and the view follows the Pokemon until the game says
++// the pointer is on it.
++constexpr std::array<float, 5> AIM_HEIGHTS = {0.35f, 0.15f, 0.6f, 0.0f, 0.9f};  // Above its feet
++constexpr int AIM_HEIGHT_FIELDS = 12;    // Each height is tried this long while it isn't pointed at
++constexpr float TURN_FOLLOW = 0.3f;      // Of the difference, every field
++constexpr float TURNED_CLOSE = 0.05f;    // Radians
++constexpr int B_FIRST_FIELDS = 6;        // B is held a moment before A, as a player would
++constexpr int MAX_AIM_FIELDS = 90;
++constexpr int MAX_GRAB_FIELDS = 30;      // For the game to say it holds it
 +constexpr int MODE_SETTLE_FIELDS = 30;   // After switching to Free Mode
-+constexpr int B_FIRST_FIELDS = 4;        // B is held a moment before A, as a player would
-+constexpr int MAX_LIFT_FIELDS = 60;      // To see it come up, or it counts as not picked up
-+constexpr float LIFTED = 0.15f;          // Above the ground
-+constexpr float CARRIED_AWAY = 0.6f;     // Or moved this far since the grab
++constexpr float LIFTED = 0.15f;          // Above the ground, when the game can't be asked
++constexpr int LET_GO_LATER_FIELDS = 10;  // The game let go by itself, for this long
 +constexpr float CARRY_TILT = 0.2f;       // Looking down at least this much, so the pointer is on the ground
++constexpr float CARRY_TILT_SPEED = 0.02f;
 +constexpr int LET_GO_FIELDS = 10;
 +constexpr u32 FAILED_SHOWN_FIELDS = 180;
 +// How finely the ranch is gone over when looking for a place inside the fence to start from.
@@ -21302,6 +21314,7 @@ index 0000000..09b5fb9
 +  }
 +
 +  u32 GetMem1Size() const { return m_mem1_size; }
++  u32 GetMem2Size() const { return m_mem2 ? m_mem2_size : 0; }
 +
 +  u8* Get(u32 address, u32 size) const
 +  {
@@ -21357,6 +21370,7 @@ index 0000000..09b5fb9
 +  std::vector<u32> faces;
 +  std::vector<u32> shadows;
 +  std::vector<u32> actors;
++  u32 main = 0;
 +};
 +
 +// A thing that isn't drawn while walking, with how it was before.
@@ -21409,8 +21423,8 @@ index 0000000..09b5fb9
 +enum class CarryStep
 +{
 +  None,
-+  Turning,
 +  SwitchingMode,
++  Aiming,
 +  Grabbing,
 +  Holding,
 +  LettingGo,
@@ -21419,9 +21433,11 @@ index 0000000..09b5fb9
 +CarryStep s_carry_step = CarryStep::None;
 +u32 s_carried = 0;
 +int s_carry_fields = 0;
-+Vec s_carry_from;
-+bool s_is_lifted = false;
++int s_aim_fields = 0;
++int s_free_fields = 0;  // While the game says it holds nothing
 +u32 s_failed_until = 0;
++u32 s_main = 0;
++int s_play_fields = 0;
 +// The buttons that stopped walking are kept from the game until they're let go.
 +bool s_is_release_pending = false;
 +
@@ -21464,6 +21480,10 @@ index 0000000..09b5fb9
 +    else if (vtable == ACTOR_VTABLE && reader.Read(address + ACTOR_SELF) == address)
 +    {
 +      s_found.actors.push_back(address);
++    }
++    else if (vtable == MAIN_VTABLE && s_found.main == 0 && (reader.Read(address + MAIN_POKEMON) >> 28) >= 8)
++    {
++      s_found.main = address;
 +    }
 +    else if (IsSceneObject(reader, address, FACE_VTABLE))
 +    {
@@ -21863,10 +21883,19 @@ index 0000000..09b5fb9
 +  s_carry_step = CarryStep::None;
 +  s_carried = 0;
 +  s_carry = Carry::None;
++  s_play_fields = 0;
++  s_main = s_found.main;
++  // The ranch screen may sit in the second part of memory. Looked for there once, if needed.
++  for (u32 offset = 0; s_main == 0 && offset + 0x200 <= reader.GetMem2Size(); offset += 4)
++  {
++    const u32 address = MEM2 + offset;
++    if (reader.Read(address) == MAIN_VTABLE && (reader.Read(address + MAIN_POKEMON) >> 28) >= 8)
++      s_main = address;
++  }
 +  SetCode(system, reader, true);
 +  HoldControls();
-+  NOTICE_LOG_FMT(CORE, "Walking from ({:.2f}, {:.2f}), {} things hidden", start.x, start.z,
-+                 s_hidden.size());
++  NOTICE_LOG_FMT(CORE, "Walking from ({:.2f}, {:.2f}), {} things hidden, ranch screen {:08x}",
++                 start.x, start.z, s_hidden.size(), s_main);
 +  return true;
 +}
 +
@@ -21895,8 +21924,10 @@ index 0000000..09b5fb9
 +void Move(const Reader& reader, const Gamepad::Values& input)
 +{
 +  s_yaw -= input.look_x * TURN_SPEED * FIELD_SECONDS;
-+  const float highest = s_carry_step == CarryStep::Holding ? -CARRY_TILT : MAX_TILT;
-+  s_tilt = std::clamp(s_tilt + input.look_y * TILT_SPEED * FIELD_SECONDS, -MAX_TILT, highest);
++  s_tilt = std::clamp(s_tilt + input.look_y * TILT_SPEED * FIELD_SECONDS, -MAX_TILT, MAX_TILT);
++  // While carrying, the view looks down a little, so the pointer stays on the ground.
++  if (s_carry_step == CarryStep::Holding && s_tilt > -CARRY_TILT)
++    s_tilt = std::max(-CARRY_TILT, s_tilt - CARRY_TILT_SPEED);
 +
 +  const float forward_x = std::sin(s_yaw), forward_z = std::cos(s_yaw);
 +  const float right_x = -forward_z, right_z = forward_x;
@@ -22023,11 +22054,11 @@ index 0000000..09b5fb9
 +}
 +
 +// A takes a photo with the game's own camera button, so the photo goes in the game's album. X
-+// presses Look This Way, so the Pokemon look at the eyes and do a trick.
++// presses Look This Way with the Wii Remote's 2 button, so the Pokemon look and do a trick.
 +void PressButtons(const Gamepad::Values& input)
 +{
 +  const bool play = (input.play && !s_was_play_down) || s_play_request.exchange(false);
-+  const bool is_free = !s_is_pressing && s_carry_step == CarryStep::None;
++  const bool is_free = !s_is_pressing && s_carry_step == CarryStep::None && s_play_fields == 0;
 +  if (input.photo && !s_was_photo_down && is_free)
 +  {
 +    PressGameButton(RanchPanel::Button::TakePicture);
@@ -22035,13 +22066,20 @@ index 0000000..09b5fb9
 +  else if (play && is_free)
 +  {
 +    NOTICE_LOG_FMT(CORE, "Walking: Look This Way, {:08x} in view", s_viewed_actor.load());
-+    PressGameButton(RanchPanel::Button::LookThisWay);
++    s_play_fields = 2 * PLAY_PRESS_FIELDS;
 +  }
 +  // Switching modes for a pick-up finishes its own press.
 +  else if (s_is_pressing && s_carry_step != CarryStep::SwitchingMode && !RanchPanel::IsPressing())
 +  {
 +    s_is_pressing = false;
 +    HoldControls();
++  }
++  // Held, then let go for as long, so a second press counts as one too.
++  if (s_play_fields > 0)
++  {
++    --s_play_fields;
++    ciface::Touch::SetControlState(0, ControlID::WIIMOTE_TWO_BUTTON,
++                                   s_play_fields >= PLAY_PRESS_FIELDS ? 1.0 : 0.0);
 +  }
 +  s_was_photo_down = input.photo;
 +  s_was_play_down = input.play;
@@ -22063,14 +22101,49 @@ index 0000000..09b5fb9
 +  s_carry_fields = 0;
 +}
 +
-+void LetGo(bool has_failed)
++void LetGo(bool has_failed, std::string_view why)
 +{
-+  NOTICE_LOG_FMT(CORE, "Walking: let go of {:08x}{}", s_carried,
-+                 has_failed ? ", it didn't come up" : "");
++  NOTICE_LOG_FMT(CORE, "Walking: let go of {:08x}, {}", s_carried, why);
 +  SetCarryStep(CarryStep::LettingGo);
 +  s_carry = has_failed ? Carry::Failed : Carry::None;
 +  if (has_failed)
 +    s_failed_until = s_fields + FAILED_SHOWN_FIELDS;
++}
++
++bool IsMain(const Reader& reader)
++{
++  return s_main != 0 && reader.Read(s_main) == MAIN_VTABLE;
++}
++
++// What the game says the first Wii Remote points at.
++u32 GetPointed(const Reader& reader)
++{
++  return IsMain(reader) ? reader.Read(s_main + MAIN_POINTED) : 0;
++}
++
++// Whether the game says the first Wii Remote holds something.
++std::optional<bool> IsGameHolding(const Reader& reader)
++{
++  if (!IsMain(reader))
++    return std::nullopt;
++  const u8* const flag = reader.Get(s_main + MAIN_GRABBING, 1);
++  return flag && *flag != 0;
++}
++
++// Turns the view a step towards a place on a Pokemon. True once it's in the middle.
++bool TurnTo(const Reader& reader, u32 actor, float height)
++{
++  const Vec at = ActorPosition(reader, actor);
++  const float dx = at.x - s_position.x, dz = at.z - s_position.z;
++  const float eye_y = s_ground_y + EYE_HEIGHT;
++  const float yaw = std::atan2(dx, dz);
++  const float tilt =
++      std::clamp(std::atan2(at.y + height - eye_y, std::hypot(dx, dz)), -MAX_TILT, MAX_TILT);
++  const float yaw_left = std::remainder(yaw - s_yaw, 2 * std::numbers::pi_v<float>);
++  const float tilt_left = tilt - s_tilt;
++  s_yaw += yaw_left * TURN_FOLLOW;
++  s_tilt += tilt_left * TURN_FOLLOW;
++  return std::abs(yaw_left) < TURNED_CLOSE && std::abs(tilt_left) < TURNED_CLOSE;
 +}
 +
 +// Y picks up the Pokemon in view with the game's Grab, and puts it down again. The game only lets
@@ -22082,7 +22155,7 @@ index 0000000..09b5fb9
 +  if (s_carry == Carry::Failed && s_fields > s_failed_until)
 +    s_carry = Carry::None;
 +
-+  if (toggle && !s_is_pressing)
++  if (toggle && !s_is_pressing && s_play_fields == 0)
 +  {
 +    if (s_carry_step == CarryStep::None)
 +    {
@@ -22090,15 +22163,26 @@ index 0000000..09b5fb9
 +      if (IsActor(reader, actor))
 +      {
 +        s_carried = actor;
-+        s_is_lifted = false;
 +        s_carry = Carry::PickingUp;
-+        SetCarryStep(CarryStep::Turning);
-+        NOTICE_LOG_FMT(CORE, "Walking: picking up {:08x}", actor);
++        s_aim_fields = 0;
++        const RanchPanel::Mode mode = RanchPanel::GetState().mode;
++        NOTICE_LOG_FMT(CORE, "Walking: picking up {:08x}, mode button {}, ranch screen {:08x}",
++                       actor, static_cast<int>(mode), s_main);
++        // Grab is a Free Mode control.
++        if (mode == RanchPanel::Mode::SwitchToFree)
++        {
++          PressGameButton(RanchPanel::Button::Mode);
++          SetCarryStep(CarryStep::SwitchingMode);
++        }
++        else
++        {
++          SetCarryStep(CarryStep::Aiming);
++        }
 +      }
 +    }
 +    else if (s_carry_step != CarryStep::LettingGo && s_carry_step != CarryStep::SwitchingMode)
 +    {
-+      LetGo(false);
++      LetGo(false, "put down");
 +    }
 +  }
 +  if (s_carry_step == CarryStep::None)
@@ -22106,46 +22190,12 @@ index 0000000..09b5fb9
 +
 +  ++s_carry_fields;
 +  if (s_carry_step != CarryStep::LettingGo && !IsActor(reader, s_carried))
-+  {
-+    WARN_LOG_FMT(CORE, "Walking: {:08x} went away while carried", s_carried);
-+    LetGo(false);
-+  }
++    LetGo(false, "it went away");
 +
 +  switch (s_carry_step)
 +  {
-+  case CarryStep::Turning:
-+  {
-+    // Turns until the Pokemon is in the middle of the view.
-+    const Vec at = ActorPosition(reader, s_carried);
-+    const float dx = at.x - s_position.x, dz = at.z - s_position.z;
-+    const float eye_y = s_ground_y + EYE_HEIGHT;
-+    const float yaw = std::atan2(dx, dz);
-+    const float tilt = std::clamp(std::atan2(at.y + PICK_HEIGHT - eye_y, std::hypot(dx, dz)),
-+                                  -MAX_TILT, -CARRY_TILT);
-+    const float yaw_left = std::remainder(yaw - s_yaw, 2 * std::numbers::pi_v<float>);
-+    s_yaw += yaw_left * TURN_FOLLOW;
-+    s_tilt += (tilt - s_tilt) * TURN_FOLLOW;
-+    if ((std::abs(yaw_left) < TURNED_CLOSE && std::abs(tilt - s_tilt) < TURNED_CLOSE) ||
-+        s_carry_fields >= MAX_TURN_FIELDS)
-+    {
-+      const RanchPanel::Mode mode = RanchPanel::GetState().mode;
-+      NOTICE_LOG_FMT(CORE, "Walking: turned to {:08x} at ({:.2f}, {:.2f}, {:.2f}), mode button {}",
-+                     s_carried, at.x, at.y, at.z, static_cast<int>(mode));
-+      // Grab is a Free Mode control.
-+      if (mode == RanchPanel::Mode::SwitchToFree)
-+      {
-+        PressGameButton(RanchPanel::Button::Mode);
-+        SetCarryStep(CarryStep::SwitchingMode);
-+      }
-+      else
-+      {
-+        s_carry_from = at;
-+        SetCarryStep(CarryStep::Grabbing);
-+      }
-+    }
-+    break;
-+  }
 +  case CarryStep::SwitchingMode:
++    TurnTo(reader, s_carried, AIM_HEIGHTS[0]);
 +    if (s_is_pressing && !RanchPanel::IsPressing())
 +    {
 +      s_is_pressing = false;
@@ -22156,33 +22206,58 @@ index 0000000..09b5fb9
 +    {
 +      NOTICE_LOG_FMT(CORE, "Walking: switched modes, mode button now {}",
 +                     static_cast<int>(RanchPanel::GetState().mode));
-+      s_carry_from = ActorPosition(reader, s_carried);
-+      SetCarryStep(CarryStep::Grabbing);
++      SetCarryStep(CarryStep::Aiming);
 +    }
 +    break;
++  case CarryStep::Aiming:
++  {
++    // B first, with the view following the Pokemon until the game says the pointer is on it.
++    ++s_aim_fields;
++    const u32 pointed = GetPointed(reader);
++    const bool is_pointed = pointed == s_carried;
++    const size_t height = is_pointed ? 0 : (s_aim_fields / AIM_HEIGHT_FIELDS) % AIM_HEIGHTS.size();
++    const bool is_turned = TurnTo(reader, s_carried, AIM_HEIGHTS[height]);
++    SetGrab(false, true);
++    if (s_carry_fields % 15 == 1)
++    {
++      NOTICE_LOG_FMT(CORE, "Walking: aiming at {:08x}, pointer on {:08x}, height {:.2f}{}",
++                     s_carried, pointed, AIM_HEIGHTS[height], is_turned ? ", turned" : "");
++    }
++    // Without the ranch screen there's no asking the game, so the turn has to do.
++    const bool is_ready = IsMain(reader) ? is_pointed && is_turned : is_turned;
++    if (s_carry_fields > B_FIRST_FIELDS && is_ready)
++      SetCarryStep(CarryStep::Grabbing);
++    else if (s_carry_fields > MAX_AIM_FIELDS)
++      LetGo(true, "the pointer didn't get on it");
++    break;
++  }
 +  case CarryStep::Grabbing:
 +  case CarryStep::Holding:
 +  {
-+    SetGrab(s_carry_fields > B_FIRST_FIELDS || s_carry_step == CarryStep::Holding, true);
-+    if (s_carry_step == CarryStep::Grabbing && s_carry_fields > B_FIRST_FIELDS)
-+      SetCarryStep(CarryStep::Holding);
-+    if (s_is_lifted)
++    SetGrab(true, true);
++    const std::optional<bool> is_holding = IsGameHolding(reader);
++    if (s_carry_step == CarryStep::Grabbing)
++    {
++      const Vec at = ActorPosition(reader, s_carried);
++      const float ground = s_ground.HeightAt(at.x, at.z).value_or(at.y);
++      if (is_holding.value_or(at.y - ground > LIFTED))
++      {
++        NOTICE_LOG_FMT(CORE, "Walking: carrying {:08x}, {:.2f} above the ground, game says {}",
++                       s_carried, at.y - ground, is_holding ? (*is_holding ? "held" : "not") : "?");
++        s_carry = Carry::Carrying;
++        s_free_fields = 0;
++        SetCarryStep(CarryStep::Holding);
++      }
++      else if (s_carry_fields > MAX_GRAB_FIELDS)
++      {
++        LetGo(true, "the game didn't take hold of it");
++      }
 +      break;
-+    const Vec at = ActorPosition(reader, s_carried);
-+    const float ground = s_ground.HeightAt(at.x, at.z).value_or(at.y);
-+    const bool is_lifted = at.y - ground > LIFTED;
-+    const bool is_moved = Distance2D(at, s_carry_from) > CARRIED_AWAY;
-+    if (is_lifted || is_moved)
-+    {
-+      s_is_lifted = true;
-+      s_carry = Carry::Carrying;
-+      NOTICE_LOG_FMT(CORE, "Walking: carrying {:08x}, {:.2f} above the ground, moved {:.2f}",
-+                     s_carried, at.y - ground, Distance2D(at, s_carry_from));
 +    }
-+    else if (s_carry_step == CarryStep::Holding && s_carry_fields > MAX_LIFT_FIELDS)
-+    {
-+      LetGo(true);
-+    }
++    // The game can let go by itself, as when the Pokemon gets away.
++    s_free_fields = is_holding == false ? s_free_fields + 1 : 0;
++    if (s_free_fields > LET_GO_LATER_FIELDS)
++      LetGo(false, "the game let go of it");
 +    break;
 +  }
 +  case CarryStep::LettingGo:
@@ -22291,6 +22366,8 @@ index 0000000..09b5fb9
 +  s_carry_step = CarryStep::None;
 +  s_carried = 0;
 +  s_carry = Carry::None;
++  s_play_fields = 0;
++  s_main = 0;
 +}
 +
 +void Update(const Core::CPUThreadGuard& guard, std::string_view game_id)
@@ -22366,8 +22443,8 @@ index 0000000..09b5fb9
 +  PressButtons(input);
 +  UpdateCarry(reader, input);
 +  // Standing still while turning to a Pokemon and taking hold of it.
-+  const bool is_still = s_carry_step == CarryStep::Turning ||
-+                        s_carry_step == CarryStep::SwitchingMode ||
++  const bool is_still = s_carry_step == CarryStep::SwitchingMode ||
++                        s_carry_step == CarryStep::Aiming ||
 +                        s_carry_step == CarryStep::Grabbing;
 +  Move(reader, s_is_pressing || is_still ? Gamepad::Values{} : input);
 +  Look(reader, GetOptions().head_bob);
