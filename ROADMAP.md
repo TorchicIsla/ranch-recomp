@@ -25,10 +25,10 @@ Steps 4 to 6 all need the game's Pokémon data mapped out in memory first.
 - **Holiday ranch.** On in December. Tested on desktop in normal play. Still to check on the AYN Thor: speed, because the fences
   have more detail. The game's night version hasn't been seen yet, and Pokémon can walk through the tree and the snowman.
 
-- **Walking around the ranch.** Written, not yet run in the game. **Walk** on the second screen takes over the game's camera
-  and puts it at eye height, with the player's Mii hidden. Compiles. Still to check on desktop and on the AYN Thor: that the camera
-  follows, that the Mii and its shadow are hidden, that the ground height and fences match the ranch, that A's photo lands in the
-  album, and that B gives the camera back cleanly.
+- **Walking around the ranch.** Tried on the AYN Thor: walking works, and the fences keep you in. **Walk** on the second screen
+  takes over the game's camera and puts it at eye height, with the player's Mii hidden. Walking now starts inside the fence, and the
+  walk page is made ahead of time so it shows straight away. Still to check on the Thor: those two changes, that A's photo lands in
+  the album, and that B gives the camera back cleanly.
 
 ## Also planned
 - **Gen 5 on or off from an original dump.** Written and tested on desktop. Still to check on the AYN Thor.

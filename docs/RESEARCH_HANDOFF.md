@@ -28,9 +28,11 @@ Game files (WAD, saves, dumps) never go in the repo. The owner supplies them. [r
 | Branch | State | What's left |
 |---|---|---|
 | `main` | Has this handoff and the technical notes in `docs/`. No code changes from this research. | — |
-| `walk-mode` | Pushed. The Android build passed (Actions run 50363827306). | Not tried in the game yet. Check the camera at eye height, the hidden Mii and shadow, the ground and fences, A for a photo and B to stop. |
+| `walk-mode` | Pushed (d16baa3): fence-safe start, walk page made ahead of time, map drawn at the screen's refresh rate with smoothing. Walking worked on the Thor in an earlier build. Last build: run 50428412987 (b0b0f85, without the map change). | Merged into `main-merge` with the speed-ups. Try the walk page and the map on the Thor. |
 | `wanted-ds-link-test` | Pushed (commit c942236). The Android build passed (run 50389441919). | Not run on a device yet. See section 6. |
-| `transfer-speed` | Pushed (commit adb597e). Draws each word's lettering once and copies it, loads fonts and pictures at the same time, and reads the ranch save while the page opens. The Android build was started by hand (run 50397928976). | Check the build passed, then try it on the Thor. |
+| `transfer-speed` | Pushed (commit adb597e). Draws each word's lettering once and copies it, loads fonts and pictures at the same time, and reads the ranch save while the page opens. The Android build passed (run 50397928976). | Merged into `main-merge`. |
+| `bottom-screen-speed` | Local only (9dc20d8, on top of `transfer-speed`); a bundle is in the project files. Map made early, picture retry, panel follows the screen's frames. Not built on its own. | Merged into `main-merge`. |
+| `main-merge` | Local only: `main` plus `walk-mode`, `transfer-speed` and `bottom-screen-speed`. Only `map.js` and `BottomScreen.kt` overlapped, and both sides were kept. The patch applies to RecompCore cf8ceb8. Not built. | Push and build when the owner says so, then fast-forward `main`. |
 | `bottom-screen` | Old. Everything on it is already in `main`. | Can be deleted. |
 
 **Merging the branches.** All three feature branches start from `main` at 9286f60 and only change `patches/runtime-ranch-android.patch`. `walk-mode` and `wanted-ds-link-test` both change `RanchPanel.cpp` inside the patch, so whichever merges second conflicts and has to be fixed by hand (rebuild the patch from a RecompCore tree with both changes, rather than editing the patch file's conflict markers). `transfer-speed` merges cleanly with either. [V, checked by a trial merge]

@@ -115,7 +115,8 @@ own running game. The panel only works with the US version.
 ### Walking
 **Walk** on the second screen's map puts you on the ranch at eye height, as if you were standing there. Your Mii and its
 shadow are hidden, the view bobs gently as you walk, and the fences keep you in. The second screen shows the Pokémon in front
-of you, the controls, and two settings: **Head bob** and **Clock** (the game's clock in the corner).
+of you, the controls, and two settings: **Head bob** and **Clock** (the game's clock in the corner). Walking starts where your
+Mii stands, or near the middle of the ranch if that spot is outside the fence.
 
 | Gamepad | While walking |
 | --- | --- |
