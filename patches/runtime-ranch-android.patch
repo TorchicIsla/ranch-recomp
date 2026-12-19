@@ -821,10 +821,10 @@ index 0000000..3c9f294
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/map.js b/Source/Android/app/src/main/assets/transfer/map.js
 new file mode 100644
-index 0000000..3b72a03
+index 0000000..fbe3f53
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/map.js
-@@ -0,0 +1,807 @@
+@@ -0,0 +1,808 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -836,7 +836,7 @@ index 0000000..3b72a03
 +const context = canvas.getContext("2d", { alpha: false });
 +
 +const FRAME_MS = 33;
-+const STATE_MS = 150;         // The board follows what's in focus this quickly
++const HOLIDAY_MS = 1000;      // The decorations rarely change, so they're looked at less often
 +const PIECE = 6;              // How long a piece of fence is
 +const GATE_Z = -78;           // Where the yard in front of the barn ends
 +const BARN_Z = -86.4;
@@ -1595,14 +1595,14 @@ index 0000000..3b72a03
 +  shown = wanted;
 +}
 +
-+let lastFrame = 0, lastRead = 0;
++let lastFrame = 0, lastHolidayCheck = 0;
 +
 +function tick(now) {
 +  requestAnimationFrame(tick);
 +  if (now - lastFrame < FRAME_MS - 4) return;
 +  lastFrame = now;
-+  if (now - lastRead > STATE_MS) {
-+    lastRead = now;
++  if (now - lastHolidayCheck > HOLIDAY_MS) {
++    lastHolidayCheck = now;
 +    const wasHoliday = isHoliday;
 +    isHoliday = RanchApp.isHoliday();
 +    if (isHoliday !== wasHoliday) {
@@ -1610,9 +1610,10 @@ index 0000000..3b72a03
 +      ground = null;
 +      pieces = {};
 +    }
-+    readState();
-+    if (wanted && shown !== wanted && name) showPortrait(...wanted);
 +  }
++  // Every frame of the game, like the map. Nothing on the board changes unless the game's did.
++  readState();
++  if (wanted && shown !== wanted && name) showPortrait(...wanted);
 +  readMap();
 +  if (pasture) draw(now);
 +}
@@ -3302,10 +3303,10 @@ index 1802357..77c3a78 100644
          Settings.SECTION_INI_CORE,
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..bad191a
+index 0000000..139382c
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,276 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3316,6 +3317,8 @@ index 0000000..bad191a
 +import android.os.Bundle
 +import android.os.Handler
 +import android.os.Looper
++import android.os.SystemClock
++import android.view.Choreographer
 +import android.view.Display
 +import android.view.KeyEvent
 +import android.view.MotionEvent
@@ -3419,10 +3422,21 @@ index 0000000..bad191a
 +        private var map: WebView? = null
 +        private var isMapWanted = true
 +        private var isLookReady = false
-+        private val refresh = object : Runnable {
-+            override fun run() {
-+                showState()
-+                handler.postDelayed(this, REFRESH_MS)
++        private var lookCheckedAt = 0L
++
++        /**
++         * Follows the game with the screen's refresh. The game changes 30 times a second, so every
++         * other refresh of a 60 Hz screen is enough.
++         */
++        private val refresh = object : Choreographer.FrameCallback {
++            private var lastFrame = 0L
++
++            override fun doFrame(frameTimeNanos: Long) {
++                if (frameTimeNanos - lastFrame >= GAME_FRAME_NS) {
++                    lastFrame = frameTimeNanos
++                    showState()
++                }
++                Choreographer.getInstance().postFrameCallback(this)
 +            }
 +        }
 +
@@ -3456,11 +3470,11 @@ index 0000000..bad191a
 +        override fun onStart() {
 +            super.onStart()
 +            NativeLibrary.SetRanchPanelShowing(true)
-+            handler.post(refresh)
++            Choreographer.getInstance().postFrameCallback(refresh)
 +        }
 +
 +        override fun onStop() {
-+            handler.removeCallbacks(refresh)
++            Choreographer.getInstance().removeFrameCallback(refresh)
 +            NativeLibrary.SetRanchPanelShowing(false)
 +            NativeLibrary.SetRanchMapShowing(false)
 +            map?.let {
@@ -3478,9 +3492,12 @@ index 0000000..bad191a
 +
 +        /** The menu takes over again whenever there's no ranch to show. */
 +        private fun showMap() {
-+            // Read from storage, so it's only checked until it's there.
-+            if (!isLookReady)
++            // Read from storage, so it's only checked once a second, and only until it's there.
++            val now = SystemClock.elapsedRealtime()
++            if (!isLookReady && now - lookCheckedAt >= LOOK_CHECK_MS) {
++                lookCheckedAt = now
 +                isLookReady = TransferArt.isLookReady(context)
++            }
 +            val isShowing = isMapWanted && RanchArt.isReady && isLookReady
 +            if (isLookReady && map == null) {
 +                map = TransferPage.create(context, MapBridge()).also {
@@ -3546,8 +3563,9 @@ index 0000000..bad191a
 +    }
 +
 +    private companion object {
-+        /** How quickly the panel follows the game, such as the Pokémon in focus. */
-+        const val REFRESH_MS = 200L
++        /** A little under the game's 1/30 second, so that no frame of the game is missed. */
++        const val GAME_FRAME_NS = 30_000_000L
++        const val LOOK_CHECK_MS = 1000L
 +        const val ART_CHECK_MS = 3000L
 +
 +        /** In the order of RanchPanel::Button, with the game's picture for each. */
