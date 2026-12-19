@@ -745,10 +745,10 @@ index 0000000..59478f8
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/map.js b/Source/Android/app/src/main/assets/transfer/map.js
 new file mode 100644
-index 0000000..249f905
+index 0000000..e9ae21a
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/map.js
-@@ -0,0 +1,792 @@
+@@ -0,0 +1,803 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -759,8 +759,11 @@ index 0000000..249f905
 +const canvas = $("map");
 +const context = canvas.getContext("2d", { alpha: false });
 +
-+const FRAME_MS = 33;
 +const STATE_MS = 400;
++// The game moves everything 30 times a second. In between, the map slides each Pokémon along, so it
++// moves smoothly at the screen's own refresh rate.
++const STEP_MS = 1000 / 30;
++const JUMP = 3;               // Farther than this in one step is a jump, which isn't slid
 +const PIECE = 6;              // How long a piece of fence is
 +const GATE_Z = -78;           // Where the yard in front of the barn ends
 +const BARN_Z = -86.4;
@@ -1306,21 +1309,30 @@ index 0000000..249f905
 +
 +// ----------------------------------------------------------------------------- Pokémon
 +
++/** Where a Pokémon is drawn: part way from where it was drawn to where the game has it now. */
++function placeOf(move, now) {
++  const t = Math.min(1, (now - move.movedAt) / STEP_MS);
++  return [move.fromX + (move.x - move.fromX) * t, move.fromZ + (move.z - move.fromZ) * t];
++}
++
 +function drawPokemon(pokemon, now) {
-+  const [id, species, form, x, y, z, heading, isFocused] = pokemon;
++  const [id, species, form, gameX, y, gameZ, heading, isFocused] = pokemon;
 +  const picture = getPicture(species, form);
-+  const left = pixelsX(x), top = pixelsY(z);
-+  const width = (picture ? picture.width : 20) * dots, height = (picture ? picture.height : 20) * dots;
-+  const up = y > FLYING_Y ? Math.round((y + 0.8) * 11 * scale / MOCKUP_SCALE) : 0;
 +
 +  let move = moves.get(id);
-+  if (!move) moves.set(id, move = { x, z, movedAt: 0, isFlipped: false });
-+  if (Math.hypot(x - move.x, z - move.z) > 0.01) {
-+    move.x = x;
-+    move.z = z;
++  if (!move) moves.set(id, move = { x: gameX, z: gameZ, fromX: gameX, fromZ: gameZ, movedAt: 0, isFlipped: false });
++  const step = Math.hypot(gameX - move.x, gameZ - move.z);
++  if (step > 0.01) {
++    [move.fromX, move.fromZ] = step > JUMP ? [gameX, gameZ] : placeOf(move, now);
++    move.x = gameX;
++    move.z = gameZ;
 +    move.movedAt = now;
 +  }
 +  move.seenAt = now;
++  const [x, z] = placeOf(move, now);
++  const left = pixelsX(x), top = pixelsY(z);
++  const width = (picture ? picture.width : 20) * dots, height = (picture ? picture.height : 20) * dots;
++  const up = y > FLYING_Y ? Math.round((y + 0.8) * 11 * scale / MOCKUP_SCALE) : 0;
 +  // Almost facing the camera or away from it, it stays the way it was.
 +  if (Math.abs(Math.sin(heading)) > 0.2) move.isFlipped = Math.sin(heading) > 0;
 +  const isMoving = now - move.movedAt < 200;
@@ -1504,12 +1516,11 @@ index 0000000..249f905
 +  shown = wanted;
 +}
 +
-+let lastFrame = 0, lastRead = 0;
++let lastRead = 0;
 +
++/** Every frame of the screen it's on, so the map moves at that screen's refresh rate. */
 +function tick(now) {
 +  requestAnimationFrame(tick);
-+  if (now - lastFrame < FRAME_MS - 4) return;
-+  lastFrame = now;
 +  if (now - lastRead > STATE_MS) {
 +    lastRead = now;
 +    const wasHoliday = isHoliday;
