@@ -49,14 +49,57 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-36" "ndk;29.0.14206865" "cmake;3.31.6"
 
+      # ccache keeps the compiled runtime between runs, so only files that changed are compiled again.
+      # CMake (run by Gradle) picks the launcher up from CMAKE_<LANG>_COMPILER_LAUNCHER in the environment.
+      # The compiler is identified by the NDK version, not by its files' times, because the NDK may be installed fresh.
+      - name: ccache
+        run: |
+          sudo apt-get install -y -q ccache
+          {
+            echo "CCACHE_DIR=$HOME/.cache/ccache"
+            echo "CCACHE_COMPILERCHECK=string:ndk-29.0.14206865"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_NOHASHDIR=true"
+            echo "CCACHE_SLOPPINESS=include_file_ctime,include_file_mtime,time_macros,pch_defines,locale"
+            echo "CCACHE_MAXSIZE=4G"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+
+      - name: Compiled files of earlier runs
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-ranch-${{ github.run_id }}
+          restore-keys: ccache-ranch-
+
+      - name: Gradle's downloads of earlier runs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ env.RUNTIME_COMMIT }}-${{ hashFiles('patches/runtime-ranch-android.patch') }}
+          restore-keys: gradle-${{ env.RUNTIME_COMMIT }}-
+
       - name: Build
         working-directory: runtime/Source/Android
         run: |
+          ccache --zero-stats > /dev/null
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace :app:assembleDebug \
             -PtestKeystore="$GITHUB_WORKSPACE/ci/debug.keystore"
           find app/build/outputs/apk -name '*.apk' -exec cp {} "$GITHUB_WORKSPACE/ranch-recomp.apk" \;
           ls -l "$GITHUB_WORKSPACE/ranch-recomp.apk"
+          ccache -s
+
+      - name: Keep the compiled files for the next run (also after a failure)
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-ranch-${{ github.run_id }}
 
       # An app signed with any other key can't be installed over an earlier build.
       - name: Check the signature
