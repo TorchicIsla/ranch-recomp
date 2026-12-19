@@ -3128,15 +3128,16 @@ index 0000000..5c35627
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/walk.js b/Source/Android/app/src/main/assets/transfer/walk.js
 new file mode 100644
-index 0000000..75cf010
+index 0000000..4c89a8e
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/walk.js
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,131 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
 +// Walking around the ranch. The game does the walking; this page shows what's in view, the walk's
-+// settings and the controls. RanchApp is the app: getWalk, setWalkOption, stopWalk and getState.
++// settings and the controls. RanchApp is the app: getWalk, setWalkOption, stopWalk, getState and
++// isWalkShowing. The app makes this page ahead of time and keeps it hidden until walking starts.
 +
 +const $ = id => document.getElementById(id);
 +const READ_MS = 250;
@@ -3154,6 +3155,7 @@ index 0000000..75cf010
 +let lastStatus = -1;
 +let lastState = "";
 +let shownPicture = "";
++let isShowing = false;
 +
 +function readWalk() {
 +  let walk;
@@ -3246,10 +3248,20 @@ index 0000000..75cf010
 +}
 +$("stop").onclick = () => RanchApp.stopWalk();
 +
++/** The app calls this when the page is shown or hidden. */
++function setShowing(showing) {
++  isShowing = showing;
++  if (isShowing) read();
++}
++
 +Look.ready.then(() => {
 +  document.body.hidden = false;
++  isShowing = RanchApp.isWalkShowing();
++  // Once even while hidden, so the page is lettered before it's first shown.
 +  read();
-+  setInterval(read, READ_MS);
++  setInterval(() => {
++    if (isShowing) read();
++  }, READ_MS);
 +});
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 index 2ead4b5..57b30aa 100644
@@ -3424,10 +3436,10 @@ index 1802357..77c3a78 100644
          Settings.SECTION_INI_CORE,
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..fdf8813
+index 0000000..8e31010
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,315 @@
+@@ -0,0 +1,360 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3540,9 +3552,15 @@ index 0000000..fdf8813
 +        private var map: WebView? = null
 +        private var isMapWanted = true
 +
-+        /** The map's page is swapped for the walk page while walking. */
-+        private var isWalkShowing = false
++        /**
++         * The walk page shows in place of the map's while walking. It's made soon after the map's
++         * and kept hidden, so it's already lettered when walking starts. Loading it only then
++         * left the second screen blank for a long time.
++         */
++        private var walk: WebView? = null
++        @Volatile private var isWalkShowing = false
 +        private var walkStartedAt = 0L
++        private val makeWalk = Runnable { makeWalkPage() }
 +        private val refresh = object : Runnable {
 +            override fun run() {
 +                showState()
@@ -3585,17 +3603,19 @@ index 0000000..fdf8813
 +
 +        override fun onStop() {
 +            handler.removeCallbacks(refresh)
++            handler.removeCallbacks(makeWalk)
 +            if (isWalkShowing) {
 +                NativeLibrary.StopRanchWalk()
 +                isWalkShowing = false
 +            }
 +            NativeLibrary.SetRanchPanelShowing(false)
 +            NativeLibrary.SetRanchMapShowing(false)
-+            map?.let {
-+                (it.parent as? ViewGroup)?.removeView(it)
-+                it.destroy()
++            for (page in listOfNotNull(map, walk)) {
++                (page.parent as? ViewGroup)?.removeView(page)
++                page.destroy()
 +            }
 +            map = null
++            walk = null
 +            super.onStop()
 +        }
 +
@@ -3604,26 +3624,50 @@ index 0000000..fdf8813
 +            showMap()
 +        }
 +
++        private fun makePage(address: String): WebView =
++            TransferPage.create(context, MapBridge()).also {
++                it.setBackgroundColor(context.getColor(R.color.ranch_field))
++                addContentView(
++                    it, ViewGroup.LayoutParams(
++                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
++                    )
++                )
++                it.loadUrl(address)
++            }
++
++        /** Hidden, but laid out at full size, so its lettering is drawn at the right size. */
++        private fun makeWalkPage() {
++            if (walk != null || map == null) return
++            walk = makePage(TransferPage.WALK).also {
++                it.visibility = View.INVISIBLE
++                it.onPause()
++            }
++            showMap()
++        }
++
++        private fun setShowing(page: WebView, isShowing: Boolean, hidden: Int) {
++            if ((page.visibility == View.VISIBLE) == isShowing) return
++            page.visibility = if (isShowing) View.VISIBLE else hidden
++            if (isShowing) page.onResume() else page.onPause()
++        }
++
 +        /** The menu takes over again whenever there's no ranch to show. */
 +        private fun showMap() {
 +            val isShowing = isMapWanted && RanchArt.isReady && TransferArt.isLookReady(context)
 +            if (isShowing && map == null) {
-+                map = TransferPage.create(context, MapBridge()).also {
-+                    it.setBackgroundColor(context.getColor(R.color.ranch_field))
-+                    addContentView(
-+                        it, ViewGroup.LayoutParams(
-+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-+                        )
-+                    )
-+                    it.loadUrl(TransferPage.MAP)
-+                }
++                map = makePage(TransferPage.MAP)
++                handler.postDelayed(makeWalk, WALK_PAGE_DELAY_MS)
 +            }
 +            val page = map ?: return
-+            if ((page.visibility == View.VISIBLE) != isShowing) {
-+                page.visibility = if (isShowing) View.VISIBLE else View.GONE
-+                if (isShowing) page.onResume() else page.onPause()
-+            }
++            // The map stays laid out underneath the walk page, so it's ready again straight after.
++            setShowing(page, isShowing && !isWalkShowing, if (isShowing) View.INVISIBLE else View.GONE)
++            walk?.let { setShowing(it, isShowing && isWalkShowing, View.INVISIBLE) }
 +            NativeLibrary.SetRanchMapShowing(isShowing)
++        }
++
++        /** Tells the walk page whether it's showing, so it only reads the walk while it is. */
++        private fun tellWalkPage(isShowing: Boolean) {
++            walk?.evaluateJavascript("if (window.setShowing) setShowing($isShowing);", null)
 +        }
 +
 +        /** What the map can ask for. These run on a thread of their own. */
@@ -3659,6 +3703,10 @@ index 0000000..fdf8813
 +                .put("clock", RanchSettings.isWalkClockShown(context))
 +                .toString()
 +
++            /** For the walk page, which only reads the walk while it's showing. */
++            @JavascriptInterface
++            fun isWalkShowing(): Boolean = isWalkShowing
++
 +            @JavascriptInterface
 +            fun setWalkOption(id: String, isOn: Boolean) {
 +                RanchSettings.setWalkOption(context, id, isOn)
@@ -3682,7 +3730,12 @@ index 0000000..fdf8813
 +                NativeLibrary.StopRanchWalk()
 +            }
 +            isWalkShowing = isWalking
-+            map?.loadUrl(if (isWalking) TransferPage.WALK else TransferPage.MAP)
++            if (isWalking && walk == null) {
++                handler.removeCallbacks(makeWalk)
++                makeWalkPage()
++            }
++            tellWalkPage(isWalking)
++            showMap()
 +        }
 +
 +        /** Walking also ends in the game: B, or the ranch going away. Starting can take a moment. */
@@ -3691,7 +3744,8 @@ index 0000000..fdf8813
 +            val isOff = !NativeLibrary.IsRunning() || NativeLibrary.GetRanchWalkStatus() == 0
 +            if (isOff && SystemClock.uptimeMillis() - walkStartedAt > WALK_START_MS) {
 +                isWalkShowing = false
-+                map?.loadUrl(TransferPage.MAP)
++                tellWalkPage(false)
++                showMap()
 +            }
 +        }
 +
@@ -3727,6 +3781,9 @@ index 0000000..fdf8813
 +
 +        /** How long the game may take to find what walking needs. */
 +        const val WALK_START_MS = 3000L
++
++        /** The walk page is made this long after the map's, so the map shows first. */
++        const val WALK_PAGE_DELAY_MS = 2000L
 +
 +        /** In the order of RanchPanel::Button, with the game's picture for each. */
 +        val MENU_BUTTONS = listOf(
