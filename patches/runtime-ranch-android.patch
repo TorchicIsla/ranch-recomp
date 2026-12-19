@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..76e168a
+index 0000000..b3e955b
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2329 @@
+@@ -0,0 +1,2426 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19432,9 +19432,33 @@ index 0000000..76e168a
 +constexpr size_t POKEDEX_SIZE = 316;
 +// Room for both records and a byte the routine sets once it has run, in low memory that the
 +// game leaves empty. The first area that is all zeros is used.
-+constexpr u32 AREA_SIZE = 0x180;
++constexpr u32 AREA_SIZE = 0x400;
 +constexpr u32 AREA_MARKER = 0x160;
 +constexpr u32 AREA_ENTRY = 0x168;
++constexpr u32 AREA_PROBES = 0x180;  // 16 bytes a probe: times reached, two register values
++constexpr u32 AREA_STUBS = 0x200;   // 16 words a probe
++
++// Probes inside the Wanted step (0x802e1254). Each replaces one instruction that doesn't depend
++// on where it runs with a branch to a stub that counts the visit, keeps two registers, runs the
++// instruction and branches back.
++struct Probe
++{
++  u32 address;
++  u32 original;
++  u32 reg_a;
++  u32 reg_b;
++  const char* name;
++};
++constexpr std::array<Probe, 7> PROBES = {{
++    {0x802e14f0, 0x80030008, 28, 31, "flag check (r28 slot, r31 frame)"},
++    {0x802e1a44, 0x2c150000, 21, 20, "count gate (r21, r20)"},
++    {0x802e1a98, 0x2c150000, 21, 20, "after gate (r21 adds, r20)"},
++    {0x802e1b24, 0x2c190000, 25, 29, "progress (r25, r29 trainer)"},
++    {0x802e1d80, 0x801f020c, 21, 31, "pick loop (r21 adds, r31 frame)"},
++    {0x802e1e24, 0x82940004, 20, 26, "added one (r20 node, r26 entry)"},
++    {0x802e1e30, 0x38600021, 21, 27, "end of adding (r21, r27)"},
++}};
++std::array<bool, PROBES.size()> s_probe_set{};
 +constexpr u32 TRAINER_LIST = 0x805D3A2C;  // +4 is the list's own node, +8 its first node
 +// The ranch's Pokémon, as CMain walks them at the start of the Wanted step (0x802e12a4): bit 0
 +// of the word at +24 of each object marks one that just arrived.
@@ -19623,6 +19647,73 @@ index 0000000..76e168a
 +  return id_matches == 1 ? by_id : 0;
 +}
 +
++void SetProbes(Core::System& system, const Reader& reader)
++{
++  for (size_t i = 0; i < PROBES.size(); ++i)
++  {
++    const Probe& probe = PROBES[i];
++    s_probe_set[i] = false;
++    if (reader.Read(probe.address) != probe.original)
++    {
++      Log(fmt::format("probe {:08x} skipped: code isn't what this test expects", probe.address));
++      continue;
++    }
++    const u32 counter = s_area + AREA_PROBES + static_cast<u32>(i) * 16;
++    const u32 stub = s_area + AREA_STUBS + static_cast<u32>(i) * 64;
++    const u32 back = probe.address + 4;
++    const u32 branch_back_at = stub + 15 * 4;
++    const std::array<u32, 16> code = {
++        0x9421FFE0,                                  // stwu r1, -32(r1)
++        0x90610008,                                  // stw r3, 8(r1)
++        0x9081000C,                                  // stw r4, 12(r1)
++        0x3C600000 | (counter >> 16),                // lis r3, counter@h
++        0x60630000 | (counter & 0xFFFF),             // ori r3, r3, counter@l
++        0x80830000,                                  // lwz r4, 0(r3)
++        0x38840001,                                  // addi r4, r4, 1
++        0x90830000,                                  // stw r4, 0(r3)
++        0x90030004 | (probe.reg_a << 21),            // stw ra, 4(r3)
++        0x90030008 | (probe.reg_b << 21),            // stw rb, 8(r3)
++        0x8081000C,                                  // lwz r4, 12(r1)
++        0x80610008,                                  // lwz r3, 8(r1)
++        0x38210020,                                  // addi r1, r1, 32
++        probe.original,                              // the instruction it replaces
++        0x60000000,                                  // nop
++        0x48000000 | ((back - branch_back_at) & 0x03FFFFFC),  // b back
++    };
++    for (size_t w = 0; w < code.size(); ++w)
++      reader.Write32(stub + static_cast<u32>(w * 4), code[w]);
++    Invalidate(system, stub, 64);
++    reader.Write32(probe.address, 0x48000000 | ((stub - probe.address) & 0x03FFFFFC));
++    Invalidate(system, probe.address, 4);
++    s_probe_set[i] = true;
++  }
++}
++
++void ClearProbes(Core::System& system, const Reader& reader)
++{
++  for (size_t i = 0; i < PROBES.size(); ++i)
++  {
++    if (!s_probe_set[i])
++      continue;
++    reader.Write32(PROBES[i].address, PROBES[i].original);
++    Invalidate(system, PROBES[i].address, 4);
++    s_probe_set[i] = false;
++  }
++}
++
++std::string DescribeProbes(const Reader& reader)
++{
++  std::string text;
++  for (size_t i = 0; i < PROBES.size(); ++i)
++  {
++    const u32 counter = s_area + AREA_PROBES + static_cast<u32>(i) * 16;
++    text += fmt::format("\n  {:08x} {}: reached {}, {:08x} {:08x}", PROBES[i].address,
++                        PROBES[i].name, reader.Read(counter), reader.Read(counter + 4),
++                        reader.Read(counter + 8));
++  }
++  return text;
++}
++
 +// The trainer's entry as the list holds it now, in case the game has rebuilt the list.
 +u32 FindCurrentEntry(const Reader& reader)
 +{
@@ -19702,6 +19793,7 @@ index 0000000..76e168a
 +  for (size_t i = 0; i < routine.size(); ++i)
 +    reader.Write32(DS_SCENE + static_cast<u32>(i * sizeof(u32)), routine[i]);
 +  Invalidate(system, DS_SCENE, size);
++  SetProbes(system, reader);
 +  File::Rename(GetPath("ds_link.bin"), GetPath("ds_link.bin.used"));
 +  s_step = Step::Armed;
 +  Log(fmt::format("armed: records at {:08x}, DS scene replaced; open the DS page", s_area));
@@ -19734,6 +19826,7 @@ index 0000000..76e168a
 +    Restore(system, reader);
 +    Log("the game took the records and went to the Wanted step; DS scene put back");
 +    Log(DescribeGate(reader));
++    Log("probes:" + DescribeProbes(reader));
 +    s_step = Step::Watch;
 +    s_field = 0;
 +    s_last_wanted.clear();
@@ -19761,8 +19854,12 @@ index 0000000..76e168a
 +      s_last_entry = entry;
 +      s_last_date = date;
 +    }
++    if (s_field == 300)
++      Log("probes after 5 seconds:" + DescribeProbes(reader));
 +    if (++s_field >= WATCH_FIELDS)
 +    {
++      Log("probes at the end:" + DescribeProbes(reader));
++      ClearProbes(system, reader);
 +      Log("done watching");
 +      s_step = Step::Done;
 +    }
