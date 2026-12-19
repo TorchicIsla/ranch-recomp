@@ -133,7 +133,7 @@ Mii stands, or near the middle of the ranch if that spot is outside the fence.
 Picking up uses the game's own Grab, which is a Free Mode control: A pressed while B is held, with the pointer on the Pokémon.
 The game is switched to Free Mode first if it's in Auto Mode. The pointer stays in the middle of the screen with B held, and the view
 follows the Pokémon until the game's ranch screen says the pointer is on it. Then A is pressed, and it counts as carried once the
-game says the Wii Remote holds something. A and B stay held while it's carried, and letting go of them puts it down. If the pointer
+game says the Wii Remote holds something. A and B stay held while it's carried. To put it down, the view holds still for a moment before they're let go, because the game throws what's let go of while the pointer moves. If the pointer
 doesn't get onto it within a second and a half, or the game doesn't take hold of it, it's let go and the second screen says so.
 Photos and Play wait while something is carried. The log has a "Walking:" line for each step, to check what happened in the game. While walking, the game gets none of the gamepad's input, and the menu is hidden.
 The code is in `RanchWalk.cpp`. The shape of the ground is read from the player's own scenery when the game starts, and nothing is

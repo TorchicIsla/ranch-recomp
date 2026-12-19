@@ -21075,10 +21075,10 @@ index 0000000..8d005d0
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchWalk.cpp b/Source/Core/Core/Cheats/RanchWalk.cpp
 new file mode 100644
-index 0000000..227923b
+index 0000000..5e8cbd0
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchWalk.cpp
-@@ -0,0 +1,1374 @@
+@@ -0,0 +1,1403 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchWalk.h"
@@ -21206,8 +21206,9 @@ index 0000000..227923b
 +// The game's ranch screen. It knows what each Wii Remote points at, and which one holds something.
 +constexpr u32 MAIN_VTABLE = 0x805A04B0;
 +constexpr u32 MAIN_POINTED = 0x54;   // What the first Wii Remote points at, as {object, count}
-+constexpr u32 MAIN_GRABBING = 0xBC;  // A byte per Wii Remote, set while it holds something
-+constexpr u32 MAIN_POKEMON = 0x13C;  // The list of Pokemon, only to check that it's the right thing
++constexpr u32 MAIN_LIFTING = 0xBC;   // A byte per Wii Remote, set while what it grabbed rises
++constexpr u32 MAIN_WORLD = 0x13C;    // The ranch's things, with what's held
++constexpr u32 WORLD_HELD = 0x30;     // The thing a Wii Remote holds, as {object, count}
 +
 +// Play: the game's Look This Way is also on the Wii Remote's 2 button.
 +constexpr int PLAY_PRESS_FIELDS = 6;
@@ -21227,6 +21228,7 @@ index 0000000..227923b
 +constexpr int LET_GO_LATER_FIELDS = 10;  // The game let go by itself, for this long
 +constexpr float CARRY_TILT = 0.2f;       // Looking down at least this much, so the pointer is on the ground
 +constexpr float CARRY_TILT_SPEED = 0.02f;
++constexpr int SETTLE_FIELDS = 15;  // Standing still before letting go, so it's set down, not thrown
 +constexpr int LET_GO_FIELDS = 10;
 +constexpr u32 FAILED_SHOWN_FIELDS = 180;
 +// How finely the ranch is gone over when looking for a place inside the fence to start from.
@@ -21427,6 +21429,7 @@ index 0000000..227923b
 +  Aiming,
 +  Grabbing,
 +  Holding,
++  Settling,  // Held still a moment before letting go
 +  LettingGo,
 +};
 +std::atomic<Carry> s_carry{Carry::None};
@@ -21481,7 +21484,7 @@ index 0000000..227923b
 +    {
 +      s_found.actors.push_back(address);
 +    }
-+    else if (vtable == MAIN_VTABLE && s_found.main == 0 && (reader.Read(address + MAIN_POKEMON) >> 28) >= 8)
++    else if (vtable == MAIN_VTABLE && s_found.main == 0 && (reader.Read(address + MAIN_WORLD) >> 28) >= 8)
 +    {
 +      s_found.main = address;
 +    }
@@ -21889,7 +21892,7 @@ index 0000000..227923b
 +  for (u32 offset = 0; s_main == 0 && offset + 0x200 <= reader.GetMem2Size(); offset += 4)
 +  {
 +    const u32 address = MEM2 + offset;
-+    if (reader.Read(address) == MAIN_VTABLE && (reader.Read(address + MAIN_POKEMON) >> 28) >= 8)
++    if (reader.Read(address) == MAIN_VTABLE && (reader.Read(address + MAIN_WORLD) >> 28) >= 8)
 +      s_main = address;
 +  }
 +  SetCode(system, reader, true);
@@ -22104,7 +22107,8 @@ index 0000000..227923b
 +void LetGo(bool has_failed, std::string_view why)
 +{
 +  NOTICE_LOG_FMT(CORE, "Walking: let go of {:08x}, {}", s_carried, why);
-+  SetCarryStep(CarryStep::LettingGo);
++  // What's carried is set down gently: the view stays still first.
++  SetCarryStep(s_carry_step == CarryStep::Holding ? CarryStep::Settling : CarryStep::LettingGo);
 +  s_carry = has_failed ? Carry::Failed : Carry::None;
 +  if (has_failed)
 +    s_failed_until = s_fields + FAILED_SHOWN_FIELDS;
@@ -22121,12 +22125,19 @@ index 0000000..227923b
 +  return IsMain(reader) ? reader.Read(s_main + MAIN_POINTED) : 0;
 +}
 +
-+// Whether the game says the first Wii Remote holds something.
-+std::optional<bool> IsGameHolding(const Reader& reader)
++// What the game says is held, once the Grab has taken it. A Pokemon that's let go while the view
++// moves flies off, as the game throws what's let go of while the pointer moves.
++std::optional<u32> GetGameHeld(const Reader& reader)
 +{
 +  if (!IsMain(reader))
 +    return std::nullopt;
-+  const u8* const flag = reader.Get(s_main + MAIN_GRABBING, 1);
++  const u32 world = reader.Read(s_main + MAIN_WORLD);
++  return reader.Read(world + WORLD_HELD);
++}
++
++bool IsGameLifting(const Reader& reader)
++{
++  const u8* const flag = IsMain(reader) ? reader.Get(s_main + MAIN_LIFTING, 1) : nullptr;
 +  return flag && *flag != 0;
 +}
 +
@@ -22180,7 +22191,8 @@ index 0000000..227923b
 +        }
 +      }
 +    }
-+    else if (s_carry_step != CarryStep::LettingGo && s_carry_step != CarryStep::SwitchingMode)
++    else if (s_carry_step != CarryStep::LettingGo && s_carry_step != CarryStep::Settling &&
++             s_carry_step != CarryStep::SwitchingMode)
 +    {
 +      LetGo(false, "put down");
 +    }
@@ -22189,7 +22201,8 @@ index 0000000..227923b
 +    return;
 +
 +  ++s_carry_fields;
-+  if (s_carry_step != CarryStep::LettingGo && !IsActor(reader, s_carried))
++  if (s_carry_step != CarryStep::LettingGo && s_carry_step != CarryStep::Settling &&
++      !IsActor(reader, s_carried))
 +    LetGo(false, "it went away");
 +
 +  switch (s_carry_step)
@@ -22235,15 +22248,18 @@ index 0000000..227923b
 +  case CarryStep::Holding:
 +  {
 +    SetGrab(true, true);
-+    const std::optional<bool> is_holding = IsGameHolding(reader);
++    const std::optional<u32> held = GetGameHeld(reader);
++    const std::optional<bool> is_holding =
++        held ? std::optional(*held == s_carried) : std::nullopt;
 +    if (s_carry_step == CarryStep::Grabbing)
 +    {
 +      const Vec at = ActorPosition(reader, s_carried);
 +      const float ground = s_ground.HeightAt(at.x, at.z).value_or(at.y);
 +      if (is_holding.value_or(at.y - ground > LIFTED))
 +      {
-+        NOTICE_LOG_FMT(CORE, "Walking: carrying {:08x}, {:.2f} above the ground, game says {}",
-+                       s_carried, at.y - ground, is_holding ? (*is_holding ? "held" : "not") : "?");
++        NOTICE_LOG_FMT(CORE, "Walking: carrying {:08x}, {:.2f} above the ground, game holds {:08x}{}",
++                       s_carried, at.y - ground, held.value_or(0),
++                       IsGameLifting(reader) ? ", lifting" : "");
 +        s_carry = Carry::Carrying;
 +        s_free_fields = 0;
 +        SetCarryStep(CarryStep::Holding);
@@ -22254,12 +22270,23 @@ index 0000000..227923b
 +      }
 +      break;
 +    }
++    if (s_carry_fields % 60 == 0)
++    {
++      const Vec at = ActorPosition(reader, s_carried);
++      NOTICE_LOG_FMT(CORE, "Walking: holding {:08x} at ({:.2f}, {:.2f}, {:.2f}), game holds {:08x}",
++                     s_carried, at.x, at.y, at.z, held.value_or(0));
++    }
 +    // The game can let go by itself, as when the Pokemon gets away.
 +    s_free_fields = is_holding == false ? s_free_fields + 1 : 0;
 +    if (s_free_fields > LET_GO_LATER_FIELDS)
 +      LetGo(false, "the game let go of it");
 +    break;
 +  }
++  case CarryStep::Settling:
++    SetGrab(true, true);
++    if (s_carry_fields >= SETTLE_FIELDS)
++      SetCarryStep(CarryStep::LettingGo);
++    break;
 +  case CarryStep::LettingGo:
 +    SetGrab(false, false);
 +    if (s_carry_fields >= LET_GO_FIELDS)
@@ -22445,7 +22472,9 @@ index 0000000..227923b
 +  // Standing still while turning to a Pokemon and taking hold of it.
 +  const bool is_still = s_carry_step == CarryStep::SwitchingMode ||
 +                        s_carry_step == CarryStep::Aiming ||
-+                        s_carry_step == CarryStep::Grabbing;
++                        s_carry_step == CarryStep::Grabbing ||
++                        s_carry_step == CarryStep::Settling ||
++                        s_carry_step == CarryStep::LettingGo;
 +  Move(reader, s_is_pressing || is_still ? Gamepad::Values{} : input);
 +  Look(reader, GetOptions().head_bob);
 +  FollowActors(reader);
