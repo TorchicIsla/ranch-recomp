@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..5683b07
+index 0000000..76e168a
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2307 @@
+@@ -0,0 +1,2329 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19459,6 +19459,7 @@ index 0000000..5683b07
 +int s_field = 0;
 +u32 s_area = 0;
 +u32 s_entry = 0;
++std::array<u8, 4> s_trainer_id{};
 +std::string s_last_entry;
 +std::vector<u8> s_original;
 +std::string s_last_wanted;
@@ -19587,6 +19588,7 @@ index 0000000..5683b07
 +  std::memcpy(key.data(), data.data() + 16, 4);
 +  std::memcpy(key.data() + 4, data.data(), 16);
 +  key[23] = data[24];
++  std::memcpy(s_trainer_id.data(), key.data(), 4);
 +  Log(fmt::format("looking for {}", DescribeKey(key.data())));
 +
 +  u32 exact = 0;
@@ -19619,6 +19621,22 @@ index 0000000..5683b07
 +  if (exact != 0)
 +    return exact;
 +  return id_matches == 1 ? by_id : 0;
++}
++
++// The trainer's entry as the list holds it now, in case the game has rebuilt the list.
++u32 FindCurrentEntry(const Reader& reader)
++{
++  const u32 end = TRAINER_LIST + 4;
++  u32 node = reader.Read(TRAINER_LIST + 8);
++  for (int count = 0; node != end && count < 1000 && IsInRam(reader, node, 16); ++count)
++  {
++    const u32 entry = reader.Read(node + NODE_OBJECT);
++    const u8* id = reader.Get(entry + ENTRY_KEY, 4);
++    if (id && std::equal(s_trainer_id.begin(), s_trainer_id.end(), id))
++      return entry;
++    node = reader.Read(node + NODE_NEXT);
++  }
++  return 0;
 +}
 +
 +void Arm(Core::System& system, const Reader& reader)
@@ -19729,7 +19747,11 @@ index 0000000..5683b07
 +      const std::string wanted = DescribeWanted(reader);
 +      const u32 block = reader.Read(SAVE_POINTER);
 +      const u16 date = IsInRam(reader, block, LINK_DATE + 2) ? reader.Read16(block + LINK_DATE) : 0;
-+      const std::string entry = DescribeEntry(reader, s_entry);
++      const u32 current = FindCurrentEntry(reader);
++      std::string entry = DescribeEntry(reader, s_entry);
++      if (current != s_entry)
++        entry += fmt::format(" (list now holds {:08x}: {})", current,
++                             current != 0 ? DescribeEntry(reader, current) : "none");
 +      if (wanted != s_last_wanted || date != s_last_date || entry != s_last_entry ||
 +          s_field % 600 == 0)
 +      {
