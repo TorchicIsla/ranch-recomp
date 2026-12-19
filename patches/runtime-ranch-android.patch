@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..745ebb4
+index 0000000..c490b6f
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2267 @@
+@@ -0,0 +1,2276 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19637,6 +19637,15 @@ index 0000000..745ebb4
 +  }
 +  Log(fmt::format("using ranch trainer {:08x}: {}", entry, DescribeEntry(reader, entry)));
 +  s_entry = entry;
++  // With no Pokémon arriving, the Wanted step only adds entries for a trainer whose flag 0x2 is
++  // set (0x802e14f0). The game sets it when a DS link's trainer is given a Mii to look after
++  // their Pokémon (0x80300330), so trainers added by the app's transfer don't have it yet.
++  const u32 flags = reader.Read(entry + 8);
++  if ((flags & 2) == 0)
++  {
++    reader.Write32(entry + 8, flags | 2);
++    Log(fmt::format("set the trainer's Mii flag (0x2): flags now {:08x}", flags | 2));
++  }
 +  reader.WriteBytes(s_area, data);
 +  reader.Write32(s_area + AREA_ENTRY, entry);
 +  const std::array<u32, 15> routine = MakeRoutine(s_area);
