@@ -17695,10 +17695,10 @@ index 0000000..9f6b96f
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..b3e955b
+index 0000000..27d1cf6
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,2426 @@
+@@ -0,0 +1,2458 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -19486,6 +19486,8 @@ index 0000000..b3e955b
 +std::array<u8, 4> s_trainer_id{};
 +std::string s_last_entry;
 +std::vector<u8> s_original;
++std::vector<u8> s_records;
++bool s_has_logged_change = false;
 +std::string s_last_wanted;
 +u16 s_last_date = 0;
 +
@@ -19785,6 +19787,8 @@ index 0000000..b3e955b
 +    Log(fmt::format("set the trainer's Mii flag (0x2): flags now {:08x}", flags | 2));
 +  }
 +  reader.WriteBytes(s_area, data);
++  s_records.assign(data.begin(), data.end());
++  s_has_logged_change = false;
 +  reader.Write32(s_area + AREA_ENTRY, entry);
 +  const std::array<u32, 15> routine = MakeRoutine(s_area);
 +  const u32 size = static_cast<u32>(routine.size() * sizeof(u32));
@@ -19807,8 +19811,36 @@ index 0000000..b3e955b
 +  Invalidate(system, DS_SCENE, size);
 +}
 +
++// Something may write over the records while the game holds them. Puts them back each field
++// and says once what had changed.
++void KeepRecords(const Reader& reader)
++{
++  const u8* now = reader.Get(s_area, static_cast<u32>(s_records.size()));
++  if (!now || std::equal(s_records.begin(), s_records.end(), now))
++    return;
++  if (!s_has_logged_change)
++  {
++    s_has_logged_change = true;
++    std::string changes;
++    int shown = 0;
++    for (size_t i = 0; i < s_records.size() && shown < 12; ++i)
++    {
++      if (now[i] != s_records[i])
++      {
++        changes += fmt::format(" +{}: {:02x}->{:02x}", i, s_records[i], now[i]);
++        ++shown;
++      }
++    }
++    Log(fmt::format("field {}: the records changed in memory ({}); putting them back", s_field,
++                    changes));
++  }
++  reader.WriteBytes(s_area, s_records);
++}
++
 +void Update(Core::System& system, const Reader& reader, bool is_game_ready)
 +{
++  if (s_step == Step::Armed || s_step == Step::Watch)
++    KeepRecords(reader);
 +  switch (s_step)
 +  {
 +  case Step::Idle:
