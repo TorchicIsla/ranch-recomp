@@ -20350,10 +20350,10 @@ index 0000000..f357277
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchWalk.cpp b/Source/Core/Core/Cheats/RanchWalk.cpp
 new file mode 100644
-index 0000000..2c96ab6
+index 0000000..57541f4
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchWalk.cpp
-@@ -0,0 +1,917 @@
+@@ -0,0 +1,1039 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchWalk.h"
@@ -20365,8 +20365,10 @@ index 0000000..2c96ab6
 +#include <initializer_list>
 +#include <mutex>
 +#include <numbers>
++#include <optional>
 +#include <string>
 +#include <utility>
++#include <vector>
 +
 +#include "Common/Logging/Log.h"
 +#include "Common/Swap.h"
@@ -20476,6 +20478,9 @@ index 0000000..2c96ab6
 +// The pointer is kept off the screen, so the game shows neither it nor its menu.
 +constexpr double POINTER_AWAY = 3.0;
 +constexpr u32 SEARCH_PIECE = 0x100000;
++// How finely the ranch is gone over when looking for a place inside the fence to start from.
++constexpr float INSIDE_STEP = 1.5f;
++constexpr u32 MAX_INSIDE_TRIES = 250000;
 +
 +struct Vec
 +{
@@ -20879,6 +20884,103 @@ index 0000000..2c96ab6
 +  return false;
 +}
 +
++// A piece of fence, as the box it takes up on the ground.
++struct Fence
++{
++  float low_x, low_z, high_x, high_z;
++};
++
++std::vector<Fence> ReadFences(const Reader& reader, u32 stage)
++{
++  std::vector<Fence> fences;
++  if (stage == 0 || reader.Read(stage) != STAGE_VTABLE)
++    return fences;
++  constexpr u32 MAX_PIECES = 0x4000;
++  const u32 pieces = reader.Read(stage + STAGE_PIECES);
++  const u32 count = std::min(reader.Read(stage + STAGE_PIECE_COUNT), MAX_PIECES);
++  for (u32 i = 0; i < count; ++i)
++  {
++    const u32 piece = pieces + i * PIECE_SIZE;
++    if (reader.Read(piece) != PIECE_FENCE)
++      continue;
++    const float x1 = reader.ReadFloat(piece + PIECE_LOW);
++    const float z1 = reader.ReadFloat(piece + PIECE_LOW + 8);
++    const float x2 = reader.ReadFloat(piece + PIECE_HIGH);
++    const float z2 = reader.ReadFloat(piece + PIECE_HIGH + 8);
++    if (!std::isfinite(x1) || !std::isfinite(z1) || !std::isfinite(x2) || !std::isfinite(z2))
++      continue;
++    fences.push_back({std::min(x1, x2), std::min(z1, z2), std::max(x1, x2), std::max(z1, z2)});
++  }
++  return fences;
++}
++
++// Whether a place is inside the fence. A line from there in each of the four directions crosses
++// the fence an odd number of times when it is. Three of the four lines are enough, so one gap in
++// the fence can't spoil the answer. A piece only counts for the lines it runs across.
++bool IsInside(const std::vector<Fence>& fences, float x, float z)
++{
++  int east = 0, west = 0, north = 0, south = 0;
++  for (const Fence& fence : fences)
++  {
++    const float width = fence.high_x - fence.low_x;
++    const float depth = fence.high_z - fence.low_z;
++    if (depth > width && z >= fence.low_z && z < fence.high_z)
++      ++((fence.low_x + fence.high_x) / 2 > x ? east : west);
++    else if (width > depth && x >= fence.low_x && x < fence.high_x)
++      ++((fence.low_z + fence.high_z) / 2 > z ? north : south);
++  }
++  return east % 2 + west % 2 + north % 2 + south % 2 >= 3;
++}
++
++// Whether someone could stand there: there's ground, and no fence within reach.
++bool IsClear(const std::vector<Fence>& fences, float x, float z)
++{
++  if (!s_ground.HeightAt(x, z))
++    return false;
++  return std::none_of(fences.begin(), fences.end(), [&](const Fence& fence) {
++    return x > fence.low_x - BODY_RADIUS && x < fence.high_x + BODY_RADIUS &&
++           z > fence.low_z - BODY_RADIUS && z < fence.high_z + BODY_RADIUS;
++  });
++}
++
++// A place inside the fence to stand, as near the middle of the fenced ground as there is.
++std::optional<Vec> FindInside(const std::vector<Fence>& fences)
++{
++  if (fences.empty())
++    return std::nullopt;
++  float low_x = fences[0].low_x, low_z = fences[0].low_z;
++  float high_x = fences[0].high_x, high_z = fences[0].high_z;
++  for (const Fence& fence : fences)
++  {
++    low_x = std::min(low_x, fence.low_x), low_z = std::min(low_z, fence.low_z);
++    high_x = std::max(high_x, fence.high_x), high_z = std::max(high_z, fence.high_z);
++  }
++  const float columns = (high_x - low_x) / INSIDE_STEP;
++  const float rows = (high_z - low_z) / INSIDE_STEP;
++  if (!(columns * rows < MAX_INSIDE_TRIES))
++    return std::nullopt;
++
++  std::vector<Vec> spots;
++  for (float z = low_z + INSIDE_STEP / 2; z < high_z; z += INSIDE_STEP)
++  {
++    for (float x = low_x + INSIDE_STEP / 2; x < high_x; x += INSIDE_STEP)
++    {
++      if (IsInside(fences, x, z) && IsClear(fences, x, z))
++        spots.push_back({x, 0, z});
++    }
++  }
++  if (spots.empty())
++    return std::nullopt;
++
++  Vec middle;
++  for (const Vec& spot : spots)
++    middle.x += spot.x, middle.z += spot.z;
++  middle.x /= spots.size(), middle.z /= spots.size();
++  return *std::min_element(spots.begin(), spots.end(), [&](const Vec& a, const Vec& b) {
++    return Distance2D(a, middle) < Distance2D(b, middle);
++  });
++}
++
 +void Hide(const Reader& reader, u32 address)
 +{
 +  const u32 flags = reader.Read(address + SCENE_FLAGS);
@@ -20898,7 +21000,8 @@ index 0000000..2c96ab6
 +  s_hidden.clear();
 +}
 +
-+// Starts from where the player's Mii stands, looking the way the camera did.
++// Starts from where the player's Mii stands, looking the way the camera did. If that's outside the
++// fence, it starts in the middle of the ranch instead.
 +bool Begin(Core::System& system, const Reader& reader)
 +{
 +  if (!IsCamera(reader, s_found.camera) || s_ground.IsEmpty())
@@ -20950,6 +21053,25 @@ index 0000000..2c96ab6
 +    }
 +    if (shadow != 0)
 +      Hide(reader, shadow);
++  }
++
++  const std::vector<Fence> fences = ReadFences(reader, s_found.stage);
++  if (!fences.empty() && !(IsInside(fences, start.x, start.z) && IsClear(fences, start.x, start.z)))
++  {
++    if (const auto inside = FindInside(fences))
++    {
++      NOTICE_LOG_FMT(CORE, "Walking: ({:.2f}, {:.2f}) is outside the fence, moved to ({:.2f}, "
++                           "{:.2f})",
++                     start.x, start.z, inside->x, inside->z);
++      start = *inside;
++    }
++    else
++    {
++      WARN_LOG_FMT(CORE,
++                   "Walking: ({:.2f}, {:.2f}) is outside the fence and no place inside was found "
++                   "among {} pieces",
++                   start.x, start.z, fences.size());
++    }
 +  }
 +
 +  const auto ground = s_ground.HeightAt(start.x, start.z);
