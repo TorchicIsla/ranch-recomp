@@ -7144,10 +7144,10 @@ index 0000000..463f6ff
 +"""Builds the Gen 5 files of the ranch from the player's own game dumps."""
 diff --git a/Source/Android/app/src/main/python/ranchgen5/app.py b/Source/Android/app/src/main/python/ranchgen5/app.py
 new file mode 100644
-index 0000000..c952a32
+index 0000000..de6b307
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/app.py
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,74 @@
 +"""What the app calls. Nothing here raises: problems come back as text for the player."""
 +import traceback
 +
@@ -7208,10 +7208,20 @@ index 0000000..c952a32
 +        return "There isn't enough free memory. Close other apps and try again."
 +    except OSError as error:
 +        traceback.print_exc()
-+        return f"A file couldn't be read or written: {error.strerror or error}"
-+    except Exception:
++        return f"A file couldn't be read or written: {error.strerror or error}\n\n{_where(error)}"
++    except Exception as error:
 +        traceback.print_exc()
-+        return UNEXPECTED
++        return f"{UNEXPECTED}\n\n{_where(error)}"
++
++
++def _where(error):
++    """A short note of which file and which step failed, to pass on when asking for help."""
++    import pathlib
++    frames = traceback.extract_tb(error.__traceback__)
++    step = f"{pathlib.Path(frames[-1].filename).name}:{frames[-1].lineno}" if frames else "?"
++    name = getattr(error, "filename", None)
++    shown = pathlib.Path(str(name)).name if name else type(error).__name__
++    return f"({shown}, {step})"
 diff --git a/Source/Android/app/src/main/python/ranchgen5/assets.py b/Source/Android/app/src/main/python/ranchgen5/assets.py
 new file mode 100644
 index 0000000..80b8da4
