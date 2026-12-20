@@ -2,7 +2,7 @@
 
 A living summary of the research on the My Pokémon Ranch recomp (repo `TorchicIsla/ranch-recomp`) and its Gen 5 expansion. Read this first, then go to `docs/TECHNICAL_NOTES.md` for addresses and full detail. Update this file when something changes.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-20 (special trades, `wanted-from-transfer`).
 
 Marks: **[V]** verified from the code, data or a build. **[G]** a guess from context. **[T]** needs a test on a device.
 
@@ -29,9 +29,10 @@ Game files (WAD, saves, dumps) never go in the repo. The owner supplies them. [r
 | Branch | State | What's left |
 |---|---|---|
 | `main` | At 126288c (2026-12-19). Has walk mode with its first-time tutorial, the faster transfer screen, the bottom-screen speed-ups, the 60 Hz map smoothing, the walk page made ahead of time, and the build cache. Build passed (run 50544913128, started by hand, since that commit has `[skip ci]`). | Try the newly merged parts on the Thor. |
-| `seasonal-themes` | 6ae0425, 3 commits past `main`. Settings, Ranch theme: Off, Auto, Holiday, Spring, Summer, Fall, Winter, Valentine's Day, New Year's. The map follows the theme. Build passed (run 50568296125). | Try on the Thor, then merge on the owner's word. |
+| `seasonal-themes` | e4b8e61, 4 commits past `main`. Settings, Ranch theme: Off, Auto, Holiday, Spring, Summer, Fall, Winter, Valentine's Day, New Year's. The map follows the theme, and lights keep their colours at night. Build passed (run 50574406351). | Try on the Thor, then merge on the owner's word. |
 | `walk-play` | 6d3fad3, 3 commits past `main`. In walk mode, X plays (holds Wii Remote 2, the game's Look This Way shortcut) and Y picks up and puts down (the game's own Free Mode grab). Build passed (run 50549341724). | Try on the Thor, then merge on the owner's word. |
 | `wanted-ds-link-test` | 24b4e09, 12 commits past c942236 and 16 behind `main`. Debug test that feeds the Wanted list from a DS save; see section 6. Build passed (run 50556404566). | Owner runs test 13 and sends the log. Needs a source-tree merge (it overlaps walk mode in `RanchPanel.cpp`). |
+| `wanted-from-transfer` | beb677f, 7 commits past `main`. The real version of the Wanted test: after a transfer, the app writes the DS trainer and Pokédex to `Ranch/ds_link.bin`, and on the next DS visit Hayley picks Wanted Pokémon as after a real link (Gen 4 and Gen 5 saves). In the Gen 5 game she can pick #494–649, with Unova hints and a Unova map on the Wanted page. Mew's trade asks for the Gen 5 game's Egg (#650). Build started (run 50676051437). | Try on the Thor, then merge on the owner's word. Probably replaces `wanted-ds-link-test`. |
 | `bottom-screen`, `main-merge`, `transfer-speed`, `walk-mode`, `walk-tutorial` | Fully in `main`. | Can be deleted, on the owner's word. |
 
 `seasonal-themes` and `walk-play` haven't been trial-merged with each other. Both change the second-screen pages, so check for overlap when the second one goes in.
@@ -40,7 +41,7 @@ Game files (WAD, saves, dumps) never go in the repo. The owner supplies them. [r
 
 **Building.** Pushes to `main` build by themselves, unless the commit message has `[skip ci]`. Any other branch needs a manual run (`workflow_dispatch`). With the ccache and Gradle caches added on 2026-12-19 (126288c), a cached build takes about 3 minutes. [V]
 
-Repo rules the owner set: every commit and push uses the owner's identity (`TorchicIsla`), and nothing in the repo or its history mentions AI tools or providers. Push and build only on the owner's word.
+Repo rules the owner set: every commit and push uses the owner's identity (`TorchicIsla`). Push and build only on the owner's word. The repository is public: keep personal names and personal data out of it.
 
 ## 4. Big findings
 
@@ -57,14 +58,15 @@ Repo rules the owner set: every commit and push uses the owner's identity (`Torc
 - **Ranch map:** `FLT_LEVELxx.txt` files are 45×50 grids of the fences per level. [V] The exact rule for where Pokémon are placed wasn't traced. [G]
 
 ### Trades (detail in TECHNICAL_NOTES, "Hayley's trades in detail")
-- **Trade table:** 16-byte rows at 0x8052ED10. Rows 0–24 hold 20 normal trades (Buneary through Combee), with rows 0, 2, 4, 6 and 24 empty. Row 25 is Phione, the special trade. Mew has no row. [V]
-- **Finished trades:** 32 slots at save +0x500. The game has 21 trades (20 normal plus Phione), so finishing all of them fills 21 slots and leaves 11. The owner's save has 2 recorded. More than 24 rows needs a code change. [V]
-- **What Hayley asks for:** the first unfinished entry on your **Wanted list**, skipping a 38-species exclusion list (her own trade species, Mew, and Pokémon that evolve by trading). It is not a fixed request per trade. [V]
+- **Trade table:** 16-byte rows at 0x8052ED10. Rows 0–24 hold 20 normal trades (Buneary through Combee), with rows 0, 2, 4, 6 and 24 empty. [V]
+- **Special trades:** a separate table of 2 rows of 20 bytes at 0x8052EEA0: Phione and Mew. Each row names the Pokémon she asks for: a **Leafeon** for Phione, an **Egg** for Mew. (Earlier notes read Phione as row 25 of the normal table and said Mew had no row; both were wrong.) [V]
+- **Finished trades:** 32 slots at save +0x500. The game has 22 trades (20 normal plus Phione and Mew). Whether the special trades use these slots wasn't checked. [G] The owner's save has 2 recorded. More than 24 rows needs a code change. [V]
+- **What Hayley asks for:** for the 20 normal trades, the first unfinished entry on your **Wanted list**, skipping a 38-species exclusion list (her own trade species, Mew, and Pokémon that evolve by trading). The two special trades have fixed requests (above). [V]
 - **So the recomp likely has no trades today:** with an empty Wanted list she has nothing to ask for, and the recomp never fills that list (see below). This makes the Wanted test (section 6) the most useful next run. [G, strong]
 - **What she gives:** one of her trade Pokémon that is already on the ranch, picked at random. She brings it the day after you pick "a Pokémon I'm interested in" in her daily question. [V]
 - **The Gen 5 plan's fixed pairings** (like Snivy for Petilil) need either a code change and a new table (fixed requests), or switching to the game's Wanted style. **The owner hasn't chosen yet.**
   - **Wanted style:** less new code and Hayley behaves as she always has, but she would only ask for Gen 1–4 Pokémon (the Wanted loops stop at 493), and it depends on the Wanted test working.
-  - **Fixed requests:** matches the plan's pairings, but needs a requested-species table, changes to 0x802e2f50 and scene 27, and new hint text.
+  - **Fixed requests:** matches the plan's pairings. The special trades already work this way, so their table (0x8052EEA0) is the pattern to copy; more rows need the code that reads it changed, plus new hint text.
   - **Either way,** 20 more trades go past the 24-row limit and the 32 finished-trade slots, so both need code changes and flags 120–130.
   - Suggestion: decide after the Wanted test. If it works, the Wanted style is the cheaper start.
 
