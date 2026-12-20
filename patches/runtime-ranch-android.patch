@@ -8303,12 +8303,805 @@ index 0000000..80dcd1b
 +    struct.pack_into(">II", hdr, 0x20, 5, 1)
 +    struct.pack_into(">ff", hdr, 0x28, 0.0, 0.0)
 +    return bytes(hdr) + data
+diff --git a/Source/Android/app/src/main/python/ranchgen5/gen5_hints.py b/Source/Android/app/src/main/python/ranchgen5/gen5_hints.py
+new file mode 100644
+index 0000000..0142261
+--- /dev/null
++++ b/Source/Android/app/src/main/python/ranchgen5/gen5_hints.py
+@@ -0,0 +1,76 @@
++"""Wanted Pokémon hints for #494-649 (gen5_hints.json, made by tools/make_gen5_hints.py).
++
++The Wanted screen reads one 36-byte row per species from a table at HINTS_VA: nine words, each
++a message id (wanted.bmg is message file 12, so 12 << 16 | line) or a number:
++  0 the hint (line 1 = "caught at" with the place in word 1 and the time in word 2,
++    14-19 = the evolution lines, 21 = unknown, others = their own text)
++  1 place, 2 time (both shown on the Sinnoh map), 3 the species it evolves from, 4 its gender,
++  5 the level, 6 and 7 short notes, 8 a longer explanation.
++The table has rows 0-493 and the Egg at 494. The Gen 5 game puts eggs at 650, so the new table
++is rows 0-493 as they were, the Gen 5 rows, then the Egg row at 650. The new lines are added to
++the end of wanted.bmg.
++"""
++import json
++import pathlib
++import struct
++
++HERE = pathlib.Path(__file__).resolve().parent
++HINTS_VA = 0x805374D0
++ROW = 36
++OLD_ROWS = 495                      # 0-493 and the Egg
++EGG_OLD, EGG_NEW = 494, 650
++FILE = 12                           # wanted.bmg
++FIRST_NEW_LINE = 291                # wanted.bmg has 291 lines
++LEVEL, ITEM, FRIENDSHIP, TRADE, UNKNOWN = 15, 14, 16, 17, 21
++ITEM_NOTES = {"Shiny Stone": 154, "Fire Stone": 155, "Thunder Stone": 156, "Dawn Stone": 160,
++              "Water Stone": 161, "Leaf Stone": 165, "Sun Stone": 169, "Moon Stone": 170,
++              "Dusk Stone": 172}
++# The ten places that read the table: lis rX, 0x8053 / addi rY, rX, 0x74D0
++REFS = [(0x80357b70, 0x80357b7c), (0x80357dc0, 0x80357dc8), (0x80357e50, 0x80357e58),
++        (0x80358004, 0x80358008), (0x80358338, 0x80358344), (0x8035848c, 0x80358498),
++        (0x8035867c, 0x80358684), (0x8035870c, 0x80358714), (0x80358974, 0x8035897c),
++        (0x80358cac, 0x80358cb8)]
++
++
++def load():
++    return json.loads((HERE / "gen5_hints.json").read_text(encoding="utf-8"))
++
++
++def new_lines(hints=None):
++    """The lines to add to wanted.bmg, in order; line FIRST_NEW_LINE + i is new_lines()[i]."""
++    lines = []
++    for h in hints or load():
++        for text in (h.get("text"), "・" + h["note"] if "note" in h else None):
++            if text and text not in lines:
++                lines.append(text)
++    return lines
++
++
++def message(line):
++    return FILE << 16 | line
++
++
++def build_table(old_table: bytes, hints=None) -> bytes:
++    """old_table: the game's 495 rows -> the 651-row table."""
++    hints = hints or load()
++    assert len(old_table) == OLD_ROWS * ROW
++    line_of = {text: FIRST_NEW_LINE + i for i, text in enumerate(new_lines(hints))}
++    rows = [old_table[i * ROW:(i + 1) * ROW] for i in range(EGG_OLD)]
++    for dex, h in zip(range(EGG_OLD, EGG_NEW), hints):
++        assert h["dex"] == dex
++        w = [0] * 9
++        if "text" in h:
++            w[0] = message(line_of[h["text"]])
++        elif h.get("unknown"):
++            w[0] = message(UNKNOWN)
++        else:
++            w[0] = message({"level": LEVEL, "item": ITEM, "friendship": FRIENDSHIP, "trade": TRADE}[h["evolve"]])
++            w[3] = h["from"]
++            w[5] = h.get("level", 0)
++            if h["evolve"] == "item":
++                w[6] = message(ITEM_NOTES[h["item"]])
++        if "note" in h:
++            w[6] = message(line_of["・" + h["note"]])
++        rows.append(struct.pack(">9I", *w))
++    rows.append(old_table[EGG_OLD * ROW:])
++    return b"".join(rows)
+diff --git a/Source/Android/app/src/main/python/ranchgen5/gen5_hints.json b/Source/Android/app/src/main/python/ranchgen5/gen5_hints.json
+new file mode 100644
+index 0000000..b21c730
+--- /dev/null
++++ b/Source/Android/app/src/main/python/ranchgen5/gen5_hints.json
+@@ -0,0 +1,705 @@
++[
++ {
++  "dex": 494,
++  "text": "Meet it in Liberty Garden with the\nLiberty Pass from an event."
++ },
++ {
++  "dex": 495,
++  "text": "Choose it as your first Pokémon\nfrom Prof. Juniper in Nuvema Town."
++ },
++ {
++  "dex": 496,
++  "evolve": "level",
++  "from": 495,
++  "level": 17
++ },
++ {
++  "dex": 497,
++  "evolve": "level",
++  "from": 496,
++  "level": 36
++ },
++ {
++  "dex": 498,
++  "text": "Choose it as your first Pokémon\nfrom Prof. Juniper in Nuvema Town."
++ },
++ {
++  "dex": 499,
++  "evolve": "level",
++  "from": 498,
++  "level": 17
++ },
++ {
++  "dex": 500,
++  "evolve": "level",
++  "from": 499,
++  "level": 36
++ },
++ {
++  "dex": 501,
++  "text": "Choose it as your first Pokémon\nfrom Prof. Juniper in Nuvema Town."
++ },
++ {
++  "dex": 502,
++  "evolve": "level",
++  "from": 501,
++  "level": 17
++ },
++ {
++  "dex": 503,
++  "evolve": "level",
++  "from": 502,
++  "level": 36
++ },
++ {
++  "dex": 504,
++  "text": "Find it on Route 1."
++ },
++ {
++  "dex": 505,
++  "text": "Find it on Route 7."
++ },
++ {
++  "dex": 506,
++  "text": "Find it on Route 1."
++ },
++ {
++  "dex": 507,
++  "text": "Find it in Cold Storage."
++ },
++ {
++  "dex": 508,
++  "text": "Look in rustling grass in\nCold Storage."
++ },
++ {
++  "dex": 509,
++  "text": "Find it on Route 2."
++ },
++ {
++  "dex": 510,
++  "text": "Find it on Route 16."
++ },
++ {
++  "dex": 511,
++  "text": "Look in rustling grass in\nPinwheel Forest."
++ },
++ {
++  "dex": 512,
++  "evolve": "item",
++  "from": 511,
++  "item": "Leaf Stone"
++ },
++ {
++  "dex": 513,
++  "text": "Look in rustling grass in\nPinwheel Forest."
++ },
++ {
++  "dex": 514,
++  "evolve": "item",
++  "from": 513,
++  "item": "Fire Stone"
++ },
++ {
++  "dex": 515,
++  "text": "Look in rustling grass in\nPinwheel Forest."
++ },
++ {
++  "dex": 516,
++  "evolve": "item",
++  "from": 515,
++  "item": "Water Stone"
++ },
++ {
++  "dex": 517,
++  "text": "Find it in Dreamyard."
++ },
++ {
++  "dex": 518,
++  "text": "Look in rustling grass in\nDreamyard."
++ },
++ {
++  "dex": 519,
++  "text": "Find it on Route 3."
++ },
++ {
++  "dex": 520,
++  "text": "Find it in Lostlorn Forest."
++ },
++ {
++  "dex": 521,
++  "text": "Look in rustling grass in\nLostlorn Forest."
++ },
++ {
++  "dex": 522,
++  "text": "Find it on Route 3."
++ },
++ {
++  "dex": 523,
++  "text": "Find it on Route 7."
++ },
++ {
++  "dex": 524,
++  "text": "Find it in Wellspring Cave."
++ },
++ {
++  "dex": 525,
++  "text": "Find it in Chargestone Cave."
++ },
++ {
++  "dex": 526,
++  "evolve": "trade",
++  "from": 525
++ },
++ {
++  "dex": 527,
++  "text": "Find it in Wellspring Cave."
++ },
++ {
++  "dex": 528,
++  "evolve": "friendship",
++  "from": 527
++ },
++ {
++  "dex": 529,
++  "text": "Look in dust clouds in\nWellspring Cave."
++ },
++ {
++  "dex": 530,
++  "text": "Look in rustling grass on\nVictory Road."
++ },
++ {
++  "dex": 531,
++  "text": "Look in rustling grass on\nRoute 1."
++ },
++ {
++  "dex": 532,
++  "text": "Find it in Pinwheel Forest."
++ },
++ {
++  "dex": 533,
++  "text": "Find it in Twist Mountain."
++ },
++ {
++  "dex": 534,
++  "evolve": "trade",
++  "from": 533
++ },
++ {
++  "dex": 535,
++  "text": "Find it in Pinwheel Forest."
++ },
++ {
++  "dex": 536,
++  "text": "Find it in Icirrus City."
++ },
++ {
++  "dex": 537,
++  "text": "Look in rippling water in\nIcirrus City."
++ },
++ {
++  "dex": 538,
++  "text": "Find it in Pinwheel Forest."
++ },
++ {
++  "dex": 539,
++  "text": "Find it in Pinwheel Forest."
++ },
++ {
++  "dex": 540,
++  "text": "Find it in Pinwheel Forest."
++ },
++ {
++  "dex": 541,
++  "text": "Find it in Lostlorn Forest."
++ },
++ {
++  "dex": 542,
++  "text": "Look in rustling grass in\nLostlorn Forest."
++ },
++ {
++  "dex": 543,
++  "text": "Find it in Pinwheel Forest."
++ },
++ {
++  "dex": 544,
++  "text": "Find it in dark grass in\nPinwheel Forest."
++ },
++ {
++  "dex": 545,
++  "evolve": "level",
++  "from": 544,
++  "level": 30
++ },
++ {
++  "dex": 546,
++  "text": "Find it in Pinwheel Forest."
++ },
++ {
++  "dex": 547,
++  "text": "Look in rustling grass in\nPinwheel Forest.",
++  "note": "Black only"
++ },
++ {
++  "dex": 548,
++  "text": "Find it in Pinwheel Forest."
++ },
++ {
++  "dex": 549,
++  "text": "Look in rustling grass in\nPinwheel Forest.",
++  "note": "White only"
++ },
++ {
++  "dex": 550,
++  "text": "Find it by surfing in\nLostlorn Forest."
++ },
++ {
++  "dex": 551,
++  "text": "Find it on Route 4."
++ },
++ {
++  "dex": 552,
++  "text": "Find it in Relic Castle."
++ },
++ {
++  "dex": 553,
++  "evolve": "level",
++  "from": 552,
++  "level": 40
++ },
++ {
++  "dex": 554,
++  "text": "Find it on Route 4."
++ },
++ {
++  "dex": 555,
++  "evolve": "level",
++  "from": 554,
++  "level": 35
++ },
++ {
++  "dex": 556,
++  "text": "Find it in Desert Resort."
++ },
++ {
++  "dex": 557,
++  "text": "Find it in Desert Resort."
++ },
++ {
++  "dex": 558,
++  "text": "Find it in dark grass on\nRoute 18."
++ },
++ {
++  "dex": 559,
++  "text": "Find it on Route 4."
++ },
++ {
++  "dex": 560,
++  "evolve": "level",
++  "from": 559,
++  "level": 39
++ },
++ {
++  "dex": 561,
++  "text": "Find it in Desert Resort."
++ },
++ {
++  "dex": 562,
++  "text": "Find it in Relic Castle."
++ },
++ {
++  "dex": 563,
++  "text": "Find it in Relic Castle."
++ },
++ {
++  "dex": 564,
++  "text": "Restore a Cover Fossil at the\nmuseum in Nacrene City."
++ },
++ {
++  "dex": 565,
++  "evolve": "level",
++  "from": 564,
++  "level": 37
++ },
++ {
++  "dex": 566,
++  "text": "Restore a Plume Fossil at the\nmuseum in Nacrene City."
++ },
++ {
++  "dex": 567,
++  "evolve": "level",
++  "from": 566,
++  "level": 37
++ },
++ {
++  "dex": 568,
++  "text": "Find it on Route 16."
++ },
++ {
++  "dex": 569,
++  "text": "Find it on Route 9."
++ },
++ {
++  "dex": 570,
++  "text": "A man in Castelia City gives it if\nyou bring an event CELEBI."
++ },
++ {
++  "dex": 571,
++  "evolve": "level",
++  "from": 570,
++  "level": 30
++ },
++ {
++  "dex": 572,
++  "text": "Find it on Route 16."
++ },
++ {
++  "dex": 573,
++  "text": "Look in rustling grass on\nRoute 16."
++ },
++ {
++  "dex": 574,
++  "text": "Find it on Route 16.",
++  "note": "Black only"
++ },
++ {
++  "dex": 575,
++  "text": "Find it on Route 9.",
++  "note": "Black only"
++ },
++ {
++  "dex": 576,
++  "text": "Look in rustling grass on\nRoute 9.",
++  "note": "Black only"
++ },
++ {
++  "dex": 577,
++  "text": "Find it on Route 16.",
++  "note": "White only"
++ },
++ {
++  "dex": 578,
++  "text": "Find it on Route 9.",
++  "note": "White only"
++ },
++ {
++  "dex": 579,
++  "text": "Look in rustling grass on\nRoute 9.",
++  "note": "White only"
++ },
++ {
++  "dex": 580,
++  "text": "Look in bird shadows on\nDriftveil Drawbridge."
++ },
++ {
++  "dex": 581,
++  "text": "Look in bird shadows on\nMarvelous Bridge."
++ },
++ {
++  "dex": 582,
++  "text": "Find it in Cold Storage."
++ },
++ {
++  "dex": 583,
++  "text": "Find it in dark grass in\nDragonspiral Tower."
++ },
++ {
++  "dex": 584,
++  "evolve": "level",
++  "from": 583,
++  "level": 47
++ },
++ {
++  "dex": 585,
++  "text": "Find it on Route 6."
++ },
++ {
++  "dex": 586,
++  "text": "Find it in dark grass in\nDragonspiral Tower."
++ },
++ {
++  "dex": 587,
++  "text": "Look in rustling grass in\nLostlorn Forest."
++ },
++ {
++  "dex": 588,
++  "text": "Find it on Route 6."
++ },
++ {
++  "dex": 589,
++  "text": "Trade KARRABLAST for a SHELMET."
++ },
++ {
++  "dex": 590,
++  "text": "Find it on Route 6."
++ },
++ {
++  "dex": 591,
++  "text": "Find it on Route 11."
++ },
++ {
++  "dex": 592,
++  "text": "Find it by surfing in\nP2 Laboratory."
++ },
++ {
++  "dex": 593,
++  "text": "Look in rippling water in\nP2 Laboratory."
++ },
++ {
++  "dex": 594,
++  "text": "Look in rippling water in\nP2 Laboratory."
++ },
++ {
++  "dex": 595,
++  "text": "Find it in Chargestone Cave."
++ },
++ {
++  "dex": 596,
++  "evolve": "level",
++  "from": 595,
++  "level": 36
++ },
++ {
++  "dex": 597,
++  "text": "Find it in Chargestone Cave."
++ },
++ {
++  "dex": 598,
++  "evolve": "level",
++  "from": 597,
++  "level": 40
++ },
++ {
++  "dex": 599,
++  "text": "Find it in Chargestone Cave."
++ },
++ {
++  "dex": 600,
++  "evolve": "level",
++  "from": 599,
++  "level": 38
++ },
++ {
++  "dex": 601,
++  "evolve": "level",
++  "from": 600,
++  "level": 49
++ },
++ {
++  "dex": 602,
++  "text": "Find it in Chargestone Cave."
++ },
++ {
++  "dex": 603,
++  "evolve": "level",
++  "from": 602,
++  "level": 39
++ },
++ {
++  "dex": 604,
++  "evolve": "item",
++  "from": 603,
++  "item": "Thunder Stone"
++ },
++ {
++  "dex": 605,
++  "text": "Find it in Celestial Tower."
++ },
++ {
++  "dex": 606,
++  "text": "Find it on Route 14."
++ },
++ {
++  "dex": 607,
++  "text": "Find it in Celestial Tower."
++ },
++ {
++  "dex": 608,
++  "evolve": "level",
++  "from": 607,
++  "level": 41
++ },
++ {
++  "dex": 609,
++  "evolve": "item",
++  "from": 608,
++  "item": "Dusk Stone"
++ },
++ {
++  "dex": 610,
++  "text": "Find it in Guidance Chamber."
++ },
++ {
++  "dex": 611,
++  "text": "Find it on Victory Road."
++ },
++ {
++  "dex": 612,
++  "evolve": "level",
++  "from": 611,
++  "level": 48
++ },
++ {
++  "dex": 613,
++  "text": "Find it on Route 7."
++ },
++ {
++  "dex": 614,
++  "text": "Find it in dark grass in\nDragonspiral Tower."
++ },
++ {
++  "dex": 615,
++  "text": "Find it in Twist Mountain."
++ },
++ {
++  "dex": 616,
++  "text": "Find it in Icirrus City."
++ },
++ {
++  "dex": 617,
++  "text": "Trade SHELMET for a KARRABLAST."
++ },
++ {
++  "dex": 618,
++  "text": "Find it in Icirrus City."
++ },
++ {
++  "dex": 619,
++  "text": "Find it in Dragonspiral Tower."
++ },
++ {
++  "dex": 620,
++  "text": "Find it in dark grass on\nRoute 14."
++ },
++ {
++  "dex": 621,
++  "text": "Find it in Dragonspiral Tower."
++ },
++ {
++  "dex": 622,
++  "text": "Find it in Dragonspiral Tower."
++ },
++ {
++  "dex": 623,
++  "evolve": "level",
++  "from": 622,
++  "level": 43
++ },
++ {
++  "dex": 624,
++  "text": "Find it on Route 9."
++ },
++ {
++  "dex": 625,
++  "text": "Find it in dark grass on\nRoute 11."
++ },
++ {
++  "dex": 626,
++  "text": "Find it on Route 10."
++ },
++ {
++  "dex": 627,
++  "text": "Find it on Route 10.",
++  "note": "White only"
++ },
++ {
++  "dex": 628,
++  "text": "Find it in dark grass on\nRoute 11.",
++  "note": "White only"
++ },
++ {
++  "dex": 629,
++  "text": "Find it on Route 10.",
++  "note": "Black only"
++ },
++ {
++  "dex": 630,
++  "text": "Find it in dark grass on\nRoute 11.",
++  "note": "Black only"
++ },
++ {
++  "dex": 631,
++  "text": "Find it on Victory Road."
++ },
++ {
++  "dex": 632,
++  "text": "Find it on Victory Road."
++ },
++ {
++  "dex": 633,
++  "text": "Find it on Victory Road."
++ },
++ {
++  "dex": 634,
++  "evolve": "level",
++  "from": 633,
++  "level": 50
++ },
++ {
++  "dex": 635,
++  "evolve": "level",
++  "from": 634,
++  "level": 64
++ },
++ {
++  "dex": 636,
++  "text": "Get its Egg from a man on Route 18."
++ },
++ {
++  "dex": 637,
++  "evolve": "level",
++  "from": 636,
++  "level": 59
++ },
++ {
++  "dex": 638,
++  "text": "You can meet it in\nMistralton Cave."
++ },
++ {
++  "dex": 639,
++  "text": "You can meet it on\nVictory Road."
++ },
++ {
++  "dex": 640,
++  "text": "You can meet it in\nPinwheel Forest."
++ },
++ {
++  "dex": 641,
++  "text": "It roams around Unova in\nPokémon Black.",
++  "note": "Black only"
++ },
++ {
++  "dex": 642,
++  "text": "It roams around Unova in\nPokémon White.",
++  "note": "White only"
++ },
++ {
++  "dex": 643,
++  "text": "You meet it in N's Castle in\nPokémon Black.",
++  "note": "Black only"
++ },
++ {
++  "dex": 644,
++  "text": "You meet it in N's Castle in\nPokémon White.",
++  "note": "White only"
++ },
++ {
++  "dex": 645,
++  "text": "Bring TORNADUS and THUNDURUS to\nthe Abundant Shrine."
++ },
++ {
++  "dex": 646,
++  "text": "You can meet it in\nGiant Chasm."
++ },
++ {
++  "dex": 647,
++  "unknown": true
++ },
++ {
++  "dex": 648,
++  "unknown": true
++ },
++ {
++  "dex": 649,
++  "unknown": true
++ }
++]
 diff --git a/Source/Android/app/src/main/python/ranchgen5/code_patch.py b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
 new file mode 100644
-index 0000000..8284de9
+index 0000000..4919aac
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
-@@ -0,0 +1,974 @@
+@@ -0,0 +1,982 @@
 +"""The Gen 5 changes to the game's program (main.dol): new species data, and the code that reads it."""
 +import csv
 +import json
@@ -8316,7 +9109,7 @@ index 0000000..8284de9
 +import struct
 +import unicodedata
 +
-+from . import gen5_text
++from . import gen5_hints, gen5_text
 +
 +HERE = pathlib.Path(__file__).resolve().parent
 +
@@ -9179,6 +9972,11 @@ index 0000000..8284de9
 +        tail.append(0)
 +    personal_va = OLD_ARENA_LO + table_size + len(tail)
 +    tail += build_personal(dol, gen5, pathlib.Path(api))
++    # Wanted Pokémon hints with rows for #494-649 (see gen5_hints)
++    while len(tail) % 0x20:
++        tail.append(0)
++    hints_va = OLD_ARENA_LO + table_size + len(tail)
++    tail += gen5_hints.build_table(dol.read(gen5_hints.HINTS_VA, gen5_hints.OLD_ROWS * gen5_hints.ROW))
 +    bad_move = [(e.species, e.form, BODY_TYPES[struct.unpack(">I", e.raw[0xC:0x10])[0]], e.raw[0x13])
 +                for e in entries if struct.unpack(">I", e.raw[0xC:0x10])[0] < len(BODY_TYPES)
 +                and e.raw[0x13] not in MOVEMENT_ALLOWED.get(BODY_TYPES[struct.unpack(">I", e.raw[0xC:0x10])[0]], (0,))]
@@ -9228,6 +10026,9 @@ index 0000000..8284de9
 +    for name, va, _, _, sites in SPECIES_LISTS:
 +        for lis_va, addi_va in sites:
 +            patch_lis_addi(dol, lis_va, addi_va, list_va[name], expect=va)
++
++    for lis_va, addi_va in gen5_hints.REFS:
++        patch_lis_addi(dol, lis_va, addi_va, hints_va, expect=gen5_hints.HINTS_VA)
 +
 +    # personal data: new table, form indices shifted past the Gen 5 species
 +    for lis_va, addi_va in PERSONAL_REFS:
@@ -12338,10 +13139,10 @@ index 0000000..67c6e3d
 \ No newline at end of file
 diff --git a/Source/Android/app/src/main/python/ranchgen5/gen5_text.py b/Source/Android/app/src/main/python/ranchgen5/gen5_text.py
 new file mode 100644
-index 0000000..eba334b
+index 0000000..9198175
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/gen5_text.py
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,120 @@
 +"""Gen 5 text for My Pokemon Ranch's English message archive (content 5, en_US/msg.arc).
 +
 +pokemon.bmg        species names, entry = species - 1. Gen 5 names go at 493-648; the Ranch's
@@ -12353,12 +13154,14 @@ index 0000000..eba334b
 +pokemonfarm.bmg    everything on the ranch                 -> event titles 604-608
 +tokusei.bmg        ability names (Gen 4 has 1-123)          -> Gen 5 abilities 124-164
 +wazaname.bmg       move names (Gen 4 has 1-467)             -> Gen 5 moves 468-559
++wanted.bmg         Wanted Pokémon hints (291 lines)         -> Unova hint lines (gen5_hints)
 +"""
 +import csv
 +import pathlib
 +import re
 +import textwrap
 +
++from . import gen5_hints
 +from .bmg import BMG
 +
 +# Group events: the original titles start at 0xE0 in pokemonfarm.bmg, the new ones go to its end.
@@ -12453,6 +13256,12 @@ index 0000000..eba334b
 +    for i in range(468, 560):
 +        b.append(u16(moves[i]))
 +    out["wazaname.bmg"] = b.build()
++
++    # Wanted Pokémon hints for Unova
++    b = BMG(files["wanted.bmg"]); assert b.count == gen5_hints.FIRST_NEW_LINE
++    for line in gen5_hints.new_lines():
++        b.append(u16(line))
++    out["wanted.bmg"] = b.build()
 +    return out
 diff --git a/Source/Android/app/src/main/python/ranchgen5/icons.py b/Source/Android/app/src/main/python/ranchgen5/icons.py
 new file mode 100644
@@ -21080,10 +21889,10 @@ index 0000000..f357277
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchWantedLink.cpp b/Source/Core/Core/Cheats/RanchWantedLink.cpp
 new file mode 100644
-index 0000000..84f2d32
+index 0000000..1ab6db3
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchWantedLink.cpp
-@@ -0,0 +1,583 @@
+@@ -0,0 +1,599 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchWantedLink.h"
@@ -21282,6 +22091,15 @@ index 0000000..84f2d32
 +  return (insn & 0xFFFF0000) == 0x28030000 && (insn & 0xFFFF) >= 649;
 +}
 +
++// The Wanted screen's hints (a table at 0x805374D0, rows 0-494) only cover #494-649 in Gen 5
++// games built since the builder added Unova hints and moved the table. In older builds, a Gen 5
++// Wanted Pokémon's hint page would read past the table, so the picks stay at #1-493 there.
++bool HasGen5Hints(const Ram& ram)
++{
++  constexpr u32 HINT_READER = 0x80357b70;  // lis r22, 0x8053 / ... / addi r22, r22, 0x74D0
++  return ram.Read(HINT_READER) != 0x3EC08053 || ram.Read(HINT_READER + 12) != 0x3AD674D0;
++}
++
 +u32 Branch(u32 from, u32 to, bool link)
 +{
 +  return 0x48000000 | ((to - from) & 0x03FFFFFC) | (link ? 1 : 0);
@@ -21390,6 +22208,13 @@ index 0000000..84f2d32
 +    if (!IsGen5Game(ram))
 +    {
 +      s_given_up = true;  // the Gen 4 game: nothing to do
++      return;
++    }
++    if (!HasGen5Hints(ram))
++    {
++      Log("Gen 5 Wanted: this Gen 5 build has no Unova hints yet; rebuild the Gen 5 game to let "
++          "Hayley pick #494-649");
++      s_given_up = true;
 +      return;
 +    }
 +    // The highest empty, 32-byte aligned run of low memory, away from the records' first area.
