@@ -9270,38 +9270,24 @@ index 0000000..f16b149
 +]
 diff --git a/Source/Android/app/src/main/python/ranchgen5/unova_map.py b/Source/Android/app/src/main/python/ranchgen5/unova_map.py
 new file mode 100644
-index 0000000..b2daf58
+index 0000000..bb3f92a
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/unova_map.py
-@@ -0,0 +1,263 @@
-+"""The Unova map for the Wanted Pokémon page: drawn here in the colours of the Sinnoh map it sits
-+beside (map.tpl, 216x168, 8-bit colour indices into a 48-colour palette), with the spots where
-+the page's marker goes for each Unova place.
+@@ -0,0 +1,332 @@
++"""The Unova map for the Wanted Pokémon page (216x168, like the Sinnoh map, map.tpl, beside it),
++with the spots where the page's marker goes for each Unova place.
 +
-+It is a simple drawing of the region's layout, not a copy of any game's map: land, sea, the routes
-+as roads, cities and towns as squares, and caves, forests and other places as small marks.
++It is a simple drawing of the region's layout, not a copy of any game's map, in its own colours:
++a cool sea, a snowy north, desert, marsh, forests and mountains, routes as roads, bridges, cities
++and towns as squares with a few landmarks (Castelia's towers, Nimbasa's Ferris wheel, Black City
++and White Forest, the League), towers, and other places as small marks.
 +"""
 +import struct
 +
 +import numpy as np
 +
 +W, H = 216, 168
-+
-+# Colour indices in map.tpl's palette, checked against the palette when the map is made.
-+SEA, SEA_MID, SEA_NEAR, FOAM = 0, 1, 2, 11
-+LAND, LAND_SHADE, LAND_EDGE, LAND_EDGE2 = 13, 8, 4, 7
-+FOREST, HILL, SAND = 9, 19, 20
-+ROAD, ROAD_EDGE = 40, 31
-+BRIDGE = 21
-+CITY, CITY_LIGHT, CITY_DARK = 24, 28, 17
-+SPOT, SPOT_LIGHT, SPOT_DARK = 6, 12, 3
-+COLOURS = {SEA: (24, 161, 189), SEA_MID: (49, 178, 205), SEA_NEAR: (65, 202, 222),
-+           FOAM: (148, 234, 246), LAND: (164, 218, 98), LAND_SHADE: (139, 202, 74),
-+           LAND_EDGE: (90, 145, 8), LAND_EDGE2: (115, 178, 49), FOREST: (148, 161, 32),
-+           HILL: (213, 194, 74), SAND: (222, 214, 164), ROAD: (255, 198, 82),
-+           ROAD_EDGE: (255, 174, 57), BRIDGE: (230, 226, 230), CITY: (246, 105, 106),
-+           CITY_LIGHT: (255, 161, 164), CITY_DARK: (197, 56, 57), SPOT: (115, 137, 255),
-+           SPOT_LIGHT: (164, 186, 246), SPOT_DARK: (74, 97, 213)}
++PALETTE_SIZE = 48           # map.tpl's palette; the Unova map uses the same layout with its own colours
 +
 +CITIES = {  # name: (x, y, size)
 +    "Nuvema Town": (40, 148, 9), "Accumula Town": (40, 124, 9), "Striaton City": (30, 96, 12),
@@ -9334,14 +9320,14 @@ index 0000000..b2daf58
 +    ("Marvelous Bridge", [(164, 106), (150, 96)], "bridge"),
 +    ("Route 16", [(150, 96), (136, 90), (124, 84)]),
 +]
-+SPOTS = {  # caves, forests and other places, with the ground drawn around them
-+    "Dreamyard": (20, 84, None), "Wellspring Cave": (52, 108, HILL), "Pinwheel Forest": (92, 104, FOREST),
-+    "Desert Resort": (110, 110, SAND), "Relic Castle": (104, 102, SAND), "Cold Storage": (60, 76, None),
-+    "Chargestone Cave": (78, 46, HILL), "Mistralton Cave": (42, 42, HILL), "Guidance Chamber": (42, 42, HILL),
-+    "Celestial Tower": (86, 16, None), "Twist Mountain": (98, 32, HILL), "Dragonspiral Tower": (118, 8, None),
-+    "Moor of Icirrus": (128, 40, None), "Victory Road": (188, 22, HILL), "Giant Chasm": (202, 66, HILL),
-+    "Abundant Shrine": (206, 90, None), "Lostlorn Forest": (140, 76, FOREST), "P2 Laboratory": (150, 154, None),
-+    "Liberty Garden": (130, 158, None),
++SPOTS = {  # caves, forests and other places
++    "Dreamyard": (20, 84), "Wellspring Cave": (52, 108), "Pinwheel Forest": (92, 104),
++    "Desert Resort": (110, 110), "Relic Castle": (104, 102), "Cold Storage": (60, 76),
++    "Chargestone Cave": (78, 46), "Mistralton Cave": (42, 42), "Guidance Chamber": (42, 42),
++    "Celestial Tower": (86, 16), "Twist Mountain": (98, 32), "Dragonspiral Tower": (118, 8),
++    "Moor of Icirrus": (128, 40), "Victory Road": (188, 22), "Giant Chasm": (202, 66),
++    "Abundant Shrine": (206, 90), "Lostlorn Forest": (140, 76), "P2 Laboratory": (150, 154),
++    "Liberty Garden": (130, 158),
 +}
 +# Ground that isn't next to a road: the far west, the southern islands and the east coast.
 +EXTRA_LAND = [((14, 70), (30, 60), 12), ((40, 14), (90, 10), 10), ((120, 14), (150, 14), 10),
@@ -9361,7 +9347,7 @@ index 0000000..b2daf58
 +    of a route's road."""
 +    spots = dict(WATER_SPOTS)
 +    spots.update({name: (x, y) for name, (x, y, _) in CITIES.items()})
-+    spots.update({name: (x, y) for name, (x, y, _) in SPOTS.items()})
++    spots.update(SPOTS)
 +    for road in ROADS:
 +        name, points = road[0], road[1]
 +        a, b = points[(len(points) - 1) // 2], points[len(points) // 2]
@@ -9377,74 +9363,157 @@ index 0000000..b2daf58
 +    return np.hypot(px - (ax + t * dx), py - (ay + t * dy))
 +
 +
-+def draw():
-+    """The map as a HxW array of colour indices."""
-+    py, px = np.mgrid[0:H, 0:W].astype(float)
-+    land_d = np.full((H, W), 1e9)
++def _land_distance(px, py):
++    d = np.full((H, W), 1e9)
 +    for road in ROADS:
 +        if len(road) == 2:
 +            for a, b in zip(road[1], road[1][1:]):
-+                land_d = np.minimum(land_d, _segment_distance(px, py, a, b) - 12)
++                d = np.minimum(d, _segment_distance(px, py, a, b) - 12)
 +    for x, y, _ in CITIES.values():
-+        land_d = np.minimum(land_d, np.hypot(px - x, py - y) - 12)
-+    for x, y, _ in SPOTS.values():
-+        land_d = np.minimum(land_d, np.hypot(px - x, py - y) - 9)
++        d = np.minimum(d, np.hypot(px - x, py - y) - 12)
++    for x, y in SPOTS.values():
++        d = np.minimum(d, np.hypot(px - x, py - y) - 9)
 +    for a, b, r in EXTRA_LAND:
-+        land_d = np.minimum(land_d, _segment_distance(px, py, a, b) - r)
++        d = np.minimum(d, _segment_distance(px, py, a, b) - r)
 +    for (x, y), r in SEA_CUTS:
-+        land_d = np.maximum(land_d, r - np.hypot(px - x, py - y))
++        d = np.maximum(d, r - np.hypot(px - x, py - y))
 +    # a slightly uneven coast
-+    land_d += 1.6 * np.sin(px * 0.45 + py * 0.2) * np.cos(py * 0.37 - px * 0.11)
++    return d + 1.6 * np.sin(px * 0.45 + py * 0.2) * np.cos(py * 0.37 - px * 0.11)
++
++
++def draw():
++    """The map as an HxWx3 array of colours."""
++    py, px = np.mgrid[0:H, 0:W].astype(float)
++    land_d = _land_distance(px, py)
 +    land = land_d <= 0
++    img = np.zeros((H, W, 3), np.uint8)
 +
-+    img = np.full((H, W), SEA, np.uint8)
-+    img[land_d < 16] = SEA_MID
-+    img[land_d < 7] = SEA_NEAR
-+    img[(land_d < 1.5) & ~land] = FOAM
-+    img[land] = LAND
++    def c(*rgb):
++        return np.array(rgb, np.uint8)
++
++    # sea: deep blue to teal near the coast, with a few wave lines
++    img[:] = c(22, 58, 110)
++    img[land_d < 18] = c(30, 92, 150)
++    img[land_d < 7] = c(52, 140, 186)
++    waves = ~land & (land_d > 9) & (np.sin(px * 0.9 + np.sin(py * 0.5) * 2) > 0.93) & (py.astype(int) % 6 == 0)
++    img[waves] = c(60, 110, 170)
++    img[(land_d < 1.5) & ~land] = c(170, 225, 240)
++
++    # land: grass, and a snowy north around Icirrus
 +    shade = land & (np.sin(px * 0.21) * np.cos(py * 0.17) + 0.4 * np.sin((px + py) * 0.33) > 0.55)
-+    img[shade] = LAND_SHADE
-+    img[land & (land_d > -2.2)] = LAND_EDGE2
-+    img[land & (land_d > -1.1)] = LAND_EDGE
++    img[land] = c(120, 186, 96)
++    img[shade] = c(96, 160, 78)
++    north = py + 6 * np.sin(px * 0.12) + 3 * np.sin(px * 0.47 + 1) + 2 * np.cos(py * 0.6) \
++        + 0.004 * (px - 128) ** 2
++    snow = land & (north < 46)
++    frost = land & ~snow & (north < 54)
++    img[snow] = c(222, 236, 246)
++    img[snow & shade] = c(196, 214, 232)
++    img[frost] = c(170, 206, 170)
++    img[land & (land_d > -2.2)] = c(70, 128, 70)
++    img[land & (land_d > -1.1)] = c(44, 92, 52)
 +
-+    for x, y, ground in SPOTS.values():
-+        if ground is not None:
-+            blob = (np.hypot((px - x) / 1.3, py - y) < 7) & land
-+            img[blob] = ground
++    def area(x, y, rx, ry, colour, dot=None, step=3):
++        inside = (((px - x) / rx) ** 2 + ((py - y) / ry) ** 2 < 1) & land
++        img[inside] = colour
++        if dot is not None:
++            img[inside & ((px.astype(int) + 2 * py.astype(int)) % step == 0) & (py.astype(int) % 2 == 0)] = dot
 +
-+    def line(points, width, colour, edge=None):
++    area(108, 108, 13, 10, c(232, 206, 140), c(206, 172, 104), 4)     # Desert Resort
++    for x, y in ((92, 104), (140, 76)):                                 # Pinwheel and Lostlorn Forests
++        area(x, y, 11, 8, c(56, 120, 60), c(34, 88, 44))
++    area(128, 40, 9, 6, c(90, 140, 130), c(60, 110, 120))              # Moor of Icirrus
++    area(98, 32, 8, 6, c(160, 170, 190), c(110, 120, 150))             # Twist Mountain
++    area(78, 46, 9, 7, c(130, 120, 110), c(90, 190, 240), 4)           # Chargestone Cave
++    area(188, 22, 10, 7, c(150, 120, 96), c(110, 86, 70))              # Victory Road
++    area(42, 42, 8, 6, c(150, 130, 100), c(110, 94, 72))               # Mistralton Cave
++    area(202, 66, 9, 7, c(150, 130, 100))                              # Giant Chasm
++    area(202, 66, 5, 4, c(60, 70, 64))
++
++    def line(points, width, colour, edge):
 +        d = np.full((H, W), 1e9)
 +        for a, b in zip(points, points[1:]):
 +            d = np.minimum(d, _segment_distance(px, py, a, b))
-+        if edge is not None:
-+            img[d <= width / 2 + 1] = edge
++        img[d <= width / 2 + 1] = edge
 +        img[d <= width / 2] = colour
++        return d
 +
 +    for road in ROADS:
-+        bridge = len(road) == 3
-+        line(road[1], 4, BRIDGE if bridge else ROAD, LAND_EDGE if bridge else ROAD_EDGE)
++        if len(road) == 3:      # bridges: white, with blue cables
++            d = line(road[1], 4, c(240, 244, 248), c(80, 96, 120))
++            img[(d <= 2) & ((px.astype(int) + py.astype(int)) % 4 == 0)] = c(70, 140, 220)
++        else:
++            line(road[1], 4, c(236, 222, 190), c(150, 132, 104))
 +
 +    for x, y, size in CITIES.values():
-+        h = size // 2
-+        x0, y0 = x - h, y - h
-+        img[y0:y0 + size, x0:x0 + size] = CITY_DARK
-+        img[y0:y0 + size - 1, x0:x0 + size - 1] = CITY_LIGHT
-+        img[y0 + 1:y0 + size - 1, x0 + 1:x0 + size - 1] = CITY
-+    for name, (x, y, _) in SPOTS.items():
-+        if name == "Guidance Chamber":
-+            continue        # inside Mistralton Cave
-+        img[y - 3:y + 3, x - 4:x + 4] = SPOT_DARK
-+        img[y - 3:y + 2, x - 4:x + 3] = SPOT_LIGHT
-+        img[y - 2:y + 2, x - 3:x + 3] = SPOT
++        x0, y0 = x - size // 2, y - size // 2
++        img[y0:y0 + size, x0:x0 + size] = c(255, 236, 220)
++        img[y0 + 1:y0 + size - 1, x0 + 1:x0 + size - 1] = c(176, 46, 44)
++        img[y0 + 1:y0 + size - 3, x0 + 1:x0 + size - 1] = c(236, 84, 70)
++
++    # landmarks
++    cx, cy = CITIES["Castelia City"][:2]
++    for dx, height in ((-5, 9), (-2, 12), (1, 8), (4, 11)):               # Castelia's towers
++        img[cy - height:cy, cx + dx:cx + dx + 2] = c(60, 70, 96)
++        img[cy - height, cx + dx:cx + dx + 2] = c(250, 220, 120)
++    nx, ny = CITIES["Nimbasa City"][0], CITIES["Nimbasa City"][1] - 8     # Nimbasa's Ferris wheel
++    gold = c(255, 230, 120)
++    img[np.abs(np.hypot(px - nx, py - ny) - 4) < 0.8] = gold
++    img[(np.abs(px - nx) < 0.6) & (np.abs(py - ny) < 4)] = gold
++    img[(np.abs(py - ny) < 0.6) & (np.abs(px - nx) < 4)] = gold
++    ox, oy = CITIES["Opelucid City"][:2]                                  # Opelucid's old town
++    img[oy - 4:oy + 4, ox - 6:ox] = c(120, 160, 210)
++    bx, by = CITIES["Black City"][:2]                                     # Black City / White Forest
++    img[by - 4:by + 4, bx - 4:bx] = c(40, 40, 48)
++    img[by - 4:by + 4, bx:bx + 4] = c(245, 245, 245)
++    lx, ly = CITIES["Pokémon League"][:2]
++    img[ly - 5:ly - 1, lx - 5:lx + 5] = c(250, 210, 90)
++
++    def tower(x, y, colour, tip):
++        img[y - 6:y + 3, x - 1:x + 2] = colour
++        img[y - 8:y - 6, x:x + 1] = tip
++        img[y + 2:y + 4, x - 3:x + 4] = colour
++    tower(86, 16, c(150, 120, 170), c(255, 240, 200))     # Celestial Tower
++    tower(118, 9, c(90, 130, 120), c(220, 240, 255))      # Dragonspiral Tower
++
++    for name, (x, y) in SPOTS.items():
++        if name in ("Guidance Chamber", "Celestial Tower", "Dragonspiral Tower", "Giant Chasm"):
++            continue
++        img[y - 3:y + 3, x - 4:x + 4] = c(255, 255, 255)
++        img[y - 2:y + 2, x - 3:x + 3] = c(52, 120, 220)
++        img[y - 2, x - 3:x + 3] = c(110, 170, 250)
 +    return img
 +
 +
-+def to_ci8(img):
++def rgb565(rgb):
++    r, g, b = (int(v) for v in rgb)
++    return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
++
++
++def to_palette(img):
++    """HxWx3 colours -> (PALETTE_SIZE RGB565 colours, HxW indices). Colours past the palette's size
++    take the nearest one that's kept, the rarest going first."""
++    codes = np.vectorize(lambda r, g, b: rgb565((r, g, b)))(img[..., 0], img[..., 1], img[..., 2])
++    values, counts = np.unique(codes, return_counts=True)
++    order = [int(v) for _, v in sorted(zip(-counts, values))]
++    kept = order[:PALETTE_SIZE]
++
++    def rgb(code):
++        return np.array([(code >> 11) << 3, ((code >> 5) & 63) << 2, (code & 31) << 3], float)
++
++    index_of = {v: i for i, v in enumerate(kept)}
++    for v in order[PALETTE_SIZE:]:
++        index_of[v] = min(range(len(kept)), key=lambda i: np.sum((rgb(kept[i]) - rgb(v)) ** 2))
++    indices = np.vectorize(index_of.get)(codes).astype(np.uint8)
++    return kept + [0] * (PALETTE_SIZE - len(kept)), indices
++
++
++def to_ci8(indices):
 +    """HxW indices -> the bytes of a CI8 texture (8x4 tiles)."""
 +    out = bytearray()
 +    for ty in range(0, H, 4):
 +        for tx in range(0, W, 8):
-+            out += img[ty:ty + 4, tx:tx + 8].astype(np.uint8).tobytes()
++            out += indices[ty:ty + 4, tx:tx + 8].astype(np.uint8).tobytes()
 +    return bytes(out)
 +
 +
@@ -9455,18 +9524,18 @@ index 0000000..b2daf58
 +
 +
 +def make_tpl(map_tpl: bytes) -> bytes:
-+    """map_unova.tpl: map.tpl with the Unova drawing in place of its picture, same palette."""
++    """map_unova.tpl: laid out like map.tpl, with the Unova drawing and its own palette."""
 +    h, w, fmt, offset = struct.unpack_from(">HHII", map_tpl, struct.unpack_from(">I", map_tpl, 12)[0])
-+    palette_offset = struct.unpack_from(">I", map_tpl, struct.unpack_from(">I", map_tpl, 16)[0] + 8)[0]
-+    if (w, h, fmt, offset) != (W, H, 9, TPL_IMAGE):
++    palette_header = struct.unpack_from(">I", map_tpl, 16)[0]
++    count, palette_format, palette_offset = struct.unpack_from(">H2xII", map_tpl, palette_header)
++    if (w, h, fmt, offset, count, palette_format) != (W, H, 9, TPL_IMAGE, PALETTE_SIZE, 1):
 +        raise RuntimeError("map.tpl isn't the 216x168 colour-index picture this was made for")
-+    for index, rgb in COLOURS.items():
-+        c = struct.unpack_from(">H", map_tpl, palette_offset + 2 * index)[0]
-+        got = ((c >> 11) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31)
-+        if got != rgb:
-+            raise RuntimeError(f"map.tpl colour {index} is {got}, expected {rgb}")
-+    image = to_ci8(draw())
-+    return map_tpl[:TPL_IMAGE] + image + map_tpl[TPL_IMAGE + len(image):]
++    palette, indices = to_palette(draw())
++    image = to_ci8(indices)
++    out = bytearray(map_tpl)
++    out[palette_offset:palette_offset + 2 * PALETTE_SIZE] = struct.pack(">%dH" % PALETTE_SIZE, *palette)
++    out[TPL_IMAGE:TPL_IMAGE + len(image)] = image
++    return bytes(out)
 +
 +
 +def _sections(d):
