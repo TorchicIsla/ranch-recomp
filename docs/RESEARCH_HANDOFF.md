@@ -2,7 +2,7 @@
 
 A living summary of the research on the My Pokémon Ranch recomp (repo `TorchicIsla/ranch-recomp`) and its Gen 5 expansion. Read this first, then go to `docs/TECHNICAL_NOTES.md` for addresses and full detail. Update this file when something changes.
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-20.
 
 Marks: **[V]** verified from the code, data or a build. **[G]** a guess from context. **[T]** needs a test on a device.
 
@@ -16,10 +16,11 @@ ranch-recomp runs My Pokémon Ranch (WiiWare, US, `WBME01`) on Android, mainly f
 |---|---|
 | Full technical notes (addresses, tables, layouts) | `docs/TECHNICAL_NOTES.md` |
 | Analysis scripts | Kept outside the repo, in the owner's project notes (`ranch-recomp-notes/tools/`); `dis2.py` is the reliable disassembler |
-| Test file for the Wanted link test | Kept outside the repo because it comes from a save (`ranch-recomp-notes/ds-link-test/ds_link.bin`, made from the owner's Platinum Reforged save) |
+| Test files for the Wanted link test | Kept outside the repo because they come from saves (`ranch-recomp-notes/ds-link-test/`, made from the owner's Platinum, HeartGold and Black saves) |
 | The repo's own notes | `README.md` and `ROADMAP.md` in the repo |
 | Gen 5 plan being checked | "My Pokémon Ranch — Generation 5 Expansion, Feature Design & Development Handoff" (uploaded by the owner) |
-| Seasons/holiday work | "Seasonal ranch themes: handoff" (uploaded by the owner), and `RanchHoliday.cpp` in the patch |
+| Seasons/holiday work | Branch `seasonal-themes`, and `RanchHoliday.cpp` in the patch. Mockups are in the owner's notes (`season-mockups/`, `holiday-mockups/`) |
+| Day-to-day project state | The owner's own project handoff (outside the repo). Where it and the repo differ, the repo wins. |
 
 Game files (WAD, saves, dumps) never go in the repo. The owner supplies them. [rule]
 
@@ -27,18 +28,19 @@ Game files (WAD, saves, dumps) never go in the repo. The owner supplies them. [r
 
 | Branch | State | What's left |
 |---|---|---|
-| `main` | Has this handoff and the technical notes in `docs/`. No code changes from this research. | — |
-| `walk-mode` | Pushed (d16baa3): fence-safe start, walk page made ahead of time, map drawn at the screen's refresh rate with smoothing. Walking worked on the Thor in an earlier build. Last build: run 50428412987 (b0b0f85, without the map change). | Merged into `main-merge` with the speed-ups. Try the walk page and the map on the Thor. |
-| `wanted-ds-link-test` | Pushed (commit c942236). The Android build passed (run 50389441919). | Not run on a device yet. See section 6. |
-| `transfer-speed` | Pushed (commit adb597e). Draws each word's lettering once and copies it, loads fonts and pictures at the same time, and reads the ranch save while the page opens. The Android build passed (run 50397928976). | Merged into `main-merge`. |
-| `bottom-screen-speed` | Local only (9dc20d8, on top of `transfer-speed`); a bundle is in the project files. Map made early, picture retry, panel follows the screen's frames. Not built on its own. | Merged into `main-merge`. |
-| `walk-tutorial` | Pushed (efb9d7b, on top of `walk-mode`). Shows how to walk the first time walk mode starts. Build passed (run 50432191160). | Merged into `main-merge`. |
-| `main-merge` | `main` plus `walk-mode`, `walk-tutorial`, `transfer-speed` and `bottom-screen-speed`. Only `map.js` and `BottomScreen.kt` overlapped, and both sides were kept. The patch applies to RecompCore cf8ceb8. Not built. | Push and build when the owner says so, then fast-forward `main`. |
-| `bottom-screen` | Old. Everything on it is already in `main`. | Can be deleted. |
+| `main` | At 126288c (2026-12-19). Has walk mode with its first-time tutorial, the faster transfer screen, the bottom-screen speed-ups, the 60 Hz map smoothing, the walk page made ahead of time, and the build cache. Build passed (run 50544913128, started by hand, since that commit has `[skip ci]`). | Try the newly merged parts on the Thor. |
+| `seasonal-themes` | 6ae0425, 3 commits past `main`. Settings, Ranch theme: Off, Auto, Holiday, Spring, Summer, Fall, Winter, Valentine's Day, New Year's. The map follows the theme. Build passed (run 50568296125). | Try on the Thor, then merge on the owner's word. |
+| `walk-play` | 6d3fad3, 3 commits past `main`. In walk mode, X plays (holds Wii Remote 2, the game's Look This Way shortcut) and Y picks up and puts down (the game's own Free Mode grab). Build passed (run 50549341724). | Try on the Thor, then merge on the owner's word. |
+| `wanted-ds-link-test` | 24b4e09, 12 commits past c942236 and 16 behind `main`. Debug test that feeds the Wanted list from a DS save; see section 6. Build passed (run 50556404566). | Owner runs test 13 and sends the log. Needs a source-tree merge (it overlaps walk mode in `RanchPanel.cpp`). |
+| `bottom-screen`, `main-merge`, `transfer-speed`, `walk-mode`, `walk-tutorial` | Fully in `main`. | Can be deleted, on the owner's word. |
 
-**Merging the branches.** All three feature branches start from `main` at 9286f60 and only change `patches/runtime-ranch-android.patch`. `walk-mode` and `wanted-ds-link-test` both change `RanchPanel.cpp` inside the patch, so whichever merges second conflicts and has to be fixed by hand (rebuild the patch from a RecompCore tree with both changes, rather than editing the patch file's conflict markers). `transfer-speed` merges cleanly with either. [V, checked by a trial merge]
+`seasonal-themes` and `walk-play` haven't been trial-merged with each other. Both change the second-screen pages, so check for overlap when the second one goes in.
 
-Repo rules the owner set: every commit and push uses the owner's identity (`TorchicIsla`), and nothing in the repo or its history mentions AI tools or providers. Ask before pushing. The Android build only starts by itself on `main`, so a branch build has to be started by hand (`workflow_dispatch`). A build takes about 25 minutes. [V]
+**Merging branches.** Every branch only changes `patches/runtime-ranch-android.patch`, so a plain git merge of two branches almost always conflicts in it. Merge the source trees instead: apply each branch's patch to RecompCore at the pinned commit, merge the trees, fix real conflicts in the source, and rebuild the patch. Never hand-edit conflict markers inside the patch file.
+
+**Building.** Pushes to `main` build by themselves, unless the commit message has `[skip ci]`. Any other branch needs a manual run (`workflow_dispatch`). With the ccache and Gradle caches added on 2026-12-19 (126288c), a cached build takes about 3 minutes. [V]
+
+Repo rules the owner set: every commit and push uses the owner's identity (`TorchicIsla`), and nothing in the repo or its history mentions AI tools or providers. Push and build only on the owner's word.
 
 ## 4. Big findings
 
@@ -89,22 +91,24 @@ Repo rules the owner set: every commit and push uses the owner's identity (`Torc
 | New group events (26) | Doable, larger work | New C++ class per event plus table rows. Gen 5 models come from the owner's Rumble Blast and Rumble World dumps. |
 | Gen 5 Hayley trades (20) | Doable | Table rows plus PK4 files in exchange.arc. Past 24 rows and past 32 finished trades needs code changes and flags. The fixed-request choice is open. |
 | Victini and Meloetta milestones | Doable | Need a count in the spare bytes or a recomp file. Stopping deposit/withdraw farming needs a recomp file. |
-| Seasons and themes | Being done on the recomp side | The holiday theme already works (`RanchHoliday.cpp`). Seasons were left out of this research at the owner's request. |
+| Seasons and themes | Being done on the recomp side | The holiday theme is on `main`. Spring, summer, fall, winter, Valentine's Day and New Year's are on `seasonal-themes`. Seasons were left out of this research at the owner's request. |
 | Event log, unlock notices | Doable | Event log needs one "seen" flag per event. Notices can use the existing level-up scene byte (+0x13). |
 
 ## 6. Wanted list link test (branch `wanted-ds-link-test`)
 
-- **What it does:** when `RanchDebug/ds_link.bin` exists in the app's user folder, pressing the DS icon makes the test answer the "press A" page. It writes the trainer and Pokédex records into the game's delivery service, marks the link finished, and logs the Wanted list to `RanchDebug/ds_link_log.txt` for two minutes. The file is then renamed so the test runs once. Steps are in the README on the branch.
-- **`tools/make_ds_link.py`** (on that branch) builds the file from a Diamond, Pearl, Platinum, HeartGold or SoulSilver save. It checks the Pokédex marker and stops if it isn't found.
-- **A file is ready** in the owner's project notes (`ds-link-test/`): Platinum layout, 0 badges, 10 caught, 16 seen.
-- **The questions it answers:** whether Wanted Pokémon get added when no Pokémon arrive in the link, and whether the guessed trainer-record layout (name, ID, gender, badges at +26, version at +28, flags at +29) is right. [T]
-- **If it works:** the real feature is to have the transfer save these two records and replay the link in game.
+- **What it does now:** when `RanchDebug/ds_link.bin` is in the app's user folder, the test skips the DS link scene and hands the save's trainer and Pokédex records straight to the Wanted step (0x802e1254), as a real link would. It logs the Wanted list to `RanchDebug/ds_link_log.txt` for two minutes, then renames the file to `ds_link.bin.used` so it runs once. Steps are in the README on the branch.
+- **`tools/make_ds_link.py`** (on that branch) builds the file from a Diamond, Pearl, Platinum, HeartGold or SoulSilver save. `--version`, `--flags` and `--pokedex-byte` change the three values that aren't known yet. The ranch must already hold Pokémon from that save's trainer.
+- **Found so far** (from the owner's earlier runs):
+  - The game reads the HeartGold Pokédex, and Hayley says the seen and caught counts. [V on device]
+  - The Wanted step needs the trainer's Mii flag set (trainer entry +8, bit 0x2). The app's transfer doesn't set it today. [V on device]
+  - The step still reads the Pokédex byte at +312 as "don't add Wanted Pokémon", even though the file holds 0 there, so the game seems to read another copy. Test 13 (24b4e09) logs right at that check. [T]
+- **If it works:** the real feature is to have the transfer save the trainer and Pokédex records, set the trainer's Mii flag the way the game does after a Mii is chosen, and replay the link in game.
 
 ## 7. Open questions
 
 1. **Fixed requests or Wanted-style requests** for the Gen 5 trades. (The owner decides.)
-2. **The Wanted test result** (needs the owner to run it).
-3. **What two trainer flags mean** (+29 bits 0x20 and 0x40, probably National Pokédex and Elite Four), and the Pokédex record's byte at +312. [G]
+2. **The Wanted test result** (test 13 needs the owner to run it).
+3. **What two trainer flags mean** (+29 bits 0x20 and 0x40, probably National Pokédex and Elite Four), and which copy of the Pokédex byte at +312 the Wanted step reads (test 13). [G]
 4. **How species are picked for the Wanted list** (the weighting in 0x802e36f0). [G]
 5. **The exact rule for placing Pokémon** on the ranch. [G]
 6. **Most save fields** in the ranch block beyond those listed in TECHNICAL_NOTES. [G]
@@ -112,18 +116,18 @@ Repo rules the owner set: every commit and push uses the owner's identity (`Torc
 
 ## 8. What the owner still needs to supply
 
-- **Results:** a run of the Wanted test on the Thor, with `ds_link_log.txt` and whether Hayley's scene played.
-- **A walk-mode try-out** on the Thor.
-- **A transfer-speed try-out** on the Thor, once its build passes.
+- **Test 13** of the Wanted test, with `ds_link_log.txt`.
+- **Thor try-outs:** `walk-play` (run 50549341724), `seasonal-themes` (run 50568296125), and the parts newly merged into `main` (walk tutorial, map smoothing, faster transfer screen).
 - **A runtime log during a group event** and **saves from before and after a level-up**, to confirm the guesses in TECHNICAL_NOTES.
-- **The choice of request style** for Gen 5 trades.
+- **The choice of request style** for Gen 5 trades (suggested: decide after the Wanted test).
+- **Word to merge** `seasonal-themes` and `walk-play`, and to delete the old branches.
 
 ### Suggested order of work
-1. Run the Wanted test: Hayley's trades depend on the Wanted list.
-2. Try walk-mode: already built.
-3. Try transfer-speed once its build passes.
-4. Combine the three branches (see "Merging the branches" in section 3), after they work on the Thor.
-5. Choose the Gen 5 trade request style, then start the Gen 5 trades.
+1. Turn the Wanted test into the real feature, then merge it into `main` with a source-tree merge.
+2. Check that Hayley's trades work once the Wanted list fills.
+3. Merge `walk-play` and `seasonal-themes` once they work on the Thor.
+4. Try the Gen 5 group events in game.
+5. Choose the Gen 5 trade request style, then start the Gen 5 expansion work.
 
 ## 9. Working tips
 
