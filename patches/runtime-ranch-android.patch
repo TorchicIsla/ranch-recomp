@@ -1737,10 +1737,10 @@ index 0000000..bb90c69
 +});
 diff --git a/Source/Android/app/src/main/assets/transfer/ranch_core.js b/Source/Android/app/src/main/assets/transfer/ranch_core.js
 new file mode 100644
-index 0000000..3d6c143
+index 0000000..e81746f
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/ranch_core.js
-@@ -0,0 +1,645 @@
+@@ -0,0 +1,658 @@
 +/* Gen 4 (Diamond/Pearl, Platinum, HeartGold/SoulSilver) and Gen 5 (Black/White, Black 2/White 2)
 + * <-> My Pokemon Ranch transfer logic.
 + *
@@ -2286,11 +2286,15 @@ index 0000000..3d6c143
 +  // Gen 4 save's Pokedex block). Hayley picks Wanted Pokemon from them. The app's game reads them
 +  // from Ranch/ds_link.bin the next time the DS page opens (RanchWantedLink.cpp).
 +  const DEX_MAGIC = [0xFE, 0xCA, 0xEF, 0xBE];
-+  const LINK_TRAINER = 32, LINK_POKEDEX = 316;
++  // After the two records, which Gen 5 Pokemon (#494-649) the trainer has caught, then seen, one bit
++  // each from #494, for the Gen 5 game's longer Wanted list. Gen 4 saves leave them empty.
++  const LINK_TRAINER = 32, LINK_POKEDEX = 316, LINK_GEN5_BITS = 20;
++  const LINK_SIZE = LINK_TRAINER + LINK_POKEDEX + 2 * LINK_GEN5_BITS;
 +  const hasDexMagic = (d, o) => DEX_MAGIC.every((v, i) => d[o + i] === v);
-+  /** The two records for `ds`, as one 348-byte array, or null if its Pokedex isn't found. */
++  /** The two records and the Gen 5 bits for `ds`, as one 388-byte array, or null if its Pokedex
++   *  isn't found. */
 +  function wantedLink(ds) {
-+    const out = new Uint8Array(LINK_TRAINER + LINK_POKEDEX);
++    const out = new Uint8Array(LINK_SIZE);
 +    const d = ds.d;
 +    if (ds.gen === 4) {
 +      const t = ds.g0 + ds.L.trainer, x = ds.g0 + ds.L.dex;
@@ -2323,6 +2327,15 @@ index 0000000..3d6c143
 +    for (let r = 1; r <= 4; r++) copyBits(x + 8 + r * 0x54, dex + 68);  // seen, any gender or colour
 +    copyBits(x + 8, dex + 68);
 +    out[dex + 312] = 0xFF;                                        // must be set, or Hayley adds nothing (0x802e1ad8)
++    const caught5 = LINK_TRAINER + LINK_POKEDEX, seen5 = caught5 + LINK_GEN5_BITS;
++    const copyGen5 = (from, to) => {
++      for (let s = 494; s <= 649; s++) {
++        const i = s - 1, j = s - 494;
++        if (d[from + (i >> 3)] & (1 << (i & 7))) out[to + (j >> 3)] |= 1 << (j & 7);
++      }
++    };
++    copyGen5(x + 8, caught5);
++    for (let r = 0; r <= 4; r++) copyGen5(x + 8 + r * 0x54, seen5);  // seen also covers caught
 +    return out;
 +  }
 +  /** Gets the Ranch ready for Hayley's Wanted step with `ds`'s trainer. Returns the records to
@@ -21067,10 +21080,10 @@ index 0000000..f357277
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchWantedLink.cpp b/Source/Core/Core/Cheats/RanchWantedLink.cpp
 new file mode 100644
-index 0000000..28b46d8
+index 0000000..84f2d32
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchWantedLink.cpp
-@@ -0,0 +1,328 @@
+@@ -0,0 +1,583 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchWantedLink.h"
@@ -21128,12 +21141,20 @@ index 0000000..28b46d8
 +constexpr u32 FLAG_HAS_MII = 2;
 +constexpr size_t TRAINER_SIZE = 32;
 +constexpr size_t POKEDEX_SIZE = 316;
-+// Room for both records, a byte the routine sets once it has run and the entry's address, in low
-+// memory that the game leaves empty. The first area that is all zeros is used.
-+constexpr u32 AREA_SIZE = 0x180;
++// The file can also carry which Gen 5 Pokémon (#494-649) the trainer has caught and seen, one bit
++// each, for the Gen 5 game (see the Gen 5 part below).
++constexpr size_t GEN5_BITS_SIZE = 20;
++constexpr size_t FILE_SIZE = TRAINER_SIZE + POKEDEX_SIZE + 2 * GEN5_BITS_SIZE;
++// Room for both records, a byte the routine sets once it has run, the entry's address and the
++// Gen 5 bits, in low memory that the game leaves empty. The first area that is all zeros is used.
++constexpr u32 AREA_SIZE = 0x1A0;
 +constexpr u32 AREA_MARKER = 0x160;
 +constexpr u32 AREA_ENTRY = 0x168;
++constexpr u32 AREA_GEN5_CAUGHT = 0x170;  // the Pokédex record + 0x150
++constexpr u32 AREA_GEN5_SEEN = 0x184;    // the Pokédex record + 0x164
 +constexpr std::array<u32, 3> AREAS = {0x80001800, 0x80002000, 0x80002800};
++constexpr u32 LOW_START = 0x80001800;
++constexpr u32 LOW_END = 0x80003000;
 +constexpr int LOOK_FIELDS = 120;
 +// How long the records are kept as they were, after the game has taken them.
 +constexpr int KEEP_FIELDS = 36000;
@@ -21150,6 +21171,7 @@ index 0000000..28b46d8
 +int s_field = 0;
 +u32 s_area = 0;
 +std::vector<u8> s_records;
++std::vector<u8> s_gen5_bits;
 +std::vector<u8> s_original;
 +
 +class Ram
@@ -21205,6 +21227,229 @@ index 0000000..28b46d8
 +  if (file)
 +    file.WriteString(line + "\n");
 +}
++
++bool IsEmpty(const Ram& ram, u32 address, u32 size)
++{
++  const u8* data = ram.Get(address, size);
++  return data && std::all_of(data, data + size, [](u8 b) { return b == 0; });
++}
++
++void Invalidate(Core::System& system, u32 address, u32 size);
++
++// Gen 5: in the Gen 5 game (built by the app's Gen 5 builder, which raises the species cap to 649),
++// Hayley's Wanted picks still stop at #493. Her pick (0x802e36f0) walks species 1-493 and reads a
++// 5-byte row per species from the table at 0x8052E368: +0 the progress needed (-1 never, 11 only
++// as a last resort), +1 picked less often, +2 kept out of the random fallback, +3 needed when the
++// trainer has linked before, +4 the version it's exclusive to. The caller (0x802e1254) builds the
++// set of species the trainer has caught (1-493) and a weight list of 494 entries. While the game
++// runs, a copy of the table with rows for #494-649 goes into empty low memory, the reads point at
++// it, the loops run to 649, and two small routines answer "caught?" and "seen?" for #494-649 from
++// bits kept just after the Pokédex record. The game's own code isn't changed on disk.
++namespace Gen5
++{
++constexpr u32 CAP_INSN = 0x80173F98;     // cmplwi r3, cap (496 in the original game)
++constexpr u32 OLD_TABLE = 0x8052E368;
++constexpr u32 ROW = 5;
++constexpr u32 OLD_ROWS = 494;
++constexpr u32 NEW_ROWS = 650;
++constexpr u32 CAUGHT = 0x80313dc8;      // (Pokédex record, species) -> caught, 1-493
++constexpr u32 SEEN = 0x80313e34;        // (Pokédex record, species) -> seen, 1-493
++constexpr u32 ROUTINE_WORDS = 15;
++constexpr u32 TABLE_OFFSET = 2 * ROUTINE_WORDS * 4 + 8;  // 0x80, 32-byte aligned below
++constexpr u32 BLOCK_SIZE = (TABLE_OFFSET + NEW_ROWS * ROW + 0x3F) & ~0x1Fu;
++
++struct Site
++{
++  u32 address;
++  u32 original;
++  u32 patched;
++};
++
++u32 s_block = 0;
++bool s_given_up = false;
++int s_field = 0;
++std::vector<u8> s_block_bytes;
++std::vector<Site> s_sites;
++
++bool Overlaps(u32 address, u32 size)
++{
++  return s_block != 0 && address < s_block + BLOCK_SIZE && s_block < address + size;
++}
++
++bool IsGen5Game(const Ram& ram)
++{
++  const u32 insn = ram.Read(CAP_INSN);
++  return (insn & 0xFFFF0000) == 0x28030000 && (insn & 0xFFFF) >= 649;
++}
++
++u32 Branch(u32 from, u32 to, bool link)
++{
++  return 0x48000000 | ((to - from) & 0x03FFFFFC) | (link ? 1 : 0);
++}
++
++// Same answer as the game's own function for 1-493; for 494-649, the bit at `offset` from the
++// Pokédex record (r3), bit (species - 494).
++std::array<u32, ROUTINE_WORDS> MakeBitRoutine(u32 at, u32 original, u32 offset)
++{
++  return {
++      0x280401ED,                           // cmplwi r4, 493
++      0x41810008,                           // bgt +8
++      Branch(at + 8, original, false),      // b original
++      0x28040289,                           // cmplwi r4, 649
++      0x4081000C,                           // ble +12
++      0x38600000,                           // li r3, 0
++      0x4E800020,                           // blr
++      0x38A4FE12,                           // addi r5, r4, -494
++      0x54A6E8FE,                           // srwi r6, r5, 3
++      0x7CC61A14,                           // add r6, r6, r3
++      0x88060000 | offset,                  // lbz r0, offset(r6)
++      0x54A5077E,                           // clrlwi r5, r5, 29
++      0x7C002C30,                           // srw r0, r0, r5
++      0x540307FE,                           // clrlwi r3, r0, 31
++      0x4E800020,                           // blr
++  };
++}
++
++// Rows for #494-649: Victini, Keldeo, Meloetta and Genesect were event-only, so never; starters
++// and legendaries only as a last resort, like their Gen 1-4 rows; the rest whenever the trainer's
++// progress is 10 (a Gen 5 save counts as past the main story) and at the usual weight.
++std::array<u8, ROW> NewRow(u32 species)
++{
++  if (species == 494 || species >= 647)
++    return {0xFF, 0, 0, 0, 0};
++  if ((species >= 495 && species <= 503) || (species >= 638 && species <= 646))
++    return {11, 0, 1, 0, 0};
++  return {10, 0, 0, 0, 0};
++}
++
++u32 Lis(u32 reg, u32 value)
++{
++  return 0x3C000000 | (reg << 21) | ((value + 0x8000) >> 16);
++}
++u32 Addi(u32 reg, u32 from, u32 value)
++{
++  return 0x38000000 | (reg << 21) | (from << 16) | (value & 0xFFFF);
++}
++
++bool Build(const Ram& ram, u32 block)
++{
++  const u8* old_table = ram.Get(OLD_TABLE, OLD_ROWS * ROW);
++  if (!old_table)
++    return false;
++  const u32 caught_routine = block;
++  const u32 seen_routine = block + ROUTINE_WORDS * 4;
++  const u32 table = (block + TABLE_OFFSET + 0x1F) & ~0x1Fu;
++
++  s_block_bytes.assign(BLOCK_SIZE, 0);
++  auto put = [](u32 offset, u32 value) {
++    const u32 swapped = Common::swap32(value);
++    std::memcpy(s_block_bytes.data() + offset, &swapped, 4);
++  };
++  const auto caught = MakeBitRoutine(caught_routine, CAUGHT, AREA_GEN5_CAUGHT - TRAINER_SIZE);
++  const auto seen = MakeBitRoutine(seen_routine, SEEN, AREA_GEN5_SEEN - TRAINER_SIZE);
++  for (u32 i = 0; i < ROUTINE_WORDS; ++i)
++  {
++    put(i * 4, caught[i]);
++    put(seen_routine - block + i * 4, seen[i]);
++  }
++  u8* rows = s_block_bytes.data() + (table - block);
++  std::memcpy(rows, old_table, OLD_ROWS * ROW);
++  for (u32 species = OLD_ROWS; species < NEW_ROWS; ++species)
++  {
++    const auto row = NewRow(species);
++    std::memcpy(rows + species * ROW, row.data(), ROW);
++  }
++
++  s_sites = {
++      // Hayley's pick, 0x802e36f0
++      {0x802e3708, 0x3C608053, Lis(3, table)},          // lis r3, table@ha
++      {0x802e3734, 0x3B83E368, Addi(28, 3, table)},      // addi r28, r3, table@l
++      {0x802e3918, Branch(0x802e3918, SEEN, true), Branch(0x802e3918, seen_routine, true)},
++      {0x802e3950, 0x281601ED, 0x28160289},              // cmplwi r22, 493 -> 649
++      {0x802e39ec, 0x3E208053, Lis(17, table)},          // fallback: lis r17, table@ha
++      {0x802e39f4, 0x3A31E368, Addi(17, 17, table)},     // addi r17, r17, table@l
++      {0x802e3a00, 0x388001ED, 0x38800289},              // random species 1-493 -> 1-649
++      // The Wanted step, 0x802e1254
++      {0x802e1c38, Branch(0x802e1c38, CAUGHT, true), Branch(0x802e1c38, caught_routine, true)},
++      {0x802e1c60, 0x280001ED, 0x28000289},              // caught set: 1-493 -> 1-649
++      {0x802e1cbc, 0x388001EE, 0x3880028A},              // weights: 494 -> 650
++      {0x802e1d54, 0x280001ED, 0x28000289},              // weighted choice: 1-493 -> 1-649
++      // Another reader of the table that looks at the Wanted list's species
++      {0x800f173c, 0x3FA08053, Lis(29, table)},
++      {0x800f1740, 0x3BBDE368, Addi(29, 29, table)},
++  };
++  return true;
++}
++
++void Install(Core::System& system, const Ram& ram)
++{
++  if (s_given_up)
++    return;
++  if (s_block == 0)
++  {
++    if (!IsGen5Game(ram))
++    {
++      s_given_up = true;  // the Gen 4 game: nothing to do
++      return;
++    }
++    // The highest empty, 32-byte aligned run of low memory, away from the records' first area.
++    u32 found = 0;
++    for (u32 start = (LOW_END - BLOCK_SIZE) & ~0x1Fu; start >= LOW_START + AREA_SIZE; start -= 0x20)
++    {
++      if (IsEmpty(ram, start, BLOCK_SIZE))
++      {
++        found = start;
++        break;
++      }
++    }
++    if (found == 0 || !Build(ram, found))
++    {
++      Log("Gen 5 Wanted: no empty low memory for the longer table; Hayley stays with #1-493");
++      s_given_up = true;
++      return;
++    }
++    for (const Site& site : s_sites)
++    {
++      const u32 now = ram.Read(site.address);
++      if (now != site.original && now != site.patched)
++      {
++        Log(fmt::format("Gen 5 Wanted: unexpected code at {:08x} ({:08x}); left as it is",
++                        site.address, now));
++        s_given_up = true;
++        s_sites.clear();
++        return;
++      }
++    }
++    s_block = found;
++    Log(fmt::format("Gen 5 Wanted: Hayley can pick #494-649 (table and routines at {:08x})",
++                    s_block));
++  }
++
++  // Put back whatever isn't as it should be (the first time, all of it).
++  const u8* now = ram.Get(s_block, BLOCK_SIZE);
++  if (now && !std::equal(s_block_bytes.begin(), s_block_bytes.end(), now))
++  {
++    ram.WriteBytes(s_block, s_block_bytes);
++    Invalidate(system, s_block, BLOCK_SIZE);
++  }
++  for (const Site& site : s_sites)
++  {
++    if (ram.Read(site.address) == site.patched)
++      continue;
++    ram.Write(site.address, site.patched);
++    Invalidate(system, site.address, 4);
++  }
++}
++
++void Reset()
++{
++  s_block = 0;
++  s_given_up = false;
++  s_field = 0;
++  s_block_bytes.clear();
++  s_sites.clear();
++}
++}  // namespace Gen5
 +
 +// The routine: r4 = entry slot, r5 = trainer slot, r6 = Pokédex slot, r7 = the area.
 +std::array<u32, 15> MakeRoutine(u32 area)
@@ -21283,10 +21528,10 @@ index 0000000..28b46d8
 +  std::string bytes;
 +  if (!File::ReadFileToString(GetPath("ds_link.bin"), bytes))
 +    return;
-+  if (bytes.size() != TRAINER_SIZE + POKEDEX_SIZE)
++  // Files from before the Gen 5 bits were added have only the two records.
++  if (bytes.size() != TRAINER_SIZE + POKEDEX_SIZE && bytes.size() != FILE_SIZE)
 +  {
-+    Finish(fmt::format("ds_link.bin is {} bytes, expected {}; removed", bytes.size(),
-+                       TRAINER_SIZE + POKEDEX_SIZE));
++    Finish(fmt::format("ds_link.bin is {} bytes, expected {}; removed", bytes.size(), FILE_SIZE));
 +    return;
 +  }
 +  if (ram.Read(DS_SCENE) != DS_SCENE_FIRST_WORD)
@@ -21305,12 +21550,10 @@ index 0000000..28b46d8
 +  s_area = 0;
 +  for (u32 area : AREAS)
 +  {
-+    const u8* area_data = ram.Get(area, AREA_SIZE);
-+    if (area_data && std::all_of(area_data, area_data + AREA_SIZE, [](u8 b) { return b == 0; }))
-+    {
-+      s_area = area;
-+      break;
-+    }
++    if (!IsEmpty(ram, area, AREA_SIZE) || Gen5::Overlaps(area, AREA_SIZE))
++      continue;
++    s_area = area;
++    break;
 +  }
 +  if (s_area == 0)
 +  {
@@ -21324,9 +21567,15 @@ index 0000000..28b46d8
 +  if ((flags & FLAG_HAS_MII) == 0)
 +    ram.Write(entry + ENTRY_FLAGS, flags | FLAG_HAS_MII);
 +
-+  s_records.assign(data.begin(), data.end());
++  const size_t records_size = TRAINER_SIZE + POKEDEX_SIZE;
++  s_records.assign(data.begin(), data.begin() + records_size);
++  s_gen5_bits.assign(2 * GEN5_BITS_SIZE, 0);
++  if (data.size() == FILE_SIZE)
++    std::copy(data.begin() + records_size, data.end(), s_gen5_bits.begin());
 +  ram.WriteBytes(s_area, s_records);
 +  ram.Write(s_area + AREA_ENTRY, entry);
++  ram.WriteBytes(s_area + AREA_GEN5_CAUGHT, std::span(s_gen5_bits).first(GEN5_BITS_SIZE));
++  ram.WriteBytes(s_area + AREA_GEN5_SEEN, std::span(s_gen5_bits).last(GEN5_BITS_SIZE));
 +  const std::array<u32, 15> routine = MakeRoutine(s_area);
 +  const u32 size = static_cast<u32>(routine.size() * sizeof(u32));
 +  const u8* original = ram.Get(DS_SCENE, size);
@@ -21340,11 +21589,21 @@ index 0000000..28b46d8
 +}
 +
 +// Puts the records back if something wrote over them while the game may still read them.
++void KeepBytes(const Ram& ram, u32 address, std::span<const u8> bytes)
++{
++  const u8* now = ram.Get(address, static_cast<u32>(bytes.size()));
++  if (now && !std::equal(bytes.begin(), bytes.end(), now))
++    ram.WriteBytes(address, bytes);
++}
++
 +void KeepRecords(const Ram& ram)
 +{
-+  const u8* now = ram.Get(s_area, static_cast<u32>(s_records.size()));
-+  if (now && !std::equal(s_records.begin(), s_records.end(), now))
-+    ram.WriteBytes(s_area, s_records);
++  KeepBytes(ram, s_area, s_records);
++  if (s_gen5_bits.size() == 2 * GEN5_BITS_SIZE)
++  {
++    KeepBytes(ram, s_area + AREA_GEN5_CAUGHT, std::span(s_gen5_bits).first(GEN5_BITS_SIZE));
++    KeepBytes(ram, s_area + AREA_GEN5_SEEN, std::span(s_gen5_bits).last(GEN5_BITS_SIZE));
++  }
 +}
 +}  // namespace
 +
@@ -21352,6 +21611,13 @@ index 0000000..28b46d8
 +{
 +  Core::System& system = guard.GetSystem();
 +  const Ram ram(system.GetMemory());
++  // The Gen 5 picks are set up once the ranch is up, then checked now and then in case the game
++  // wrote over them.
++  if (is_game_ready && Gen5::s_field-- <= 0)
++  {
++    Gen5::s_field = 300;
++    Gen5::Install(system, ram);
++  }
 +  switch (s_step)
 +  {
 +  case Step::Idle:
@@ -21396,7 +21662,9 @@ index 0000000..28b46d8
 +  s_field = 0;
 +  s_area = 0;
 +  s_records.clear();
++  s_gen5_bits.clear();
 +  s_original.clear();
++  Gen5::Reset();
 +}
 +}  // namespace RanchWantedLink
 diff --git a/Source/Core/Core/Cheats/RanchWantedLink.h b/Source/Core/Core/Cheats/RanchWantedLink.h
