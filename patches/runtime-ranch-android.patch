@@ -18344,10 +18344,10 @@ index 128301d..aa73aef 100644
    Gecko::Shutdown();
 diff --git a/Source/Core/Core/Cheats/RanchHoliday.cpp b/Source/Core/Core/Cheats/RanchHoliday.cpp
 new file mode 100644
-index 0000000..45ca5eb
+index 0000000..b1a3d68
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchHoliday.cpp
-@@ -0,0 +1,3246 @@
+@@ -0,0 +1,3607 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchHoliday.h"
@@ -18465,6 +18465,10 @@ index 0000000..45ca5eb
 +{
 +public:
 +  const std::vector<Triangle>& GetTriangles() const { return m_triangles; }
++  // Lights: drawn at full brightness, day and night, without the game's lighting.
++  const std::vector<Triangle>& GetGlowingTriangles() const { return m_glowing_triangles; }
++  // What's added from now on glows, or doesn't.
++  void SetGlowing(bool is_glowing) { m_is_glowing = is_glowing; }
 +
 +  // The normal also says which side is the front.
 +  void AddTriangle(Vec a, Vec b, Vec c, std::array<Color, 3> colors, const Vec& normal)
@@ -18478,7 +18482,7 @@ index 0000000..45ca5eb
 +      std::swap(colors[1], colors[2]);
 +    }
 +    const Vec n = Normalize(normal);
-+    m_triangles.push_back({{a, b, c}, {n, n, n}, colors});
++    (m_is_glowing ? m_glowing_triangles : m_triangles).push_back({{a, b, c}, {n, n, n}, colors});
 +  }
 +
 +  // Lit smoothly: each corner has its own normal, and together they say which side is the front.
@@ -18493,8 +18497,8 @@ index 0000000..45ca5eb
 +      std::swap(colors[1], colors[2]);
 +      std::swap(normals[1], normals[2]);
 +    }
-+    m_triangles.push_back(
-+        {{a, b, c}, {Normalize(normals[0]), Normalize(normals[1]), Normalize(normals[2])}, colors});
++    (m_is_glowing ? m_glowing_triangles : m_triangles)
++        .push_back({{a, b, c}, {Normalize(normals[0]), Normalize(normals[1]), Normalize(normals[2])}, colors});
 +  }
 +
 +  // A round shape, lit smoothly. Top is the colour at the very top, so it gets lighter upwards the
@@ -18734,6 +18738,8 @@ index 0000000..45ca5eb
 +
 +private:
 +  std::vector<Triangle> m_triangles;
++  std::vector<Triangle> m_glowing_triangles;
++  bool m_is_glowing = false;
 +};
 +
 +// Without festive, only the snow and the icicles: no lights or wreaths.
@@ -18771,7 +18777,9 @@ index 0000000..45ca5eb
 +    for (int k = 0; k < bulbs; ++k)
 +    {
 +      const Vec p = Mix(a, b, static_cast<float>(k) / bulbs);
++      shape->SetGlowing(true);
 +      shape->AddGem({p.x * 0.97f, p.y - 0.3f, -86.66f}, 0.13f, BULBS[bulb++ % BULBS.size()]);
++      shape->SetGlowing(false);
 +    }
 +  }
 +  for (const Vec& end : {ROOF.front(), ROOF.back()})
@@ -18818,7 +18826,9 @@ index 0000000..45ca5eb
 +    {
 +      const float up = i % 2 ? 0.1f : 0.27f;
 +      const Vec out = Shape::OnCircle(i, bulbs, layer.turn * 2) * (layer.radius * (1 - up) + 0.07f);
++      shape->SetGlowing(true);
 +      shape->AddGem(bottom + out + Vec{0, height * up, 0}, 0.15f, BULBS[i % BULBS.size()]);
++      shape->SetGlowing(false);
 +    }
 +  }
 +
@@ -18829,6 +18839,7 @@ index 0000000..45ca5eb
 +    const float reach = i % 2 ? 0.23f : 0.55f;
 +    return star + Vec{reach * std::sin(PI * i / 5), reach * std::cos(PI * i / 5), 0};
 +  };
++  shape->SetGlowing(true);
 +  for (const float side : {1.0f, -1.0f})
 +  {
 +    for (int i = 0; i < 10; ++i)
@@ -18837,6 +18848,7 @@ index 0000000..45ca5eb
 +                         i % 2 ? Color{255, 214, 60} : Color{255, 188, 30}, {0, 0, side});
 +    }
 +  }
++  shape->SetGlowing(false);
 +
 +  struct Present
 +  {
@@ -19707,9 +19719,14 @@ index 0000000..45ca5eb
 +              const Color& stick, const Color& middle_color, int detail = 4, bool is_flat = false)
 +{
 +  const auto light = [is_flat](const Color& c, float amount) { return is_flat ? c : Lighter(c, amount); };
++  const auto glow = [&](bool is_glowing) {
++    if (!is_flat)
++      shape->SetGlowing(is_glowing);
++  };
 +  shape->AddRod(base - Vec{0, 0.3f, 0}, base + Vec{0, 1.9f * k, 0}, 0.07f * k, 0.06f * k, 5, stick, stick,
 +                false);
 +  const Vec middle = base + Vec{0, 2.5f * k, 0};
++  glow(true);
 +  for (int i = 0; i < rays; ++i)
 +  {
 +    const float down = std::acos(1 - 2 * (i + 0.5f) / rays), around = i * 2.399963f;
@@ -19720,11 +19737,23 @@ index 0000000..45ca5eb
 +    shape->AddBall(middle + d * (0.75f * k), 0.13f * k, color, light(color, 0.25f), detail - 1, detail + 2);
 +  }
 +  shape->AddBall(middle, 0.2f * k, middle_color, light(middle_color, 0.4f), detail, detail + 3);
++  glow(false);
 +}
 +
 +// The Poke Ball window becomes a clock face: gold marks round it and hands a minute before twelve.
 +void AddWindowClock(Shape* shape)
 +{
++  // All of it glows: a lit, cream clock face over the window, with the gold ring, marks and hands.
++  shape->SetGlowing(true);
++  const Vec face{0, 4.5f, BARN_FRONT + 0.12f};
++  constexpr int SIDES = 32;
++  for (int i = 0; i < SIDES; ++i)
++  {
++    const float a = 2 * PI * i / SIDES, b = 2 * PI * (i + 1) / SIDES;
++    shape->AddTriangle(face, face + Vec{std::cos(a), std::sin(a), 0} * 0.98f,
++                       face + Vec{std::cos(b), std::sin(b), 0} * 0.98f,
++                       {Color{255, 246, 214}, Color{250, 226, 170}, Color{250, 226, 170}}, {0, 0, 1});
++  }
 +  const Vec center{0, 4.5f, BARN_FRONT + 0.16f};
 +  std::vector<Vec> ring;
 +  for (int i = 0; i <= 24; ++i)
@@ -19745,6 +19774,7 @@ index 0000000..45ca5eb
 +  shape->AddRod(hands + Vec{0, 0, 0.03f}, hands + Vec{-0.05f, 0.56f, 0.03f}, 0.08f, 0.08f, 6, PARTY_NAVY,
 +                PARTY_NAVY);
 +  shape->AddBall(hands + Vec{0, 0, 0.06f}, 0.12f, PARTY_GOLD, Lighter(PARTY_GOLD, 0.2f), 4, 7);
++  shape->SetGlowing(false);
 +}
 +
 +// The ball drop: a crystal ball made of little panels, on a tall silver pole.
@@ -19761,6 +19791,7 @@ index 0000000..45ca5eb
 +  constexpr std::array<Color, 6> PANELS{{PARTY_WHITE, PARTY_SILVER, PARTY_ICE, {255, 236, 160}, {200, 170, 250},
 +                                         {160, 230, 230}}};
 +  const Vec center = base + Vec{0, 6.4f, 0};
++  shape->SetGlowing(true);
 +  constexpr int RINGS = 12, SIDES = 18;
 +  constexpr float RADIUS = 0.85f;
 +  std::minstd_rand random(3);
@@ -19782,6 +19813,7 @@ index 0000000..45ca5eb
 +  }
 +  shape->AddRod(base + Vec{0, 5.48f, 0}, base + Vec{0, 5.62f, 0}, 0.88f, 0.88f, 18, PARTY_GOLD, PARTY_GOLD, false);
 +  AddStar(shape, base + Vec{0, 8.1f, 0}, 0.42f, PARTY_GOLD);
++  shape->SetGlowing(false);
 +}
 +
 +// Digits drawn like a clock's: soft gold tubes with round ends.
@@ -19841,7 +19873,9 @@ index 0000000..45ca5eb
 +                PARTY_SILVER, PARTY_SILVER, false);
 +  const std::array<Vec, 2> top{Vec{-HALF, MIDDLE + 0.4f, Z - 0.05f}, Vec{HALF, MIDDLE + 0.4f, Z - 0.05f}};
 +  AddTinsel(shape, top, 0.5f, 40);
++  shape->SetGlowing(true);
 +  AddDigits(shape, GetPartyYear(), {0, MIDDLE - 0.1f, Z + 0.15f}, 1.7f, 0.95f, 0.42f, 0.17f);
++  shape->SetGlowing(false);
 +}
 +
 +// Fireworks frozen in the sky far behind the hills, all the way round.
@@ -19856,6 +19890,7 @@ index 0000000..45ca5eb
 +  std::minstd_rand random(5);
 +  std::uniform_real_distribution<float> any(0, 1);
 +  constexpr int BURSTS = 10, RAYS = 28;
++  shape->SetGlowing(true);
 +  for (int b = 0; b < BURSTS; ++b)
 +  {
 +    const float around = 2 * PI * (b + any(random) * 0.6f) / BURSTS, reach = 190 + 50 * any(random);
@@ -19871,6 +19906,7 @@ index 0000000..45ca5eb
 +      shape->AddGem(center + d * size, size * 0.045f, tip);
 +    }
 +  }
++  shape->SetGlowing(false);
 +}
 +
 +void AddNewYearDecorations(Shape* shape)
@@ -20062,8 +20098,10 @@ index 0000000..45ca5eb
 +      shape.AddTube(garland, 0.055f, 3, GARLAND, GARLAND_LIGHT);
 +      for (int i = 1; i < PIECES; ++i)
 +      {
++        shape.SetGlowing(true);
 +        shape.AddGem({garland[i].x, garland[i].y - 0.07f, side * 0.169f}, 0.075f,
 +                     BULBS[(i + (start == 0)) % BULBS.size()]);
++        shape.SetGlowing(false);
 +      }
 +    }
 +    shape.AddWreath({0, 0.72f, side * 0.11f}, 0.3f, side, 10);
@@ -20484,6 +20522,230 @@ index 0000000..45ca5eb
 +  std::function<Color(const Color&)> recolor;
 +};
 +
++// ---------------------------------------------------------------------- Lights that glow
++
++// Lists in a BRRES file are looked up by name in a tree made from the names' bits. This adds an
++// entry: the list is copied to the end of the file with room for it, and the field that pointed at
++// the list points at the copy. Returns where the new name is.
++std::optional<size_t> AddToList(Scenery* file, size_t field, size_t field_base, std::string_view name,
++                                size_t data)
++{
++  const size_t old_list = field_base + static_cast<s32>(file->Read32(field));
++  const u32 count = file->Read32(old_list + 4);
++  if (count >= 0xFFFE)
++    return std::nullopt;
++  struct Entry
++  {
++    u16 ref, left, right;
++    std::string name;
++    size_t name_at, data_at;  // In the file, or 0
++  };
++  std::vector<Entry> entries;
++  for (u32 i = 0; i <= count; ++i)
++  {
++    const size_t at = old_list + 8 + i * 16;
++    Entry entry{file->Read16(at), file->Read16(at + 4), file->Read16(at + 6), {}, 0, 0};
++    if (const s32 offset = static_cast<s32>(file->Read32(at + 8)))
++    {
++      entry.name_at = old_list + offset;
++      for (size_t c = entry.name_at; c < file->GetData().size() && file->GetData()[c]; ++c)
++        entry.name += static_cast<char>(file->GetData()[c]);
++    }
++    if (const s32 offset = static_cast<s32>(file->Read32(at + 12)))
++      entry.data_at = old_list + offset;
++    entries.push_back(std::move(entry));
++  }
++  for (const Entry& entry : entries)
++  {
++    if (entry.name == name)
++      return std::nullopt;
++  }
++
++  // The name goes in first, after its length, the way the file's other names are kept.
++  ByteWriter text;
++  text.Put16(0);
++  text.Put16(static_cast<u32>(name.size()));
++  for (const char c : name)
++    text.Put8(static_cast<u8>(c));
++  text.Put8(0);
++  const size_t name_at = file->Append(text.data) + 4;
++
++  // Bit 0 is the lowest bit of the first letter.
++  const auto bit = [](std::string_view text, u32 ref) -> int {
++    const size_t byte = ref >> 3;
++    return byte < text.size() ? (static_cast<u8>(text[byte]) >> (ref & 7)) & 1 : 0;
++  };
++  const u16 added = static_cast<u16>(entries.size());
++  entries.push_back({0, 0, 0, std::string(name), name_at, data});
++  u16 node = 0, next = entries[0].left;
++  while (entries[node].ref > entries[next].ref)
++  {
++    node = next;
++    next = bit(name, entries[next].ref) ? entries[next].right : entries[next].left;
++  }
++  const std::string& closest = entries[next].name;
++  int differ = static_cast<int>(std::max(name.size(), closest.size())) * 8 - 1;
++  while (differ >= 0 && bit(name, differ) == bit(closest, differ))
++    --differ;
++  if (differ < 0)
++    return std::nullopt;
++  node = 0;
++  next = entries[0].left;
++  while (entries[node].ref > entries[next].ref && entries[next].ref > differ)
++  {
++    node = next;
++    next = bit(name, entries[next].ref) ? entries[next].right : entries[next].left;
++  }
++  Entry& entry = entries[added];
++  entry.ref = static_cast<u16>(differ);
++  entry.left = bit(name, differ) ? next : added;
++  entry.right = bit(name, differ) ? added : next;
++  if (node == 0)
++    entries[0].left = added;
++  else if (bit(name, entries[node].ref))
++    entries[node].right = added;
++  else
++    entries[node].left = added;
++
++  const size_t list = (file->GetData().size() + 31) / 32 * 32;
++  ByteWriter writer;
++  const auto put32 = [&](size_t value) {
++    writer.Put16(static_cast<u32>(value >> 16) & 0xFFFF);
++    writer.Put16(static_cast<u32>(value) & 0xFFFF);
++  };
++  put32(8 + entries.size() * 16);
++  put32(entries.size() - 1);
++  for (const Entry& e : entries)
++  {
++    writer.Put16(e.ref);
++    writer.Put16(0);
++    writer.Put16(e.left);
++    writer.Put16(e.right);
++    put32(e.name_at ? static_cast<u32>(static_cast<s32>(e.name_at - list)) : 0);
++    put32(e.data_at ? static_cast<u32>(static_cast<s32>(e.data_at - list)) : 0);
++  }
++  if (file->Append(writer.data) != list)
++    return std::nullopt;
++  file->Write32(field, static_cast<u32>(static_cast<s32>(list - field_base)));
++  return name_at;
++}
++
++// Where an object is drawn: the list with its draw command, which entry of the definitions that list
++// is, and the command. Only for an object whose material takes its colours from the shape and has
++// no texture, because only that can be copied for lights.
++struct DrawCommand
++{
++  size_t list, entry, command, material;
++};
++
++std::optional<DrawCommand> FindGlowableDraw(Scenery* file, size_t model, size_t object_index)
++{
++  constexpr int DEFINITIONS = 0, MATERIALS = 8;
++  const auto section = [&](int index) {
++    return file->List(model + static_cast<s32>(file->Read32(model + 0x10 + 4 * index)));
++  };
++  const auto definitions = section(DEFINITIONS);
++  for (size_t i = 0; i < definitions.size(); ++i)
++  {
++    const auto& [name, at] = definitions[i];
++    if (name != "DrawOpa" && name != "DrawXlu")
++      continue;
++    for (size_t p = at; p + 8 <= file->GetData().size() && file->GetData()[p] != 1; p += 8)
++    {
++      if (file->GetData()[p] != 4)
++        return std::nullopt;
++      if (file->Read16(p + 3) != object_index)
++        continue;
++      const auto materials = section(MATERIALS);
++      const u16 material_index = file->Read16(p + 1);
++      if (material_index >= materials.size())
++        return std::nullopt;
++      const size_t material = materials[material_index].second;
++      constexpr size_t CHANNELS = 0x3F0;
++      if (file->Read32(material) < CHANNELS + 0x20 || file->GetData()[material + 0x14] != 0 ||
++          file->GetData()[material + 0x15] < 1 || file->Read32(material + 0x2C) != 0 ||
++          !(file->Read32(material + CHANNELS + 0x0C) & 1))
++      {
++        return std::nullopt;
++      }
++      return DrawCommand{at, i, p, material};
++    }
++  }
++  return std::nullopt;
++}
++
++// Lights are drawn by an object of their own, with a copy of the material of the object they go
++// with that leaves out the game's lighting, so they keep their colours at night. The copy has a new
++// name, so the game's day and night colour changes don't reach it.
++bool AddGlowingObject(Scenery* file, size_t model, size_t object_index, std::span<const u8> list,
++                      size_t triangle_count)
++{
++  constexpr int DEFINITIONS = 0, MATERIALS = 8, OBJECTS = 10;
++  const auto section = [&](int index) {
++    return file->List(model + static_cast<s32>(file->Read32(model + 0x10 + 4 * index)));
++  };
++  const auto objects = section(OBJECTS);
++  const auto materials = section(MATERIALS);
++  if (object_index >= objects.size())
++    return false;
++
++  const auto draw = FindGlowableDraw(file, model, object_index);
++  if (!draw)
++    return false;
++  const size_t material = draw->material, command = draw->command;
++  constexpr size_t CHANNELS = 0x3F0;
++  const size_t material_size = file->Read32(material);
++  std::vector<u8> copy(file->GetData().begin() + material, file->GetData().begin() + material + material_size);
++  const size_t new_material = file->Append(copy);
++  const auto relative = [](size_t to, size_t from) { return static_cast<u32>(static_cast<s32>(to - from)); };
++  file->Write32(new_material + 4, relative(model, new_material));
++  file->Write32(new_material + 0x0C, materials.size());
++  if (const s32 shader = static_cast<s32>(file->Read32(material + 0x28)))
++    file->Write32(new_material + 0x28, relative(material + shader, new_material));
++  for (const size_t control : {CHANNELS + 0x0C, CHANNELS + 0x10})
++    file->Write32(new_material + control, file->Read32(new_material + control) & ~2u);
++  const auto material_name = AddToList(file, model + 0x10 + 4 * MATERIALS, model, "RanchGlow", new_material);
++  if (!material_name)
++    return false;
++  file->Write32(new_material + 8, relative(*material_name, new_material));
++
++  // The object: a copy of the one the lights go with, drawing only the lights.
++  const size_t object = objects[object_index].second;
++  const size_t object_size = file->Read32(object);
++  std::vector<u8> object_copy(file->GetData().begin() + object, file->GetData().begin() + object + object_size);
++  const size_t new_object = file->Append(object_copy);
++  const size_t list_at = file->Append(list);
++  file->Write32(new_object + 4, relative(model, new_object));
++  file->Write32(new_object + 0x24, list.size());
++  file->Write32(new_object + 0x28, list.size());
++  file->Write32(new_object + 0x2C, relative(list_at, new_object + 0x24));
++  file->Write32(new_object + 0x3C, objects.size());
++  file->Write32(new_object + 0x40, triangle_count * 3);
++  file->Write32(new_object + 0x44, triangle_count);
++  const auto object_name = AddToList(file, model + 0x10 + 4 * OBJECTS, model, "ranch_glow", new_object);
++  if (!object_name)
++    return false;
++  file->Write32(new_object + 0x38, relative(*object_name, new_object));
++
++  // Drawn with the same bone, after everything else in the same list.
++  ByteWriter commands;
++  for (size_t p = draw->list; file->GetData()[p] == 4; p += 8)
++  {
++    for (size_t k = 0; k < 8; ++k)
++      commands.Put8(file->GetData()[p + k]);
++  }
++  commands.Put8(4);
++  commands.Put16(static_cast<u32>(materials.size()));
++  commands.Put16(static_cast<u32>(objects.size()));
++  commands.Put16(file->Read16(command + 5));
++  commands.Put8(file->GetData()[command + 7]);
++  commands.Put8(1);
++  const size_t new_draw = file->Append(commands.data);
++  const size_t definitions_list = model + static_cast<s32>(file->Read32(model + 0x10 + 4 * DEFINITIONS));
++  file->Write32(definitions_list + 8 + (draw->entry + 1) * 16 + 12, relative(new_draw, definitions_list));
++  return true;
++}
++
 +// Adds a shape to one object of a model. Returns false if the model isn't built the way the ranch's
 +// are.
 +bool AddToModel(Scenery* file, std::string_view model_name, size_t object_index, const Shape& shape,
@@ -20615,7 +20877,29 @@ index 0000000..45ca5eb
 +    }
 +  }
 +
-+  size_t triangle_count = shape.GetTriangles().size();
++  // The lights, for an object of their own. A model that can't have one draws them with the rest.
++  const std::vector<Triangle>& lights = shape.GetGlowingTriangles();
++  const bool can_glow = !lights.empty() && FindGlowableDraw(file, model, object_index).has_value();
++  ByteWriter glowing;
++  ByteWriter& lights_list = can_glow ? glowing : list;
++  for (size_t i = 0; i < lights.size(); ++i)
++  {
++    if (i % MOST_TRIANGLES == 0)
++    {
++      lights_list.Put8(0x90);
++      lights_list.Put16(static_cast<u32>(std::min(MOST_TRIANGLES, lights.size() - i) * 3));
++    }
++    for (size_t corner = 0; corner < 3; ++corner)
++    {
++      lights_list.Put16(points.Add(lights[i].points[corner]));
++      lights_list.Put16(normals.Add(lights[i].normals[corner]));
++      lights_list.Put16(has_colors ? colors.Add(ToRGB565(lights[i].colors[corner])) :
++                                     coordinates.Add(lights[i].colors[corner]));
++    }
++  }
++  glowing.data.resize((glowing.data.size() + 31) / 32 * 32);
++
++  size_t triangle_count = shape.GetTriangles().size() + (can_glow ? 0 : lights.size());
 +  if (options.has_flakes)
 +  {
 +    const Particle particle = GetParticle(options.theme);
@@ -20700,6 +20984,9 @@ index 0000000..45ca5eb
 +  const u32 kept = options.keeps_original ? 1 : 0;
 +  file->Write32(object + 0x40, file->Read32(object + 0x40) * kept + triangle_count * 3);
 +  file->Write32(object + 0x44, file->Read32(object + 0x44) * kept + triangle_count);
++
++  if (can_glow && !AddGlowingObject(file, model, object_index, glowing.data, lights.size()))
++    WARN_LOG_FMT(BOOT, "The ranch's lights could not be made to glow");
 +
 +  // How big it is, so it isn't taken for out of view. The ranch itself covers everything already.
 +  if (!options.has_flakes)
@@ -21088,13 +21375,72 @@ index 0000000..45ca5eb
 +    return {ValentineGrass, ValentineSoil, ValentinePath, ValentineCliff, ValentineBeach, ValentineRoof,
 +            ValentineHill, ValentineNearHill, ValentineMountain, ValentineRidge, 0.5f, {255, 246, 246}, 0.3f};
 +  case Theme::NewYear:
-+    // The holiday's snow, a little bluer and dimmer under the evening sky.
++    // The holiday's snow. It's always night, which makes it blue.
 +    return {CoverGrass, CoverSoil, CoverPath, CoverCliff, CoverBeach, CoverRoof, CoverHill,
-+            CoverNearHill, CoverMountain, CoverRidge, 0.8f, {214, 220, 248}, 0.55f};
++            CoverNearHill, CoverMountain, CoverRidge, 0.8f, SNOW, 0.55f};
 +  default:
 +    return {CoverGrass, CoverSoil, CoverPath, CoverCliff, CoverBeach, CoverRoof, CoverHill,
 +            CoverNearHill, CoverMountain, CoverRidge, 0.8f, SNOW, 0.55f};
 +  }
++}
++
++// Every scenery file has animations for the day, the night and the change between them, which the
++// game picks by name at nightfall and daybreak. Pointing all of them at the night's keeps it night:
++// the sky, the light, the colours, the clouds and the stars all stay as they are at night.
++bool HoldNight(Scenery* file)
++{
++  bool has_night = false;
++  for (const auto& [folder, group] : file->List(file->Read16(12) + 8))
++  {
++    if (!folder.starts_with("Anm"))
++      continue;
++    const auto entries = file->List(group);
++    for (size_t i = 0; i < entries.size(); ++i)
++    {
++      const std::string& name = entries[i].first;
++      for (const std::string_view ending : {"__day", "__day2night", "__night2day"})
++      {
++        if (!name.ends_with(ending))
++          continue;
++        const std::string night = name.substr(0, name.size() - ending.size()) + "__night";
++        for (const auto& [other, at] : entries)
++        {
++          if (other != night)
++            continue;
++          file->Write32(group + 8 + (i + 1) * 16 + 12, static_cast<u32>(static_cast<s32>(at - group)));
++          has_night = true;
++        }
++      }
++    }
++  }
++  return has_night;
++}
++
++// The game's night keeps the sun's white light and only turns the shadows blue, so lit snow stays
++// bright. New Year's midnight gets a dim, blue moonlight in its place.
++bool DimNightLight(Scenery* file, const Color& moonlight)
++{
++  const auto scenes = file->Find("AnmScn", "stage_tile_hilly__night");
++  if (!scenes)
++    return false;
++  bool has_light = false;
++  for (const auto& [folder, group] : file->List(file->Follow(*scenes, 0x10)))
++  {
++    if (!folder.starts_with("Lights"))
++      continue;
++    for (const auto& [name, light] : file->List(group))
++    {
++      // Only a light whose colour stays the same all night.
++      constexpr u16 FIXED_COLOR = 0x4000;
++      if (!(file->Read16(light + 0x1C) & FIXED_COLOR))
++        continue;
++      const auto part = [](float value) { return static_cast<u32>(std::clamp(value, 0.0f, 255.0f)); };
++      file->Write32(light + 0x30,
++                    part(moonlight.x) << 24 | part(moonlight.y) << 16 | part(moonlight.z) << 8 | 0xFF);
++      has_light = true;
++    }
++  }
++  return has_light;
 +}
 +
 +bool DecorateRanch(Scenery* file, Theme theme)
@@ -21167,8 +21513,9 @@ index 0000000..45ca5eb
 +    AddValentineDecorations(&shape);
 +    break;
 +  case Theme::NewYear:
-+    // An evening sky for the fireworks. The ranch is still decorated if it can't be changed.
-+    if (!RecolorSky(file, NewYearSky))
++    // Midnight all the time, under a deep blue sky. The ranch is still decorated if they can't be
++    // changed.
++    if (!RecolorSky(file, NewYearSky) || !HoldNight(file) || !DimNightLight(file, {150, 160, 210}))
 +      WARN_LOG_FMT(BOOT, "The ranch's sky could not be changed");
 +    AddNewYearDecorations(&shape);
 +    break;
@@ -21188,6 +21535,8 @@ index 0000000..45ca5eb
 +
 +bool DecorateFence(Scenery* file, std::string_view model, Theme theme)
 +{
++  if (theme == Theme::NewYear)
++    HoldNight(file);
 +  if (!IsSnowy(theme))
 +    return AddToModel(file, model, 0, MakeSeasonFence(theme), {});
 +  // White in the original, and wood here, because white wouldn't stand out from the snow.
@@ -21199,6 +21548,8 @@ index 0000000..45ca5eb
 +
 +bool DecorateStakes(Scenery* file, Theme theme)
 +{
++  if (theme == Theme::NewYear)
++    HoldNight(file);
 +  const bool has_pines = theme == Theme::Holiday || theme == Theme::Winter;
 +  const std::array<Color, 6> colors = has_pines ? PINE_COLORS : GetStakeColors(theme);
 +  constexpr u32 SIZE = 32;
@@ -21381,6 +21732,16 @@ index 0000000..45ca5eb
 +  {
 +    ERROR_LOG_FMT(BOOT, "The ranch could not be decorated");
 +    return false;
++  }
++  // New Year's keeps the clouds and the stars at night too. Not needed for the rest, so a failure
++  // only means they come and go.
++  if (theme == Theme::NewYear)
++  {
++    for (const char* name : {"stage_kumo", "stage_star"})
++    {
++      if (!DecorateFile(&archive, name, HoldNight))
++        WARN_LOG_FMT(BOOT, "The ranch's {} could not be kept at night", name);
++    }
 +  }
 +  *content = std::move(archive.GetData());
 +  content->resize((content->size() + 31) / 32 * 32);
