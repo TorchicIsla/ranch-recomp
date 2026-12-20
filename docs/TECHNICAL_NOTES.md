@@ -198,11 +198,11 @@ Read-only mapping for three parts of the Gen 5 plan: Hayley's trades, ranch leve
 
 | Offset | Type | Meaning | Mark |
 |---|---|---|---|
-| +0x0 | u16 | Species Hayley gives. Matches the species inside the row's file in all 21 rows. | [V] |
+| +0x0 | u16 | Species Hayley gives. Matches the species inside the row's file in all 20 rows. | [V] |
 | +0x4 | u32 | Pointer to the file name in exchange.arc | [V] |
-| +0x8 | u8 | Special flag: when set, the creation flags passed to 0x803312a0 change from 0x0698 to 0x0798. Only the Phione row has it. | [V] effect, [G] meaning (event Pokémon) |
+| +0x8 | u8 | Special flag: when set, the creation flags passed to 0x803312a0 change from 0x0698 to 0x0798. None of the 20 normal rows has it; both special trades do (see below). | [V] effect, [G] meaning (event Pokémon) |
 | +0xA | u16 | Location written into the new Pokémon. It replaces the game's default location (3000 plus an offset). Values are Gen 4 location numbers (2000 and 3000 are Gen 4's special locations). | [V] used as location, [G] that it's the met location |
-| +0xC | u16 | Second location, used only when not zero (Wynaut row: 4, Phione row: 3000) | [G] egg location |
+| +0xC | u16 | Second location, used only when not zero (Wynaut row: 4) | [G] egg location |
 | +0xE | u8 | Unused in the current rows (always 0) | [G] |
 | +0xF | u8 | Written into the Pokémon through a setter when it is 100 or less | [G] met level |
 
@@ -211,7 +211,26 @@ Read-only mapping for three parts of the Gen 5 plan: Hayley's trades, ranch leve
 - Each `normalNN.dat` / `specialN.dat` is 136 bytes: a standard **encrypted Gen 4 Pokémon (PK4)**. [V] (They decrypt with the normal Gen 4 method and their checksums are valid.)
 - All have trainer ID 1000 and the "fateful encounter" bit set, and the normal ones each hold an item. Their location fields are empty; the game fills them from the row at trade time. [V]
 - The original trainer name comes from pokemonfarm.bmg line 150. [G]
-- `special2.dat` (Mew) has no trade row. [V]
+- `special1.dat` (Phione) and `special2.dat` (Mew) belong to the two special trades below. [V]
+
+### The two special trades (corrected 2026-12-20)
+
+What was read earlier as "row 25, Phione" of the table above is the first row of a **separate table at 0x8052EEA0**: 2 rows of 20 bytes, read by 0x80287b10. The second row is Mew. [V]
+
+| Offset | Type | Phione | Mew | Meaning | Mark |
+|---|---|---|---|---|---|
+| +0x00 | u16 | 489 | 151 | Species Hayley gives | [V] |
+| +0x04 | u32 | special1.dat | special2.dat | File in exchange.arc | [V] |
+| +0x08 | u8 | 1 | 1 | Special flag, as in the normal rows | [V] |
+| +0x0A | u16 | 3000 | 3000 | Location | [V] value, [G] meaning |
+| +0x0C | u16 | 3000 | 0 | Second location | [V] value, [G] meaning |
+| +0x0F | u8 | 1 | 50 | Level | [V] value, [G] meaning |
+| +0x10 | u16 | 470 (Leafeon) | 494 (Egg) | **The Pokémon she asks for** | [V] |
+
+- 0x802cbf70 reads +0x10 and passes it to 0x803523c0, which adds a Wanted entry for that species. So these two trades have **fixed requests**: a Leafeon for Phione, an Egg for Mew. This matches farm_event.bmg 359, "If you find an Egg, will you trade it in return for my %ls?". [V]
+- 0x802e286c, called twice from the Wanted step 0x802e1254, reads these rows by number. The developer text "LV15 250 Piis achieved: want to trade?" and "LV25 1000 Piis achieved: let's trade!" (debug.bmg 290, 291) suggests the two trades open at levels 15 and 25. [V] for the calls, [G] for the levels.
+- **Gen 5 game:** eggs are #650 there and #494 is Victini. The Gen 5 builder on `wanted-from-transfer` writes 650 into Mew's +0x10 (`MEW_WANTS_VA` in `code_patch.py`, from beb677f). Before that, Mew's trade would have asked for a Victini. [V] for the value in the built program, [T] for the trade in game.
+- **For the Gen 5 plan:** the game already has a fixed-request trade, so new fixed requests can follow this table's pattern instead of inventing one. More rows need the code that reads them by number changed too. [G]
 
 ### How Hayley picks a trade (traced 2026-12-18)
 
@@ -286,6 +305,14 @@ The Wanted list (save +0x540, 15 entries) only grows right after a DS connection
    - Log what 0x802e1254 does: whether the add step runs, and the Wanted entries afterwards.
    - Then quit without saving.
 
+### Wanted picks for Black and White (added 2026-12-20, branch `wanted-from-transfer`)
+
+- **The problem:** Hayley's pick (0x802e36f0) reads a 5-byte row per species at 0x8052E368: +0 the Sinnoh progress needed (badges 0–8, 10 after the story, 11 last resort, −1 never), +1 picked less often, +2 kept out of the random fallback, +3 must be set for a trainer's first picks, +4 Diamond-only (1) or Pearl-only (2). For Gen 5 saves the transfer also said "Gen 4 game, past the story". So a new Black trainer got Shinx and Starly, which Black doesn't have. [V]
+- **The fix:** for Black and White saves the link file has 650 more bytes, the progress needed for each species #0–649 in that trainer's game (0xFF: never). `RanchWantedLink.cpp` (`ApplyProgress`) puts them in +0 of Hayley's table (the Gen 5 game's longer copy, or the game's own for #1–493), sets +3 where the species can be found, clears +4, and puts the rows back once the link is over. The record carries the real badges (+26) and sets the story flag (+29, 0x20) only when it is past the story. [V] tests and build, [T] in game.
+- **The data:** `UNOVA_WANTED` in `ranch_core.js`, made by `tools/make_wanted_progress.py` from PokeAPI's encounters: the badges held when the earliest place it lives opens (Surf after the 6th badge, Super Rod after the story), evolutions by level after the base and the gym leaders' level, never by trade; gifts, fossils, eggs, in-game trades and one-off meetings left out. Every Pokémon from before Unova waits for the story, as in the games. [V] for the rules, [G] for the place-to-badge list, which was written by hand.
+- **The save:** badges at 0x21204 (one bit each, after the money at 0x21200), version at trainer +0x1F (21 Black, 20 White). Checked against a real Black save at 0 badges. [V] The end-of-story flag isn't known, so "past the story" means all 8 badges and a Pokémon seen or caught that only lives in places opened after it. [G]
+- **Not done yet:** Black 2 and White 2 (different places and save offsets; waiting for a save), hints for #1–493 still name Sinnoh places, and HeartGold and SoulSilver keep the Sinnoh picks (as the original game does).
+
 ### What adding a Hayley trade takes
 
 - **Using an empty row (0, 2, 4, 6 or 24):** write the row and add a matching 136-byte Gen 4 file to exchange.arc. The game's own trade text fills in the Pokémon names. Each empty row opens at a fixed level, because row *i* needs ranch level byte > *i*. [G]
@@ -325,7 +352,7 @@ The limit of 25 is written into the code in several places, so a level 26 needs 
 - The three tables are packed one after another, so they can't grow where they are; they would have to be moved.
 - The trade count (level byte) and the Hayley's Pokémon table (one byte per species, a level value of 26) would then follow automatically. [G]
 
-The plan's level 26 would also make the Phione row (row 25) reachable. That matches the plan's note that level 26 is the Japanese update. [G]
+Correction (2026-12-20): Phione isn't a row of the normal table, so level 26 doesn't open it. It is one of the two special trades above.
 
 ## New group event types
 
@@ -364,7 +391,7 @@ A Dolphin or recomp log of which of the shared functions above run, and with wha
 
 ## Save data layout (savedata.bin)
 
-Mapped from a v20 save Chris supplied (344,064 bytes, plain NAND file, not the encrypted SD copy) plus the code that reads it. No names or personal data from the save are copied here.
+Mapped from a v20 save the owner supplied (344,064 bytes, plain NAND file, not the encrypted SD copy) plus the code that reads it. No names or personal data from the save are copied here.
 
 ### File structure [V]
 
@@ -422,7 +449,7 @@ The 8,800 bytes from file 0x48 are the block the game keeps in memory at `*(0x80
 
 ## Free save space (added 2026-12-18)
 
-Where new features (event unlocks, milestone counters, extra trades) can keep their data in savedata.bin without changing its layout. Found by listing every call to the flag functions and every read or write of the main ranch block in the v20 main.dol, then checking Chris's save. The game rewrites the SHA-1 at the top of the file itself when it saves, so only edits made outside the game need it redone.
+Where new features (event unlocks, milestone counters, extra trades) can keep their data in savedata.bin without changing its layout. Found by listing every call to the flag functions and every read or write of the main ranch block in the v20 main.dol, then checking the owner's save. The game rewrites the SHA-1 at the top of the file itself when it saves, so only edits made outside the game need it redone.
 
 ### Flag bits (+0x000 to +0x011)
 
@@ -444,7 +471,7 @@ Flags no code ever names [V for the code check, G that nothing else uses them]:
 
 | Flags | How safe |
 |---|---|
-| **94–143** (50 bits) | Best choice. No code touches these bytes, and they are 0 in Chris's save. |
+| **94–143** (50 bits) | Best choice. No code touches these bytes, and they are 0 in the owner's save. |
 | 22, 78, 80–88, 90 (12 bits) | Also unused, but they sit among game flags, so a later find could claim one. |
 | 72–74 | Unused, but they are where the 37-entry rotation would grow if a mod made that list longer. Leave them alone. |
 
@@ -452,13 +479,13 @@ Flags no code ever names [V for the code check, G that nothing else uses them]:
 
 The block is nearly full. Every range from +0x000 to the end is claimed by some feature (see the table under "Section 0"). [V]
 
-- **+0x028 to +0x02f (8 bytes)** is the only gap with no code access found. It is 0 in Chris's save. It's enough for two 32-bit counters or four 16-bit ones, for example milestone counters. [G]
+- **+0x028 to +0x02f (8 bytes)** is the only gap with no code access found. It is 0 in the owner's save. It's enough for two 32-bit counters or four 16-bit ones, for example milestone counters. [G]
 - The photo list at +0x030 looks half empty, but CScreenShot clears all 1200 bytes every time it rebuilds the list, so anything stored there would be wiped. Not usable. [V]
-- The blocks at +0x88c and +0x1230 are mostly zero in Chris's save, but the visitor and Mii code reads them as a whole (flag 31 gates it). Treat them as taken. [G]
+- The blocks at +0x88c and +0x1230 are mostly zero in the owner's save, but the visitor and Mii code reads them as a whole (flag 31 gates it). Treat them as taken. [G]
 
 ### Other places
 
-- **Hayley's finished-trades list** at +0x500 has 32 slots and the v20 trade table has 21 rows, so up to 11 new trades fit with no layout change. [V]
+- **Hayley's finished-trades list** at +0x500 has 32 slots and the trade tables hold 22 trades (20 normal, 2 special; whether the special ones take a slot wasn't checked), so 10 to 12 new trades fit with no layout change. [V]
 - **Section 4** (0x28 bytes at file offset 0x9998) is all zero, but its use wasn't traced. Don't use it. [G]
 - **The zero padding** after section 4, up to 0x54000, is probably rebuilt from scratch every time the game saves, so data put there would be lost. Not checked at runtime. [G]
 
@@ -487,7 +514,7 @@ What doesn't need a flag:
 
 Trades in detail:
 
-- The finished-trades list at +0x500 has 32 slots. The current trades use 21, so 11 are left.
+- The finished-trades list at +0x500 has 32 slots. The current trades use 20 to 22 of them (the special ones weren't checked), so 10 to 12 are left.
 - The first 11 new regular trades (by level) record themselves in the list, as the game already does.
 - The other 9 regular trades, Victini and Meloetta use flags 120–130.
 - Either way, more than 24 trade rows needs a code change in 0x800e8ed0 or 0x802888f0 (see "What adding a Hayley trade takes"). That same change can skip the trades whose flag is set.
@@ -624,7 +651,7 @@ The game already ships a Snowman (19) and an Ice Block (11), so a winter theme h
 - 0x802bf898 goes through the stored Pokémon list (save section 3). It applies a filter mode from the object at ranch +0x1CC, field +8: 1, 2 or 3 [G], probably the "show by trainer or species" choices. For each Pokémon it creates a CPii: 672 bytes, constructor 0x800e65bc, vtable 0x8057DE30. [V] for the creation, [G] for the filter meaning.
   - Callers: ranch setup 0x802ce23c, 0x802cb6c4 and 0x802e040c.
 - 0x802c4f3c is called three times from 0x802bf898, and from other places. It compares values against 1000, which is the trainer ID on Hayley's gift Pokémon. [G] It may handle traded or gift Pokémon.
-- 0x802c49a8 creates one more CPii only when save flags 31 **and** 32 are both set (neither is set in Chris's save). [V] for the check; [G] that it's a special visitor.
+- 0x802c49a8 creates one more CPii only when save flags 31 **and** 32 are both set (neither is set in the owner's save). [V] for the check; [G] that it's a special visitor.
 - How many Pokémon fit is the capacity table at 0x8052DFC4, already noted above.
 - Wandering and play behaviour come from the XA:: action classes: XA::mainPii, XA::piiBasicMove (vtable 0x80590938), XA::piiAlign, plus about 80 named actions. They are C++ code, not data.
 - **Not yet traced:** the exact rule for where each Pokémon is placed when the ranch loads. A runtime log showing the CPii's position after 0x802bf898 would settle it faster than reading it statically.

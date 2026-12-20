@@ -100,6 +100,27 @@ function gen4Save(kind) {
   check("Wanted: Gen 5 caught Pokémon go in the Gen 5 bits", !!link && (link[348 + 13] & (1 << 2)) !== 0 && (link[368 + 13] & (1 << 2)) !== 0);
   check("Wanted: Gen 5 seen Pokémon go in the Gen 5 bits", !!link && (link[368] & (1 << 7)) !== 0 && (link[348] & (1 << 7)) === 0);
   check("Wanted: the Pokédex lets Hayley add Wanted Pokémon", !!link && link[32 + 312] !== 0);
+  // Black and White: Hayley's picks follow what the trainer's own game has by their badges.
+  const blackSave = gen5Save("BW");
+  blackSave.d.set([0xFE, 0xCA, 0xEF, 0xBE], 0x21600);
+  blackSave.d[0x19400 + 0x1F] = 21;                            // Black
+  blackSave.put(0, 1, pokemon(495, true));
+  const black0 = B.openDSSave(blackSave.bytes()), black0Ranch = openRanch();
+  B.deposit(black0, black0Ranch, [{ box: 0, slot: 1 }]);
+  const early = B.prepareLink(black0, black0Ranch);
+  check("Black: the progress part is added", !!early && early.length === 388 + 650);
+  check("Black: no badges, no story", !!early && early[26] === 0 && early[29] === 0);
+  check("Black: Lillipup at once, Shinx never", !!early && early[388 + 506] === 0 && early[388 + 403] === 0xFF);
+  check("Black: Haxorus needs 8 badges", !!early && early[388 + 612] === 8);
+  check("Black: Pokémon from before Unova wait for the story", !!early && early[388 + 25] === 0xFF);
+  blackSave.d[0x21204] = 0xFF;                                  // all 8 badges
+  blackSave.d[0x21600 + 8 + 0x54 + ((28 - 1) >> 3)] |= 1 << ((28 - 1) & 7);   // has seen Sandslash
+  const black8 = B.openDSSave(blackSave.bytes()), black8Ranch = openRanch();
+  B.deposit(black8, black8Ranch, [{ box: 0, slot: 1 }]);
+  const late = B.prepareLink(black8, black8Ranch);
+  check("Black: 8 badges and a Pokémon from after the story count as past it", !!late && late[26] === 0xFF && late[29] === 0x20);
+  check("Black: after the story, Sandslash can be asked for", !!late && late[388 + 28] === 10);
+  check("Black: Pokémon not in Black are never asked for", !!late && late[388 + 403] === 0xFF && late[388 + 577] === 0xFF);
   const marked = new B.RanchSave(await dexRanch.bytes());
   check("Wanted: the ranch save is intact", await marked.hashOk());
   check("Wanted: an unknown trainer gets nothing", B.prepareLink(B.openDSSave(gen5Save("B2W2").bytes()), openRanch()) === null);
