@@ -137,7 +137,7 @@ ranch theme, skipping the home screen and Dual Core. All of Dolphin's own settin
 
 ### Ranch themes
 
-**Settings**, **Ranch theme** dresses the ranch for a season, and the map on the second screen follows it:
+**Settings**, **Ranch theme** dresses the ranch for a season or a holiday, and the map on the second screen follows it:
 
 | Theme | The ranch |
 | --- | --- |
@@ -146,14 +146,16 @@ ranch theme, skipping the home screen and Dual Core. All of Dolphin's own settin
 | Spring | Fresh green grass, blossom along the roof, flower boxes, a cherry tree, a picnic, flowers, falling petals |
 | Summer | Deep green grass, flags along the roof, a beach umbrella and deck chair, sunflowers, butterflies |
 | Fall | Gold grass, orange and red hills, a leaf wreath, a maple tree, hay bales, pumpkins, falling leaves |
+| New Year's | A snowy midnight: an evening sky with fireworks, tinsel and stars on the roof, a clock in the window, a ball drop, the coming year over the gate, top hats and confetti, glittering snow |
+| Valentine's Day | Pink hills and a rose roof, hearts along the roof, roses round the window, a heart tree, presents and heart balloons, a rose arch over the gate, floating hearts |
 
-**Auto** follows the device's date: spring from March to May, summer from June to August, fall from September to November, the
+New Year's and Valentine's Day are picked by hand. **Auto** follows the device's date: spring from March to May, summer from June to August, fall from September to November, the
 holiday in December, and winter in January and February. **Off** keeps the plain ranch all year. The choice takes effect
 the next time the game starts.
 
 The decorations are added to a copy of the player's own scenery each time the game starts, in `RanchHoliday.cpp`. The save and the
 original game stay as they are. The setting keeps its old name and values (`RanchHoliday`: 0 off, 1 auto, 2 holiday), with 3 spring,
-4 summer, 5 fall and 6 winter added.
+4 summer, 5 fall, 6 winter, 7 Valentine's Day and 8 New Year's added.
 
 ### Transfer Pokémon
 

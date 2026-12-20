@@ -837,10 +837,10 @@ index 0000000..59478f8
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/map.js b/Source/Android/app/src/main/assets/transfer/map.js
 new file mode 100644
-index 0000000..85b448a
+index 0000000..931c622
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/map.js
-@@ -0,0 +1,1224 @@
+@@ -0,0 +1,1882 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -890,6 +890,21 @@ index 0000000..85b448a
 +    path: "#9a6a42", pathEdge: "#764e2e", rail: "#ffffff", railShade: "#c9bfb2", post: "#f6f2ec", postEdge: "#a8998a",
 +    shadow: "#5a2e0a52", farShadow: "#5a2e0a33", roof: ["#4a6a96", "#33507a"], roofLine: "#27406399", cone: "255,230,170"
 +  },
++  valentine: {
++    field: "#86624a", fieldRow: "#916d53", grass: ["#a4da70", "#86c75e"], stripe: "#ffffff14", band: "#3a8a2a0d",
++    path: "#c49470", pathEdge: "#9c7050", rail: "#ffffff", railShade: "#d6c2c8", post: "#fbf4f6", postEdge: "#c4a4ae",
++    shadow: "#5a2a3a4a", farShadow: "#5a2a3a30", roof: ["#e07a98", "#b84c70"], roofLine: "#8a2e5099", cone: "255,226,236"
++  },
++  newyear: {
++    field: "#a6b8d4", fieldRow: "#98abca", grass: ["#dce6f4", "#c6d4ea"], stripe: "#ffffff26", band: "#7a98c412",
++    path: "#b4a28e", pathEdge: "#e4ecf8", rail: "#a87848", railShade: "#7d5530", post: "#a6774a", postEdge: "#6f4a28",
++    shadow: "#2a3a6a66", farShadow: "#2a3a6a40", roof: ["#e8eef8", "#c2d0e6"], roofLine: "#ffffffcc", cone: "255,236,180"
++  },
++  halloween: {
++    field: "#5a4232", fieldRow: "#644a38", grass: ["#a89a50", "#8e8040"], stripe: "#ffffff0c", band: "#3a1a4a12",
++    path: "#8e6a4a", pathEdge: "#6e5036", rail: "#e6e0ee", railShade: "#a49cb4", post: "#ece6f2", postEdge: "#8c84a0",
++    shadow: "#2a10405c", farShadow: "#2a104038", roof: ["#6a5490", "#4a3a6a"], roofLine: "#2a1e4699", cone: "255,220,150"
++  },
 +  holiday: {
 +    field: "#c6d9ee", fieldRow: "#b6cce5", grass: ["#eef6ff", "#dcebfb"], stripe: "#ffffff30", band: "#a9c8e812",
 +    path: "#cbb79e", pathEdge: "#f7fbff", rail: "#a87848", railShade: "#7d5530", post: "#a6774a", postEdge: "#6f4a28",
@@ -900,11 +915,421 @@ index 0000000..85b448a
 +const BULBS = ["#ff4b4b", "#ffd23f", "#3fb6ff", "#4fd06a"];
 +
 +let theme = THEMES.normal;
-+let isSnowy = false;          // The holiday or winter
++let isSnowy = false;          // The holiday, winter or New Year's
 +let isFestive = false;        // The holiday's lights, wreaths, presents and star
 +let season = "normal";        // normal, spring, summer, autumn, holiday or winter
 +const LEAVES = ["#e8602a", "#f6a028", "#ce3a22", "#fac43c"];
 +const PETALS = ["#ffb6ce", "#ffd6e4", "#f696ba", "#fff0f6"];
++const HEARTS = ["#e8344e", "#ff9cba", "#fff6f8", "#f4607e"];
++function drawJack(c, x, y, r, lit = true) {
++  c.fillStyle = "#f48020";
++  c.beginPath();
++  c.ellipse(x, y, r, r * 0.82, 0, 0, 7);
++  c.fill();
++  c.strokeStyle = "#c8601a";
++  c.lineWidth = Math.max(1, r * 0.12);
++  c.beginPath();
++  c.ellipse(x, y, r * 0.45, r * 0.82, 0, 0, 7);
++  c.stroke();
++  c.fillStyle = "#5e7a30";
++  c.fillRect(x - r * 0.1, y - r * 1.1, r * 0.2, r * 0.32);
++  if (!lit) return;
++  c.fillStyle = "#ffd65a";
++  for (const side of [-1, 1]) c.fill(new Path2D(`M${x + side * r * 0.45} ${y - r * 0.05}L${x + side * r * 0.15} ${y - r * 0.05}L${x + side * r * 0.3} ${y - r * 0.38}Z`));
++  c.fill(new Path2D(`M${x - r * 0.5} ${y + r * 0.15}L${x + r * 0.5} ${y + r * 0.15}L${x + r * 0.3} ${y + r * 0.45}L${x - r * 0.3} ${y + r * 0.45}Z`));
++}
++
++function drawBareTree(c, x, y, s, lanterns) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, 60, 14, 0, 0, 7);
++  c.fill();
++  c.strokeStyle = "#56403c";
++  c.lineCap = "round";
++  const limb = (x0, y0, x1, y1, w) => { c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
++  limb(0, 2, 0, -90, 18);
++  for (const [ax, ay, bx, by] of [[0, -90, -50, -150], [0, -90, 46, -158], [0, -90, 6, -176]]) {
++    limb(ax, ay, bx, by, 9);
++    limb(bx, by, bx - 22, by - 26, 5);
++    limb(bx, by, bx + 20, by - 30, 5);
++  }
++  if (lanterns) for (const [lx, ly] of [[-60, -120], [54, -128], [-10, -146]]) {
++    c.strokeStyle = "#3c3232";
++    c.lineWidth = 2;
++    limb(lx, ly - 30, lx, ly - 8, 2);
++    drawJack(c, lx, ly, 10);
++  }
++  c.restore();
++}
++
++function drawGhost(c, x, y, r) {
++  c.fillStyle = "#f8f8ff";
++  c.beginPath();
++  c.arc(x, y - r, r, Math.PI, 0);
++  c.lineTo(x + r, y + r * 0.6);
++  for (let i = 0; i < 4; i++) c.quadraticCurveTo(x + r - (i + 0.5) * r / 2, y + r * (i % 2 ? 0.9 : 0.3), x + r - (i + 1) * r / 2, y + r * 0.6);
++  c.closePath();
++  c.fill();
++  c.fillStyle = "#28222e";
++  for (const side of [-1, 1]) { c.beginPath(); c.ellipse(x + side * r * 0.35, y - r * 0.9, r * 0.14, r * 0.2, 0, 0, 7); c.fill(); }
++}
++
++function drawCobweb(c, x, y, r, a0, a1) {
++  c.strokeStyle = "#ecebf6cc";
++  c.lineWidth = 1.5;
++  for (let i = 0; i <= 4; i++) {
++    const a = a0 + (a1 - a0) * i / 4;
++    c.beginPath(); c.moveTo(x, y); c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); c.stroke();
++  }
++  for (const k of [0.4, 0.7, 1]) {
++    c.beginPath();
++    for (let i = 0; i <= 4; i++) {
++      const a = a0 + (a1 - a0) * i / 4;
++      c[i ? "lineTo" : "moveTo"](x + r * k * Math.cos(a), y + r * k * Math.sin(a));
++    }
++    c.stroke();
++  }
++}
++
++function drawBat(c, x, y, r, flap) {
++  c.fillStyle = "#2e2440";
++  c.beginPath();
++  c.moveTo(x, y);
++  c.quadraticCurveTo(x - r * 0.6, y - r * flap, x - r * 1.4, y - r * 0.2 * flap);
++  c.quadraticCurveTo(x - r * 0.8, y + r * 0.1, x - r * 0.5, y + r * 0.35);
++  c.quadraticCurveTo(x, y + r * 0.1, x + r * 0.5, y + r * 0.35);
++  c.quadraticCurveTo(x + r * 0.8, y + r * 0.1, x + r * 1.4, y - r * 0.2 * flap);
++  c.quadraticCurveTo(x + r * 0.6, y - r * flap, x, y);
++  c.fill();
++  c.beginPath();
++  c.arc(x, y + r * 0.05, r * 0.28, 0, 7);
++  c.fill();
++}
++
++const PARTY = ["#f6c440", "#dce2ee", "#ffffff", "#aad6fa", "#dcb050"];
++
++function drawStar(c, x, y, r, color) {
++  c.fillStyle = color;
++  c.beginPath();
++  for (let i = 0; i < 10; i++) {
++    const a = -Math.PI / 2 + Math.PI * i / 5, d = i % 2 ? r * 0.46 : r;
++    c[i ? "lineTo" : "moveTo"](x + d * Math.cos(a), y + d * Math.sin(a));
++  }
++  c.closePath();
++  c.fill();
++}
++
++function drawBalloon(c, x, y, r, color) {
++  c.fillStyle = color;
++  c.beginPath();
++  c.ellipse(x, y, r, r * 1.15, 0, 0, 7);
++  c.fill();
++  c.fillStyle = "#ffffff60";
++  c.beginPath();
++  c.ellipse(x - r * 0.35, y - r * 0.45, r * 0.25, r * 0.16, -0.6, 0, 7);
++  c.fill();
++}
++
++/** A sparkler burst on a stick, as on the 3D ranch's stakes. */
++function drawBurst(c, x, y, s, colors) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 3, 30, 8, 0, 0, 7);
++  c.fill();
++  c.fillStyle = "#a07850";
++  c.fillRect(-4, -84, 8, 86);
++  for (let i = 0; i < 12; i++) {
++    const a = Math.PI * 2 * i / 12, ex = Math.cos(a) * 40, ey = -110 + Math.sin(a) * 36;
++    c.strokeStyle = colors[i % colors.length] + "b0";
++    c.lineWidth = 4;
++    c.beginPath();
++    c.moveTo(0, -110);
++    c.lineTo(ex, ey);
++    c.stroke();
++    c.fillStyle = colors[i % colors.length];
++    c.beginPath();
++    c.arc(ex, ey, 8, 0, 7);
++    c.fill();
++  }
++  c.fillStyle = "#f6c440";
++  c.beginPath();
++  c.arc(0, -110, 11, 0, 7);
++  c.fill();
++  c.restore();
++}
++
++function drawBallDrop(c, x, y, s) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, 40, 11, 0, 0, 7);
++  c.fill();
++  c.fillStyle = "#24306e";
++  c.fillRect(-24, -16, 48, 20);
++  c.fillStyle = "#f6c440";
++  c.fillRect(-17, -22, 34, 7);
++  c.fillStyle = "#d6dcea";
++  c.fillRect(-4, -200, 8, 180);
++  const colors = ["#ffffff", "#d6dcea", "#aad6fa", "#ffeca0", "#c8aafa", "#a0e6e6"];
++  for (let i = 0; i < 7; i++) {
++    for (let j = 0; j < 7; j++) {
++      const px = (j - 3) * 8, py = -168 + (i - 3) * 8;
++      if (px * px + (py + 168) * (py + 168) > 26 * 26) continue;
++      c.fillStyle = colors[(i * 5 + j * 3) % 6];
++      c.fillRect(px - 4, py - 4, 8, 8);
++    }
++  }
++  c.strokeStyle = "#f6c440";
++  c.lineWidth = 4;
++  c.beginPath();
++  c.ellipse(0, -160, 28, 7, 0, 0, 7);
++  c.stroke();
++  drawStar(c, 0, -214, 14, "#f6c440");
++  c.restore();
++}
++
++const SEGMENTS = { a: [0, 1, 1, 1], b: [1, 1, 1, .5], c: [1, .5, 1, 0], d: [0, 0, 1, 0], e: [0, 0, 0, .5], f: [0, .5, 0, 1], g: [0, .5, 1, .5] };
++const NUMERALS = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
++
++/** The year sign over the gate. The year comes from the device, like the 3D one. */
++function drawYearSign(c, x, y, s, year) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, 180, 10, 0, 0, 7);
++  c.fill();
++  c.fillStyle = "#e6e8f4";
++  for (const side of [-1, 1]) c.fillRect(side * 168 - 5, -250, 10, 252);
++  c.fillRect(-168, -170, 336, 4);
++  const w = 34, h = 62, gap = 16, total = 4 * w + 3 * gap;
++  c.strokeStyle = "#f6c440";
++  c.lineWidth = 12;
++  c.lineCap = "round";
++  for (const [k, digit] of [...year].entries()) {
++    const left = -total / 2 + k * (w + gap);
++    c.beginPath();
++    for (const segment of NUMERALS[digit]) {
++      const [ax, ay, bx, by] = SEGMENTS[segment];
++      c.moveTo(left + ax * w, -180 - ay * h);
++      c.lineTo(left + bx * w, -180 - by * h);
++    }
++    c.stroke();
++  }
++  for (const side of [-1, 1]) drawStar(c, side * 168, -262, 12, "#dce2ee");
++  c.restore();
++}
++
++function drawTopHat(c, x, y, r) {
++  c.fillStyle = "#22222c";
++  c.beginPath();
++  c.ellipse(x, y, r * 1.5, r * 0.45, 0, 0, 7);
++  c.fill();
++  c.fillRect(x - r, y - r * 1.5, r * 2, r * 1.5);
++  c.fillStyle = "#383848";
++  c.beginPath();
++  c.ellipse(x, y - r * 1.5, r, r * 0.3, 0, 0, 7);
++  c.fill();
++  c.fillStyle = "#f6c440";
++  c.fillRect(x - r, y - r * 0.5, r * 2, r * 0.32);
++}
++
++function drawClock(c, x, y, s) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, 50, 12, 0, 0, 7);
++  c.fill();
++  c.fillStyle = "#f0ece6";
++  c.fillRect(-6, -96, 12, 98);
++  c.fillStyle = "#f6c440";
++  c.fillRect(-14, -8, 28, 10);
++  for (const side of [-1, 1]) {
++    c.beginPath();
++    c.ellipse(side * 26, -170, 13, 10, 0, 0, 7);
++    c.fill();
++  }
++  c.beginPath();
++  c.arc(0, -130, 42, 0, 7);
++  c.fill();
++  c.fillStyle = "#fcfcff";
++  c.beginPath();
++  c.arc(0, -130, 34, 0, 7);
++  c.fill();
++  c.fillStyle = "#3a4a9a";
++  for (let i = 0; i < 12; i++) {
++    const a = -Math.PI / 2 + Math.PI * i / 6;
++    c.beginPath();
++    c.arc(Math.cos(a) * 27, -130 + Math.sin(a) * 27, i % 3 ? 2.5 : 4, 0, 7);
++    c.fill();
++  }
++  c.fillRect(-2, -156, 4, 26);
++  c.save();
++  c.translate(0, -130);
++  c.rotate(-0.18);
++  c.fillRect(-3, -18, 6, 18);
++  c.restore();
++  drawStar(c, 0, -190, 14, "#f6c440");
++  c.restore();
++}
++
++/** A soft heart, as on the 3D ranch: x, y is its middle, r half its width. */
++function drawHeart(c, x, y, r, color, angle = 0) {
++  c.save();
++  c.translate(x, y);
++  c.rotate(angle);
++  c.fillStyle = color;
++  c.beginPath();
++  c.moveTo(0, 0.9 * r);
++  c.bezierCurveTo(-1.25 * r, 0.05 * r, -1.0 * r, -1.0 * r, 0, -0.42 * r);
++  c.bezierCurveTo(1.0 * r, -1.0 * r, 1.25 * r, 0.05 * r, 0, 0.9 * r);
++  c.fill();
++  c.fillStyle = "#ffffff55";
++  c.beginPath();
++  c.ellipse(-0.42 * r, -0.42 * r, 0.22 * r, 0.14 * r, -0.6, 0, 7);
++  c.fill();
++  c.restore();
++}
++
++function drawHeartTree(c, x, y, s, color) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, 70, 16, 0, 0, 7);
++  c.fill();
++  // the trunk loops into a heart; the pink canopy rests on top of it
++  c.strokeStyle = "#7a5238";
++  c.lineWidth = 12;
++  c.lineCap = "round";
++  c.beginPath();
++  c.moveTo(0, 2);
++  c.lineTo(0, -28);
++  c.stroke();
++  c.lineWidth = 9;
++  c.beginPath();
++  c.moveTo(0, -28);
++  c.bezierCurveTo(-58, -70, -44, -128, 0, -104);
++  c.bezierCurveTo(44, -128, 58, -70, 0, -28);
++  c.stroke();
++  for (const [bx, by, r, k] of [[-38, -132, 34, 0], [38, -132, 34, 2], [0, -150, 44, 1]]) {
++    c.fillStyle = ["#f896ba", "#ffb8d2", "#f07ea6"][k];
++    c.beginPath();
++    c.arc(bx, by, r, 0, 7);
++    c.fill();
++  }
++  c.fillStyle = "#ffffff30";
++  c.beginPath();
++  c.arc(-12, -166, 16, 0, 7);
++  c.fill();
++  drawHeart(c, 0, -74, 8, "#fff6f8");
++  drawHeart(c, -62, -100, 9, "#e8344e");
++  drawHeart(c, 62, -100, 9, "#e8344e");
++  drawHeart(c, -8, -10, 0, color);
++  c.fillStyle = "#f4607e";
++  for (const side of [-1, 1]) {
++    c.beginPath();
++    c.ellipse(side * 9, -16, 9, 6, side * 0.3, 0, 7);
++    c.fill();
++  }
++  c.restore();
++}
++
++function drawGift(c, x, y, w, h, color, ribbon) {
++  c.fillStyle = color;
++  c.fillRect(x - w / 2, y - h, w, h);
++  c.fillStyle = "#ffffff30";
++  c.fillRect(x - w / 2, y - h, w, h * 0.3);
++  c.fillStyle = ribbon;
++  c.fillRect(x - w * 0.09, y - h, w * 0.18, h);
++  c.fillRect(x - w / 2, y - h * 0.62, w, h * 0.16);
++  for (const side of [-1, 1]) {
++    c.beginPath();
++    c.ellipse(x + side * w * 0.17, y - h - 4, w * 0.18, w * 0.11, side * 0.4, 0, 7);
++    c.fill();
++  }
++}
++
++/** The rose arch over the gate, seen from above and in front. */
++function drawArch(c, x, y, s) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, 200, 12, 0, 0, 7);
++  c.fill();
++  c.strokeStyle = "#fbf4f2";
++  c.lineWidth = 11;
++  c.lineCap = "round";
++  c.beginPath();
++  c.moveTo(-182, 0);
++  c.lineTo(-182, -96);
++  c.quadraticCurveTo(-182, -190, 0, -190);
++  c.quadraticCurveTo(182, -190, 182, -96);
++  c.lineTo(182, 0);
++  c.stroke();
++  const along = t => {
++    if (t < 0.25) return [-182, -96 * t / 0.25];
++    if (t > 0.75) return [182, -96 * (1 - t) / 0.25];
++    const a = Math.PI * (1 - (t - 0.25) / 0.5);
++    return [182 * Math.cos(a), -96 - 94 * Math.sin(a)];
++  };
++  if (season === "halloween") {
++    c.strokeStyle = "#56403c";
++    c.lineWidth = 13;
++    c.beginPath();
++    c.moveTo(-182, 0);
++    c.lineTo(-182, -96);
++    c.quadraticCurveTo(-182, -190, 0, -190);
++    c.quadraticCurveTo(182, -190, 182, -96);
++    c.lineTo(182, 0);
++    c.stroke();
++    for (let i = 0; i < 7; i++) {
++      const [px, py] = along(0.32 + 0.36 * i / 6);
++      drawJack(c, px, py - 6, i === 3 ? 15 : 11);
++    }
++    for (const side of [-1, 1]) drawJack(c, side * 200, -4, 16);
++    c.restore();
++    return;
++  }
++  if (season === "newyear") {
++    for (let i = 0; i < 40; i++) {
++      const [px, py] = along((i + 0.5) / 40);
++      drawBalloon(c, px, py, 12, PARTY[i % 5]);
++    }
++    drawStar(c, 0, -212, 26, "#f6c440");
++    c.restore();
++    return;
++  }
++  for (let i = 0; i < 26; i++) {
++    const [px, py] = along((i + 0.5) / 26);
++    if (i % 2 === 0) {
++      c.fillStyle = "#56a652";
++      c.beginPath();
++      c.ellipse(px - 4, py + 5, 9, 6, 0.5, 0, 7);
++      c.fill();
++    }
++    c.fillStyle = ["#e8344e", "#ff9cba", "#fff6f8"][i % 3];
++    c.beginPath();
++    c.arc(px, py, 8, 0, 7);
++    c.fill();
++  }
++  drawHeart(c, 0, -204, 26, "#e8344e");
++  c.restore();
++}
 +let layout = 0;
 +let fences = [], stakes = [];
 +let pasture = null;           // { left, right, bottom }, in the ranch's units
@@ -1028,7 +1453,7 @@ index 0000000..85b448a
 +  c.save();
 +  c.translate(x, y);
 +  c.scale(size, size);
-+  c.fillStyle = isSnowy ? "#5f9c74" : season === "autumn" ? "#b8742e" : season === "spring" ? "#6cbf4a" : "#3f9a3c";
++  c.fillStyle = isSnowy ? "#5f9c74" : season === "autumn" ? "#b8742e" : season === "spring" || season === "valentine" ? "#6cbf4a" : "#3f9a3c";
 +  c.fill(new Path2D("M0 2C-4 -6 -12 -8 -14 -7C-10 -3 -7 2 0 3C7 2 10 -3 14 -7C12 -8 4 -6 0 2Z"));
 +  if (isSnowy) {
 +    c.fillStyle = "#f4f9ff";
@@ -1036,7 +1461,7 @@ index 0000000..85b448a
 +    c.ellipse(0, 3, 15, 5, 0, 0, 7);
 +    c.fill();
 +  } else {
-+    c.fillStyle = season === "autumn" ? "#e09a3c" : season === "spring" ? "#9be06a" : "#62bd4c";
++    c.fillStyle = season === "autumn" ? "#e09a3c" : season === "spring" || season === "valentine" ? "#9be06a" : "#62bd4c";
 +    c.fill(new Path2D("M0 2C-2 -8 0 -14 2 -15C4 -10 4 -4 0 2Z"));
 +    if (season === "spring") {
 +      c.fillStyle = "#ffc2d8";
@@ -1044,6 +1469,7 @@ index 0000000..85b448a
 +      c.arc(0, -15, 3, 0, 7);
 +      c.fill();
 +    }
++    if (season === "valentine") drawHeart(c, 0, -15, 4.5, "#ff9cba");
 +  }
 +  c.restore();
 +}
@@ -1060,6 +1486,81 @@ index 0000000..85b448a
 +}
 +
 +function drawMeadow(c, x, y, pick, size) {
++  if (season === "halloween") {
++    if (pick < 0.06) drawJack(c, x, y, 7 * size, false);
++    else if (pick < 0.4) {
++      const count = pick < 0.25 ? 3 : 1;
++      for (let i = 0; i < count; i++)
++        drawLeaf(c, x + (i * 11 - 8) * size, y + (i % 2) * 6 * size, size, pick * 40 + i, ["#c86a2a", "#a8502a", "#d89a3a", "#7a4a8a"][Math.floor(pick * 97 + i) % 4]);
++    } else {
++      c.strokeStyle = "#b4a65ab0";
++      c.lineWidth = 3 * size;
++      c.lineCap = "round";
++      c.beginPath();
++      for (const lean of [-6, 0, 6]) { c.moveTo(x, y); c.lineTo(x + lean * size, y - (lean ? 11 : 14) * size); }
++      c.stroke();
++    }
++    return;
++  }
++  if (season === "newyear") {
++    if (pick > 0.7) {
++      c.fillStyle = "#b8cae480";
++      c.beginPath();
++      c.ellipse(x, y + 5 * size, 80 * size, 12 * size, 0, 0, 7);
++      c.fill();
++      c.fillStyle = "#f6faffe6";
++      c.beginPath();
++      c.ellipse(x, y, 80 * size, 11 * size, 0, 0, 7);
++      c.fill();
++      return;
++    }
++    if (pick < 0.22) {
++      for (let i = 0; i < 3; i++) {
++        c.save();
++        c.translate(x + (i * 11 - 9) * size, y + (i % 2) * 7 * size);
++        c.rotate(pick * 50 + i);
++        c.fillStyle = PARTY[Math.floor(pick * 90 + i) % 5];
++        c.fillRect(-4 * size, -2.5 * size, 8 * size, 5 * size);
++        c.restore();
++      }
++    } else {
++      c.strokeStyle = "#ffffff00";
++      c.lineWidth = 3 * size;
++      c.lineCap = "round";
++      c.beginPath();
++      for (const lean of [-6, 0, 6]) {
++        c.moveTo(x, y);
++        c.lineTo(x + lean * size, y - (lean ? 11 : 14) * size);
++      }
++      c.stroke();
++    }
++    return;
++  }
++  if (season === "valentine") {
++    if (pick < 0.16) {
++      for (let i = 0; i < 2; i++) drawHeart(c, x + (i * 13 - 6) * size, y + i * 6 * size, 4.6 * size, HEARTS[Math.floor(pick * 60 + i) % 4]);
++    } else if (pick < 0.3) {
++      for (let i = 0; i < 3; i++) {
++        for (const [color, radius] of [["#ffffff", 4.2], ["#ffd84d", 1.6]]) {
++          c.fillStyle = color;
++          c.beginPath();
++          c.arc(x + (i * 11 - 9) * size, y + i % 2 * 8 * size, radius * size, 0, 7);
++          c.fill();
++        }
++      }
++    } else {
++      c.strokeStyle = "#b6ec86c0";
++      c.lineWidth = 3 * size;
++      c.lineCap = "round";
++      c.beginPath();
++      for (const lean of [-6, 0, 6]) {
++        c.moveTo(x, y);
++        c.lineTo(x + lean * size, y - (lean ? 11 : 14) * size);
++      }
++      c.stroke();
++    }
++    return;
++  }
 +  if (season === "spring") {
 +    if (pick < 0.45) {
 +      for (let i = 0; i < 4; i++) {
@@ -1252,6 +1753,59 @@ index 0000000..85b448a
 +    }
 +    for (const door of [-128, 128]) drawFlowerBox(c, door, 4, 92);
 +  }
++  if (season === "halloween") {
++    for (let i = 0; i < 15; i++) {
++      const [bx, by] = edge((i + 0.5) / 15, 8);
++      if (i % 2 === 0) drawJack(c, bx, by + 4, 9);
++      else { c.fillStyle = "#b078dc"; c.beginPath(); c.arc(bx, by, 5, 0, 7); c.fill(); }
++    }
++    drawCobweb(c, -half, -60, 50, -1.5, 0.1);
++    drawCobweb(c, half, -60, 50, Math.PI - 0.1, Math.PI + 1.5);
++    drawJack(c, -170, -6, 14);
++    drawJack(c, 82, -6, 14);
++  }
++  if (season === "newyear") {
++    for (let i = 0; i < 60; i++) {
++      const t = (i + 0.5) / 60, swag = 14 * Math.sin(Math.PI * (t * 4 % 1));
++      const [bx, by] = edge(t, 4 + swag);
++      c.fillStyle = i % 2 ? "#dce2ee" : "#f6c440";
++      c.beginPath();
++      c.arc(bx, by, 4.5, 0, 7);
++      c.fill();
++    }
++    for (const door of [-128, 128]) {
++      c.fillStyle = "#3a4a9a";
++      c.fill(new Path2D(`M${door - 4} -36L${door - 14} -12L${door - 6} -12Z M${door + 4} -36L${door + 14} -12L${door + 6} -12Z`));
++      c.fillStyle = "#f6c440";
++      c.beginPath();
++      c.arc(door, -40, 15, 0, 7);
++      c.fill();
++      c.fillStyle = "#3a4a9a";
++      c.beginPath();
++      c.arc(door, -40, 9, 0, 7);
++      c.fill();
++      drawStar(c, door, -40, 7, "#fff");
++    }
++  }
++  if (season === "valentine") {
++    for (let i = 0; i < 17; i++) {
++      const [bx, by] = edge((i + 0.5) / 17, 10);
++      drawHeart(c, bx, by, 9, HEARTS[i % 4]);
++    }
++    for (const door of [-128, 128]) {
++      c.fillStyle = "#f4607e";
++      for (const side of [-1, 1]) {
++        c.beginPath();
++        c.ellipse(door + side * 13, -40, 13, 8, side * 0.3, 0, 7);
++        c.fill();
++        c.fill(new Path2D(`M${door + side * 3} -38L${door + side * 16} -16L${door + side * 8} -14Z`));
++      }
++      c.fillStyle = "#c83c5c";
++      c.beginPath();
++      c.arc(door, -40, 6, 0, 7);
++      c.fill();
++    }
++  }
 +  if (season === "summer") {
 +    const colors = ["#ec4040", "#ffce30", "#4096ec", "#50be5a", "#fafafa"];
 +    for (let i = 0; i < 18; i++) {
@@ -1396,6 +1950,59 @@ index 0000000..85b448a
 +    c.beginPath();
 +    c.arc(25, -40, 6, 0, 7);
 +    c.fill();
++  }
++  if (season === "halloween") {
++    for (const [px, py, r, lit] of [[-20, -10, 16, true], [-48, 4, 12, true], [10, 10, 11, false], [-56, -28, 14, true], [-30, -36, 9, false]]) drawJack(c, px, py, r, lit);
++    c.fillStyle = "#2a2432";
++    c.beginPath();
++    c.arc(44, -8, 18, 0, 7);
++    c.fill();
++    c.fillStyle = "#9ade5a";
++    c.beginPath();
++    c.ellipse(44, -20, 15, 5, 0, 0, 7);
++    c.fill();
++    drawGhost(c, -50, -86, 16);
++  }
++  if (season === "newyear") {
++    for (let i = 0; i < 40; i++) {
++      c.save();
++      c.translate(-10 + 70 * (random(i, 5) - 0.5), -14 + 40 * (random(i, 6) - 0.5));
++      c.rotate(random(i, 7) * 6);
++      c.fillStyle = PARTY[i % 5];
++      c.fillRect(-3, -2, 6, 4);
++      c.restore();
++    }
++    drawTopHat(c, -24, -10, 18);
++    drawTopHat(c, -46, 8, 12);
++    for (const [hx, hy, angle, color] of [[16, -4, -0.4, "#f6c440"], [-4, 18, 0.3, "#dce2ee"], [20, 22, 2.8, "#24306e"]]) {
++      c.save();
++      c.translate(hx, hy);
++      c.rotate(angle);
++      c.fillStyle = color;
++      c.fill(new Path2D("M-16 -2L14 -8L14 8L-16 2Z"));
++      c.strokeStyle = "#ffffffd0";
++      c.lineWidth = 2;
++      c.beginPath();
++      for (let j = 0; j < 8; j++) c[j ? "lineTo" : "moveTo"](-16 - j * 4, 4 * Math.sin(j * 1.4));
++      c.stroke();
++      c.restore();
++    }
++  }
++  if (season === "valentine") {
++    for (const [bx, lean, color] of [[-34, -22, "#e8344e"], [-24, 4, "#ff9cba"], [-12, 24, "#fff6f8"]]) {
++      c.strokeStyle = "#ffffffd0";
++      c.lineWidth = 2;
++      c.beginPath();
++      c.moveTo(-24, -34);
++      c.lineTo(bx + lean, -112 - (bx === -24 ? 16 : 0));
++      c.stroke();
++      drawHeart(c, bx + lean, -126 - (bx === -24 ? 16 : 0), 17, color);
++    }
++    drawGift(c, -38, -6, 46, 38, "#e8344e", "#fff6f8");
++    drawGift(c, -40, -42, 30, 24, "#fff6f8", "#f4607e");
++    drawGift(c, 6, 6, 38, 30, "#ff9cba", "#e8344e");
++    drawGift(c, 34, 14, 26, 20, "#fac860", "#e8344e");
++    drawGift(c, -24, -24, 22, 20, "#fff6f8", "#e8344e");
 +  }
 +  if (season === "autumn") {
 +    for (const [hx, hy, w] of [[-40, -6, 76], [-30, -40, 66], [36, -4, 60]]) {
@@ -1657,7 +2264,7 @@ index 0000000..85b448a
 +  }
 +  c.restore();
 +  drawBarn(c, pixelsX(0), pixelsY(BARN_Z), s);
-+  if (isSnowy) (isFestive ? drawSnowman : drawWinterSnowman)(c, pixelsX(-9.2), pixelsY(-80.6), s);
++  if (isSnowy && season !== "newyear") (isFestive ? drawSnowman : drawWinterSnowman)(c, pixelsX(-9.2), pixelsY(-80.6), s);
 +  drawYard(c, s);
 +}
 +
@@ -1702,6 +2309,9 @@ index 0000000..85b448a
 +    c.fillRect(x - 4 * s, y - length / 2 - 28 * s, (isSnowy ? 5 : 8) * s, length);
 +    for (const at of [-0.5, 0, 0.5]) drawPost(c, x, y + at * length, s);
 +    if (isFestive) drawWreath(c, x, y - 18 * s, 17 * s);
++    if (season === "valentine") drawHeart(c, x, y - 46 * s, 8 * s, "#e8344e");
++    if (season === "halloween") drawJack(c, x, y - 44 * s, 7 * s, false);
++    if (season === "newyear") drawTopHat(c, x, y - 38 * s, 6 * s);
 +  } else {
 +    const left = x - length / 2;
 +    c.fillStyle = theme.farShadow;
@@ -1717,6 +2327,9 @@ index 0000000..85b448a
 +      }
 +    }
 +    for (const at of [-0.5, 0, 0.5]) drawPost(c, x + at * length, y, s);
++    if (season === "valentine") drawHeart(c, x, y - 48 * s, 8 * s, "#e8344e");
++    if (season === "halloween") drawJack(c, x, y - 46 * s, 7 * s, false);
++    if (season === "newyear") drawTopHat(c, x, y - 40 * s, 6 * s);
 +    if (isFestive) {
 +      for (const start of [0, 0.5]) {
 +        const from = left + start * length, step = length / 2;
@@ -1742,7 +2355,9 @@ index 0000000..85b448a
 +  const picture = makeCanvas(90 * s, 150 * s);
 +  const c = picture.getContext("2d");
 +  const x = 45 * s, y = 135 * s;
-+  if (isSnowy) {
++  if (season === "newyear") {
++    drawBurst(c, x, y, s * 0.5, ["#f6c440", "#dce2ee", "#ffffff", "#aad6fa"]);
++  } else if (isSnowy) {
 +    drawTree(c, x, y, s * 0.5, false);
 +  } else if (season === "spring") {
 +    drawRoundTree(c, x, y, s * 0.42, PETALS);
@@ -1751,6 +2366,10 @@ index 0000000..85b448a
 +    drawSunflower(c, x + 10 * s, y + 4 * s, s * 0.75);
 +  } else if (season === "autumn") {
 +    drawRoundTree(c, x, y, s * 0.42, LEAVES);
++  } else if (season === "valentine") {
++    drawHeartTree(c, x, y, s * 0.42, "#ff9cba");
++  } else if (season === "halloween") {
++    drawBareTree(c, x, y, s * 0.42, false);
 +  } else {
 +    c.fillStyle = theme.shadow;
 +    c.fillRect(x - 6 * s, y - 3 * s, 14 * s, 6 * s);
@@ -1888,8 +2507,28 @@ index 0000000..85b448a
 +    const px = x * canvas.width + 22 * unit * Math.sin(t * 0.8 + phase), py = (y * 1.1 + t * far * 0.06) % 1.1 * canvas.height - 10 * unit;
 +    context.save();
 +    context.translate(px, py);
-+    context.rotate(t * 1.5 + phase * 3);
++    context.rotate(season === "valentine" ? 0.4 * Math.sin(t + phase) : t * 1.5 + phase * 3);
 +    context.scale(1, 0.4 + 0.6 * Math.abs(Math.sin(t * 2 + phase)));
++    if (season === "newyear" && i % 2) {
++      context.fillStyle = "#fffffff0";
++      context.beginPath();
++      context.arc(0, 0, (size + 1) * unit, 0, 7);
++      context.fill();
++      context.restore();
++      continue;
++    }
++    if (season === "newyear") {
++      context.rotate(t * 2 + phase * 3);
++      context.fillStyle = PARTY[i % 5];
++      context.fillRect(-(size + 2) * unit * 0.8, -(size + 2) * unit * 0.5, (size + 2) * unit * 1.6, (size + 2) * unit);
++      context.restore();
++      continue;
++    }
++    if (season === "valentine") {
++      if (i % 2) drawHeart(context, 0, 0, (size + 3) * unit, HEARTS[i % 4]);
++      context.restore();
++      continue;
++    }
 +    context.fillStyle = colors[i % 4];
 +    context.beginPath();
 +    context.ellipse(0, 0, (size + 2) * unit * (season === "autumn" ? 1.5 : 1.1), (size + 2) * unit * 0.6, 0, 0, 7);
@@ -1934,10 +2573,23 @@ index 0000000..85b448a
 +    ...stakes.map(([x, z, north]) => [z, () => [-1.5, 1.5].forEach(at => drawPiece("stake", north ? x : x + at, north ? z + at : z))]),
 +    ...map.pokemon.map(pokemon => [pokemon[5], () => drawPokemon(pokemon, now)])
 +  ];
-+  if (isSnowy) all.push([-81, () => drawTree(context, pixelsX(9.4), pixelsY(-81), scale / MOCKUP_SCALE, isFestive)]);
++  if (isSnowy && season !== "newyear") all.push([-81, () => drawTree(context, pixelsX(9.4), pixelsY(-81), scale / MOCKUP_SCALE, isFestive)]);
 +  const s = scale / MOCKUP_SCALE;
 +  if (season === "spring") all.push([-81, () => drawRoundTree(context, pixelsX(9.4), pixelsY(-81), s, PETALS)]);
 +  if (season === "autumn") all.push([-81, () => drawRoundTree(context, pixelsX(9.4), pixelsY(-81), s, LEAVES)]);
++  if (season === "halloween") {
++    all.push([-81, () => drawBareTree(context, pixelsX(9.4), pixelsY(-81), s, true)]);
++    all.push([-85, () => drawGhost(context, pixelsX(11.4), pixelsY(-85) - 40 * s, 16 * s)]);
++    all.push([-78.4, () => drawArch(context, pixelsX(0), pixelsY(-78.6), s)]);
++  }
++  if (season === "newyear") {
++    all.push([-81, () => drawBallDrop(context, pixelsX(9.4), pixelsY(-81), s)]);
++    all.push([-78.4, () => drawYearSign(context, pixelsX(0), pixelsY(-78.6), s, String(new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0)))]);
++  }
++  if (season === "valentine") {
++    all.push([-81, () => drawHeartTree(context, pixelsX(9.4), pixelsY(-81), s, "#ff9cba")]);
++    all.push([-78.4, () => drawArch(context, pixelsX(0), pixelsY(-78.6), s)]);
++  }
 +  if (season === "summer") {
 +    [8.2, 9.2, 10.2, 11.2].forEach((fx, i) => all.push([-83 + i % 2, () => drawSunflower(context, pixelsX(fx), pixelsY(-83 + i % 2 * 0.4), s)]));
 +    all.push([-80.6, () => drawParasol(context, pixelsX(-9.2), pixelsY(-80.6), s)]);
@@ -1946,8 +2598,14 @@ index 0000000..85b448a
 +  if (!isFocused || !name) $("tag").hidden = true;
 +  all.sort((a, b) => a[0] - b[0]).forEach(([, show]) => show());
 +  if (marker) marker();
-+  if (isSnowy) drawSnow(now);
-+  if (season === "spring" || season === "autumn") drawFalling(now);
++  if (isSnowy && season !== "newyear") drawSnow(now);
++  if (season === "spring" || season === "autumn" || season === "valentine" || season === "newyear") drawFalling(now);
++  if (season === "halloween") {
++    const t = now / 1000;
++    for (const [i, { x, y, phase }] of flakes.slice(0, 12).entries())
++      drawBat(context, (x + 0.05 * Math.sin(t * 0.6 + phase)) * canvas.width, (0.06 + y * 0.6) * canvas.height + 10 * unit * Math.sin(t * 1.3 + phase),
++        11 * unit, 0.4 + 0.6 * Math.abs(Math.sin(t * 8 + phase * 4)));
++  }
 +  if (season === "summer") drawButterflies(now);
 +
 +  for (const [id, move] of moves)
@@ -2025,7 +2683,7 @@ index 0000000..85b448a
 +}
 +
 +let lastThemeCheck = 0;
-+const SEASONS = ["normal", "holiday", "spring", "summer", "autumn", "winter"];
++const SEASONS = ["normal", "holiday", "spring", "summer", "autumn", "winter", "valentine", "newyear"];
 +
 +/** Every frame of the screen it's on, so the map moves at that screen's refresh rate. */
 +function tick(now) {
@@ -2035,7 +2693,7 @@ index 0000000..85b448a
 +    const was = season;
 +    season = SEASONS[RanchApp.getTheme()] || "normal";
 +    if (season !== was) {
-+      isSnowy = season === "holiday" || season === "winter";
++      isSnowy = season === "holiday" || season === "winter" || season === "newyear";
 +      isFestive = season === "holiday";
 +      theme = THEMES[season];
 +      ground = null;
@@ -2824,10 +3482,10 @@ index 0000000..de350de
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/settings.js b/Source/Android/app/src/main/assets/transfer/settings.js
 new file mode 100644
-index 0000000..87f76ed
+index 0000000..84d214e
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/settings.js
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,170 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -2848,8 +3506,9 @@ index 0000000..87f76ed
 +  { id: "gen5", name: "Gen 5", choices: ON_OFF, note: NEXT_PLAY,
 +    help: "Keep this on if any Gen 5 Pokémon live in your ranch. The original game doesn't know them." },
 +  { id: "holiday", name: "Ranch theme",
-+    choices: [[0, "Off"], [1, "Auto"], [2, "Holiday"], [6, "Winter"], [3, "Spring"], [4, "Summer"], [5, "Fall"]], note: NEXT_PLAY,
-+    help: "Dresses the ranch for a season. Holiday has lights, wreaths and a decorated tree; Winter is the same snow without them. Auto follows the date: spring from March, summer from June, fall from September, the holiday in December, and winter in January and February. Your save stays as it is." },
++    choices: [[0, "Off"], [1, "Auto"], [2, "Holiday"], [6, "Winter"], [3, "Spring"], [4, "Summer"], [5, "Fall"],
++      [8, "New Year's"], [7, "Valentine's Day"]], note: NEXT_PLAY,
++    help: "Dresses the ranch for a season or a holiday. Holiday has lights, wreaths and a decorated tree; Winter is the same snow without them. New Year's is a snowy midnight with a ball drop and the coming year over the gate; Valentine's Day has pink hills, a heart tree, roses and presents. Auto follows the date: spring from March, summer from June, fall from September, the holiday in December, and winter in January and February. Your save stays as it is." },
 +  { id: "skipHome", name: "Skip home", choices: ON_OFF,
 +    help: "Skips the home screen and goes straight to the game when you open the app. Leave the game to get back here." },
 +  { id: "dualCore", name: "Dual Core", choices: ON_OFF, note: NEXT_PLAY,
@@ -3835,10 +4494,10 @@ index 0000000..5d84b24
 +  }, READ_MS);
 +});
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..cfa6f5b 100644
+index 2ead4b5..b3bd2ca 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-@@ -282,6 +282,87 @@ object NativeLibrary {
+@@ -282,6 +282,90 @@ object NativeLibrary {
      @JvmStatic
      external fun SetCacheDirectory(directory: String)
  
@@ -3904,7 +4563,10 @@ index 2ead4b5..cfa6f5b 100644
 +    @JvmStatic
 +    external fun IsRanchDecorated(): Boolean
 +
-+    /** The running game's ranch theme: 0 none, 1 holiday, 2 spring, 3 summer, 4 autumn, 5 winter. */
++    /**
++     * The running game's ranch theme: 0 none, 1 holiday, 2 spring, 3 summer, 4 autumn, 5 winter,
++     * 6 Valentine's Day, 7 New Year's.
++     */
 +    @JvmStatic
 +    external fun GetRanchTheme(): Int
 +
@@ -17682,10 +18344,10 @@ index 128301d..aa73aef 100644
    Gecko::Shutdown();
 diff --git a/Source/Core/Core/Cheats/RanchHoliday.cpp b/Source/Core/Core/Cheats/RanchHoliday.cpp
 new file mode 100644
-index 0000000..7ae5ebb
+index 0000000..45ca5eb
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchHoliday.cpp
-@@ -0,0 +1,2502 @@
+@@ -0,0 +1,3246 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchHoliday.h"
@@ -18703,6 +19365,567 @@ index 0000000..7ae5ebb
 +  shape->AddSnowball({-6.9f, -0.58f, -81.05f}, 0.22f);
 +}
 +
++// ----------------------------------------------------------------- Valentine's Day and New Year's
++
++// Soft, pillow-like shapes: a flat outline puffed out on both sides, lit smoothly. outline gives a
++// point on the edge, about -1 to 1, for each step from 0 to 1.
++using Outline = std::function<std::pair<float, float>(float)>;
++
++std::pair<float, float> HeartOutline(float t)
++{
++  const float a = 2 * PI * t;
++  const float x = 16 * std::pow(std::sin(a), 3.0f);
++  const float y = 13 * std::cos(a) - 5 * std::cos(2 * a) - 2 * std::cos(3 * a) - std::cos(4 * a);
++  return {x / 16, (y + 2.5f) / 16};
++}
++
++std::pair<float, float> StarOutline(float t)
++{
++  const int i = static_cast<int>(std::round(t * 10)) % 10;
++  const float a = PI / 2 + 2 * PI * i / 10, r = i % 2 ? 0.46f : 1.0f;
++  return {r * std::cos(a), r * std::sin(a) - 0.05f};
++}
++
++void AddPillow(Shape* shape, const Vec& center, float size, const Color& color, const Outline& outline,
++               float thick = 0.42f, int steps = 24, int rings = 4, Vec face = {0, 0, 1},
++               Vec up = {0, 1, 0}, bool is_flat = false)
++{
++  face = Normalize(face);
++  up = Normalize(up - face * Dot(up, face));
++  const Vec right = Cross(up, face);
++  // Flat for the stakes, whose colours are places on their texture.
++  const Color top = is_flat ? color : Lighter(color, 0.2f);
++  const Color back = is_flat ? color : Mix(color, {0, 0, 0}, 0.08f);
++  for (const float side : {1.0f, -1.0f})
++  {
++    const auto corner = [&](int ring, int step) {
++      const float r = static_cast<float>(ring) / rings;
++      const auto [x, y] = outline(static_cast<float>(step % steps) / steps);
++      const float depth = size * thick * std::sqrt(std::max(0.0f, 1 - r * r)) * side;
++      const Vec p = center + right * (x * size * r) + up * (y * size * r) + face * depth;
++      // Pointing out of the pillow: up at the middle, along the outline at the edge.
++      const Vec edge = right * x + up * y;
++      const Vec normal = face * (side * std::sqrt(std::max(0.05f, 1 - r * r))) + edge * (r * 0.9f);
++      const Color c = side > 0 ? Mix(top, color, std::clamp((0.9f - y * r) / 1.8f, 0.0f, 1.0f)) : back;
++      return std::tuple{p, normal, c};
++    };
++    for (int ring = 0; ring < rings; ++ring)
++    {
++      for (int step = 0; step < steps; ++step)
++      {
++        const auto [ap, an, ac] = corner(ring, step);
++        const auto [bp, bn, bc] = corner(ring, step + 1);
++        const auto [cp, cn, cc] = corner(ring + 1, step + 1);
++        const auto [dp, dn, dc] = corner(ring + 1, step);
++        if (ring > 0)
++          shape->AddSmoothTriangle(ap, cp, bp, {ac, cc, bc}, {an, cn, bn});
++        shape->AddSmoothTriangle(ap, dp, cp, {ac, dc, cc}, {an, dn, cn});
++      }
++    }
++  }
++}
++
++void AddHeart(Shape* shape, const Vec& center, float size, const Color& color, float thick = 0.42f,
++              int steps = 20, int rings = 3, const Vec& face = {0, 0, 1}, bool is_flat = false)
++{
++  AddPillow(shape, center, size, color, HeartOutline, thick, steps, rings, face, {0, 1, 0}, is_flat);
++}
++
++void AddStar(Shape* shape, const Vec& center, float size, const Color& color, const Vec& face = {0, 0, 1})
++{
++  AddPillow(shape, center, size, color, StarOutline, 0.36f, 10, 3, face);
++}
++
++constexpr Color HEART_RED{222, 52, 76}, HEART_ROSE{244, 96, 128}, HEART_PINK{255, 156, 186},
++    HEART_WHITE{255, 248, 250}, HEART_BLUSH{255, 206, 222};
++constexpr std::array<Color, 4> HEARTS{{HEART_RED, HEART_PINK, HEART_WHITE, HEART_ROSE}};
++constexpr Color LEAF_GREEN{86, 166, 82};
++
++void AddRose(Shape* shape, const Vec& center, float radius, const Color& color)
++{
++  shape->AddBall(center, radius, color, Lighter(color, 0.2f), 4, 7, 0.8f);
++  shape->AddBall(center + Vec{0, radius * 0.45f, 0}, radius * 0.55f, Mix(color, {0, 0, 0}, 0.18f),
++                 Mix(color, {0, 0, 0}, 0.1f), 3, 6, 0.7f);
++}
++
++void AddRoseBush(Shape* shape, const Vec& base, float radius, unsigned seed)
++{
++  constexpr std::array<Color, 3> ROSES{{HEART_RED, HEART_PINK, HEART_WHITE}};
++  shape->AddBall(base + Vec{0, radius * 0.62f, 0}, radius, {70, 150, 70}, {130, 196, 110}, 6, 10, 0.8f);
++  std::minstd_rand random(seed);
++  std::uniform_real_distribution<float> any(0, 1);
++  for (int i = 0; i < 11; ++i)
++  {
++    const float angle = any(random) * 2 * PI, up = 0.15f + any(random) * 0.9f;
++    const Vec out{std::cos(angle) * std::cos(up), std::sin(up), std::sin(angle) * std::cos(up)};
++    AddRose(shape, base + Vec{out.x * radius * 0.95f, radius * 0.62f + out.y * radius * 0.8f, out.z * radius * 0.95f},
++            0.22f * radius / 0.8f, ROSES[i % ROSES.size()]);
++  }
++}
++
++// A bow: on top of a present when standing is false, on a door when it's true.
++void AddBow(Shape* shape, const Vec& at, float r, const Color& color, bool standing)
++{
++  const Color knot = Mix(color, {0, 0, 0}, 0.15f);
++  for (const float side : {-1.0f, 1.0f})
++  {
++    if (standing)
++    {
++      shape->AddBall(at + Vec{side * r * 0.75f, 0, 0}, r * 0.6f, color, Lighter(color, 0.2f), 4, 8, 0.75f);
++      shape->AddRod(at + Vec{side * 0.08f * r, -0.1f * r, 0.02f}, at + Vec{side * r * 0.55f, -r * 1.25f, 0.02f},
++                    r * 0.18f, r * 0.16f, 5, color, color);
++    }
++    else
++    {
++      shape->AddBall(at + Vec{side * r * 0.7f, r * 0.45f, 0}, r * 0.62f, color, Lighter(color, 0.2f), 4, 8, 0.6f);
++    }
++  }
++  shape->AddBall(at + Vec{0, standing ? 0 : r * 0.45f, standing ? 0.05f : 0}, r * 0.33f, knot, knot, 3, 6);
++}
++
++// A wrapped present with ribbons both ways and a bow on top.
++void AddGift(Shape* shape, const Vec& base, float width, float height, float depth, const Color& paper,
++             const Color& ribbon, float turn)
++{
++  const float c = std::cos(turn), s = std::sin(turn);
++  const auto at = [&](float x, float y, float z) { return base + Vec{x * c - z * s, y, x * s + z * c}; };
++  const float w = width / 2, d = depth / 2, h = height;
++  const Color side = Mix(paper, {0, 0, 0}, 0.1f), top = Lighter(paper, 0.1f);
++  const auto box = [&](float x0, float x1, float y0, float y1, float z0, float z1, const Color& sides,
++                       const Color& lid) {
++    const Vec n0 = Vec{-s, 0, c}, n1 = Vec{c, 0, s};
++    shape->AddQuad(at(x0, y1, z0), at(x1, y1, z0), at(x1, y1, z1), at(x0, y1, z1), lid, {0, 1, 0});
++    shape->AddQuad(at(x0, y0, z1), at(x1, y0, z1), at(x1, y1, z1), at(x0, y1, z1), sides, n0);
++    shape->AddQuad(at(x0, y0, z0), at(x1, y0, z0), at(x1, y1, z0), at(x0, y1, z0), sides, n0 * -1);
++    shape->AddQuad(at(x1, y0, z0), at(x1, y0, z1), at(x1, y1, z1), at(x1, y1, z0), sides, n1);
++    shape->AddQuad(at(x0, y0, z0), at(x0, y0, z1), at(x0, y1, z1), at(x0, y1, z0), sides, n1 * -1);
++  };
++  box(-w, w, 0, h, -d, d, side, top);
++  const float band = std::min(width, depth) * 0.12f, out = 0.012f;
++  box(-band, band, 0, h + out, -d - out, d + out, ribbon, ribbon);
++  box(-w - out, w + out, 0, h + out, -band, band, ribbon, ribbon);
++  AddBow(shape, base + Vec{0, h + 0.05f, 0}, std::min(width, depth) * 0.32f, ribbon, false);
++}
++
++void AddHangingHeart(Shape* shape, const Vec& top, float k, const Color& color)
++{
++  const Vec bottom = top - Vec{0, 0.6f * k, 0};
++  shape->AddRod(top, bottom, 0.015f * k, 0.015f * k, 3, {250, 240, 244}, {250, 240, 244}, false);
++  AddHeart(shape, bottom - Vec{0, 0.2f * k, 0}, 0.2f * k, color, 0.45f, 16, 3);
++}
++
++// The trunk splits into a heart-shaped loop, a pink canopy rests on top of it, red hearts hang from
++// the canopy, a small white one hangs in the loop and a bow is tied at the root.
++void AddHeartTree(Shape* shape, const Vec& base, float k, std::span<const Color> canopy,
++                  const Color& trunk, bool has_extras)
++{
++  const float size = 1.05f * k;
++  const int sides = has_extras ? 8 : 5, rings = has_extras ? 4 : 2;
++  const Vec middle = base + Vec{0, 1.95f * k, 0};
++  shape->AddRod(base - Vec{0, 0.2f, 0}, base + Vec{0, 0.5f * k, 0}, 0.36f * k, 0.24f * k, 10, trunk, trunk);
++  constexpr int STEPS = 48;
++  std::array<Vec, STEPS> loop;
++  int lowest = 0;
++  for (int i = 0; i < STEPS; ++i)
++  {
++    const auto [x, y] = HeartOutline(static_cast<float>(i) / STEPS);
++    loop[i] = middle + Vec{x * size, y * size, 0};
++    if (loop[i].y < loop[lowest].y)
++      lowest = i;
++  }
++  // Thicker near the root, thinner where the two sides meet at the top.
++  const auto radius = [&](int i) {
++    const int from_root = std::min((i - lowest + STEPS) % STEPS, (lowest - i + STEPS) % STEPS);
++    return (0.2f - 0.09f * from_root / (STEPS / 2.0f)) * k;
++  };
++  for (int i = 0; i < STEPS; ++i)
++  {
++    const int next = (i + 1) % STEPS;
++    shape->AddRod(loop[i], loop[next], radius(i), radius(next), sides, trunk, trunk, false);
++    shape->AddBall(loop[i], radius(i), trunk, trunk, rings, sides);
++  }
++  shape->AddRod(base + Vec{0, 0.45f * k, 0}, loop[lowest], 0.22f * k, 0.2f * k, sides, trunk, trunk, false);
++  constexpr std::array<std::array<float, 4>, 5> CLUMPS{{{0, 4.0f, 0, 1.15f},
++                                                         {0.9f, 3.62f, 0.15f, 0.85f},
++                                                         {-0.9f, 3.62f, -0.1f, 0.85f},
++                                                         {0.15f, 3.58f, 0.55f, 0.75f},
++                                                         {-0.2f, 3.6f, -0.55f, 0.75f}}};
++  for (size_t i = 0; i < CLUMPS.size(); ++i)
++  {
++    const auto& [x, y, z, r] = CLUMPS[i];
++    const Color& color = canopy[i % canopy.size()];
++    shape->AddBall(base + Vec{x, y, z} * k, r * k, color, has_extras ? Lighter(color, 0.15f) : color,
++                   has_extras ? 8 : 4, has_extras ? 12 : 7);
++  }
++  if (!has_extras)
++    return;
++  AddHangingHeart(shape, base + Vec{-1.5f, 3.3f, 0.35f} * k, k, HEART_RED);
++  AddHangingHeart(shape, base + Vec{1.5f, 3.3f, 0.3f} * k, k, HEART_RED);
++  AddHangingHeart(shape, middle + Vec{0, 0.62f * size, 0}, k * 0.8f, HEART_WHITE);
++  AddBow(shape, base + Vec{0, 0.75f * k, 0.3f * k}, 0.28f * k, HEART_ROSE, true);
++}
++
++void AddHeartBalloon(Shape* shape, const Vec& base, float height, const Color& color, float lean_x,
++                     float lean_z)
++{
++  const Vec top = base + Vec{lean_x, height, lean_z};
++  shape->AddRod(base, top, 0.018f, 0.018f, 3, {250, 250, 250}, {250, 250, 250}, false);
++  AddHeart(shape, top + Vec{0, 0.42f, 0}, 0.46f, color, 0.5f, 22, 4);
++}
++
++// A white garden arch over the gate, with roses and leaves all along it and a red heart on top.
++void AddRoseArch(Shape* shape)
++{
++  constexpr float HALF = 5.0f, HIGH = 7.0f, Z = -79.2f, GROUND = -0.93f;
++  constexpr Color WHITE{250, 246, 244};
++  std::vector<Vec> path;
++  for (int i = 0; i <= 5; ++i)
++    path.push_back({-HALF, GROUND + (HIGH - 2.4f - GROUND) * i / 5, Z});
++  for (int i = 1; i < 12; ++i)
++  {
++    const float a = PI * (1 - i / 12.0f);
++    path.push_back({HALF * std::cos(a), HIGH - 2.4f + 2.4f * std::sin(a), Z});
++  }
++  for (int i = 5; i >= 0; --i)
++    path.push_back({HALF, GROUND + (HIGH - 2.4f - GROUND) * i / 5, Z});
++  for (size_t i = 0; i + 1 < path.size(); ++i)
++  {
++    shape->AddRod(path[i], path[i + 1], 0.16f, 0.16f, 8, WHITE, WHITE, false);
++    shape->AddBall(path[i + 1], 0.16f, WHITE, WHITE, 3, 8);
++  }
++  constexpr std::array<Color, 3> ROSES{{HEART_RED, HEART_PINK, HEART_WHITE}};
++  std::minstd_rand random(5);
++  std::uniform_real_distribution<float> any(-1, 1);
++  for (size_t i = 1; i + 1 < path.size(); ++i)
++  {
++    const Vec p = path[i];
++    if (i % 2 == 0)
++      shape->AddBall(p + Vec{any(random) * 0.08f, -0.12f, 0.1f}, 0.2f, LEAF_GREEN, Lighter(LEAF_GREEN, 0.2f), 4, 7, 0.75f);
++    AddRose(shape, p + Vec{any(random) * 0.15f, 0.1f, 0.3f}, 0.2f, ROSES[i % ROSES.size()]);
++  }
++  AddHeart(shape, {0, HIGH + 0.3f, Z + 0.2f}, 0.7f, HEART_RED, 0.45f, 28, 5);
++}
++
++void AddValentineDecorations(Shape* shape)
++{
++  int i = 0;
++  for (const Vec& p : AlongRoof(17, 0.3f))
++    AddHeart(shape, p + Vec{0, 0, 0.22f}, 0.27f, HEARTS[i++ % HEARTS.size()], 0.45f, 16, 3);
++  // Roses round the Poke Ball window, with a heart on top, and bows on the side doors.
++  for (int k = 0; k < 16; ++k)
++  {
++    const float angle = 2 * PI * k / 16 + PI / 2;
++    const Vec p{std::cos(angle), 4.5f + std::sin(angle), BARN_FRONT + 0.1f};
++    shape->AddBall(p, 0.2f, LEAF_GREEN, Lighter(LEAF_GREEN, 0.2f), 3, 7, 0.7f);
++    AddRose(shape, p * 1.0f + Vec{p.x * 0.02f, 0, 0.14f}, 0.17f, HEARTS[k % HEARTS.size()]);
++  }
++  AddHeart(shape, {0, 5.75f, BARN_FRONT + 0.35f}, 0.42f, HEART_RED, 0.45f, 22, 4);
++  for (const float x : {-3.6f, 3.6f})
++    AddBow(shape, {x, 1.85f, BARN_FRONT + 0.08f}, 0.42f, HEART_ROSE, true);
++
++  constexpr std::array<Color, 3> CANOPY{{{248, 150, 186}, {255, 184, 210}, {240, 126, 166}}};
++  AddHeartTree(shape, {9.1f, -0.51f, -82.2f}, 1, CANOPY, {122, 84, 58}, true);
++
++  // Presents and heart balloons where the snowman stands, and rose bushes around the yard.
++  struct Present
++  {
++    float x, y, z, width, height, depth;
++    Color paper, ribbon;
++    float turn;
++  };
++  constexpr std::array<Present, 5> PRESENTS{{{-8.8f, -0.5f, -82.4f, 1.3f, 1.0f, 1.2f, HEART_RED, HEART_WHITE, 0.2f},
++                                             {-10.3f, -0.52f, -81.6f, 0.9f, 0.75f, 0.9f, HEART_PINK, HEART_RED, -0.4f},
++                                             {-8.9f, 0.5f, -82.4f, 0.8f, 0.6f, 0.75f, HEART_WHITE, HEART_ROSE, 0.9f},
++                                             {-7.7f, -0.68f, -81.2f, 0.7f, 0.55f, 0.7f, {250, 206, 96}, HEART_RED, 0.5f},
++                                             {-10.0f, -0.46f, -83.6f, 0.8f, 0.7f, 0.8f, HEART_WHITE, HEART_RED, 0.3f}}};
++  for (const Present& p : PRESENTS)
++    AddGift(shape, {p.x, p.y, p.z}, p.width, p.height, p.depth, p.paper, p.ribbon, p.turn);
++  const Vec tie{-10.0f, 0.34f, -83.6f};
++  AddHeartBalloon(shape, tie, 2.5f, HEART_RED, -0.4f, 0.1f);
++  AddHeartBalloon(shape, tie, 3.0f, HEART_PINK, 0.1f, -0.25f);
++  AddHeartBalloon(shape, tie, 2.3f, HEART_BLUSH, 0.45f, 0.2f);
++  AddRoseBush(shape, {-11.4f, -0.43f, -84.6f}, 0.85f, 2);
++  AddRoseBush(shape, {11.3f, -0.41f, -85.4f}, 0.75f, 3);
++  AddRoseBush(shape, {-6.6f, -0.94f, -79.0f}, 0.55f, 4);
++  AddRoseBush(shape, {11.2f, -0.82f, -80.0f}, 0.55f, 6);
++  AddRoseArch(shape);
++}
++
++// New Year's: gold, silver and midnight blue over January snow.
++constexpr Color PARTY_GOLD{246, 198, 70}, PARTY_SILVER{214, 222, 236}, PARTY_NAVY{36, 46, 110},
++    PARTY_BLACK{34, 34, 44}, PARTY_ICE{170, 214, 250}, PARTY_WHITE{252, 252, 255};
++
++// Fluffy tinsel draped between points: two strands of tiny shiny beads.
++void AddTinsel(Shape* shape, std::span<const Vec> points, float sag, int beads)
++{
++  for (size_t i = 0; i + 1 < points.size(); ++i)
++  {
++    for (int k = 0; k < beads; ++k)
++    {
++      const float t = (k + 0.5f) / beads;
++      const Vec p = Mix(points[i], points[i + 1], t) - Vec{0, sag * 4 * t * (1 - t), 0};
++      shape->AddBall(p + Vec{0, -0.05f, (k % 2) * 0.04f}, 0.09f, PARTY_GOLD, Lighter(PARTY_GOLD, 0.15f), 2, 5);
++      shape->AddBall(p + Vec{0.045f, 0.04f, (k % 2) * 0.04f}, 0.09f, PARTY_SILVER, PARTY_WHITE, 2, 5);
++    }
++  }
++}
++
++void AddTopHat(Shape* shape, const Vec& base, float r, float height)
++{
++  shape->AddRod(base, base + Vec{0, 0.06f, 0}, r * 1.55f, r * 1.55f, 14, PARTY_BLACK, {50, 50, 62});
++  shape->AddRod(base + Vec{0, 0.06f, 0}, base + Vec{0, 0.06f + height, 0}, r, r * 1.05f, 14, PARTY_BLACK,
++                {54, 54, 66});
++  shape->AddRod(base + Vec{0, 0.12f, 0}, base + Vec{0, 0.12f + height * 0.22f, 0}, r * 1.02f, r * 1.03f, 14,
++                PARTY_GOLD, PARTY_GOLD, false);
++}
++
++// A party horn lying on the snow, with its curled paper.
++void AddNoiseMaker(Shape* shape, const Vec& base, const Color& color, const Color& band, float turn)
++{
++  const Vec along{std::cos(turn), 0.12f, std::sin(turn)};
++  const Vec start = base + Vec{0, 0.12f, 0};
++  constexpr int PARTS = 10;
++  for (int i = 0; i < PARTS; ++i)
++  {
++    shape->AddRod(start + along * (0.9f * i / PARTS), start + along * (0.9f * (i + 1) / PARTS),
++                  0.05f + 0.12f * i / PARTS, 0.05f + 0.12f * (i + 1) / PARTS, 8, i % 2 ? color : band,
++                  Mix(color, {0, 0, 0}, 0.3f), i == PARTS - 1);
++  }
++  std::vector<Vec> curl{start};
++  for (int k = 0; k < 8; ++k)
++  {
++    const float a = k * 0.9f;
++    curl.push_back(curl.back() + Vec{-along.x * 0.12f + 0.1f * std::cos(a) * along.z, 0.06f * std::sin(a),
++                                     -along.z * 0.12f - 0.1f * std::cos(a) * along.x});
++  }
++  shape->AddTube(curl, 0.04f, 4, PARTY_WHITE, PARTY_WHITE);
++}
++
++// A sparkler burst on a stick: soft rays with round tips.
++// The last two colours are the stick and the middle. Flat for the stakes.
++void AddBurst(Shape* shape, const Vec& base, float k, std::span<const Color> colors, int rays,
++              const Color& stick, const Color& middle_color, int detail = 4, bool is_flat = false)
++{
++  const auto light = [is_flat](const Color& c, float amount) { return is_flat ? c : Lighter(c, amount); };
++  shape->AddRod(base - Vec{0, 0.3f, 0}, base + Vec{0, 1.9f * k, 0}, 0.07f * k, 0.06f * k, 5, stick, stick,
++                false);
++  const Vec middle = base + Vec{0, 2.5f * k, 0};
++  for (int i = 0; i < rays; ++i)
++  {
++    const float down = std::acos(1 - 2 * (i + 0.5f) / rays), around = i * 2.399963f;
++    const Vec d{std::sin(down) * std::cos(around), std::cos(down), std::sin(down) * std::sin(around)};
++    const Color& color = colors[i % colors.size()];
++    shape->AddRod(middle, middle + d * (0.75f * k), 0.035f * k, 0.035f * k, 4, light(color, 0.15f), color,
++                  false);
++    shape->AddBall(middle + d * (0.75f * k), 0.13f * k, color, light(color, 0.25f), detail - 1, detail + 2);
++  }
++  shape->AddBall(middle, 0.2f * k, middle_color, light(middle_color, 0.4f), detail, detail + 3);
++}
++
++// The Poke Ball window becomes a clock face: gold marks round it and hands a minute before twelve.
++void AddWindowClock(Shape* shape)
++{
++  const Vec center{0, 4.5f, BARN_FRONT + 0.16f};
++  std::vector<Vec> ring;
++  for (int i = 0; i <= 24; ++i)
++  {
++    const float a = 2 * PI * i / 24;
++    ring.push_back(center + Vec{std::cos(a), std::sin(a), 0});
++  }
++  shape->AddTube(ring, 0.09f, 6, PARTY_GOLD, Lighter(PARTY_GOLD, 0.15f));
++  for (int i = 0; i < 12; ++i)
++  {
++    const float a = PI / 2 - 2 * PI * i / 12;
++    const bool big = i % 3 == 0;
++    shape->AddBall(center + Vec{1.22f * std::cos(a), 1.22f * std::sin(a), 0.04f}, big ? 0.13f : 0.08f,
++                   big ? PARTY_GOLD : PARTY_SILVER, {255, 246, 210}, 3, 7);
++  }
++  const Vec hands = center + Vec{0, 0, 0.22f};
++  shape->AddRod(hands, hands + Vec{0.06f, 0.88f, 0}, 0.055f, 0.055f, 6, PARTY_NAVY, PARTY_NAVY);
++  shape->AddRod(hands + Vec{0, 0, 0.03f}, hands + Vec{-0.05f, 0.56f, 0.03f}, 0.08f, 0.08f, 6, PARTY_NAVY,
++                PARTY_NAVY);
++  shape->AddBall(hands + Vec{0, 0, 0.06f}, 0.12f, PARTY_GOLD, Lighter(PARTY_GOLD, 0.2f), 4, 7);
++}
++
++// The ball drop: a crystal ball made of little panels, on a tall silver pole.
++void AddBallDrop(Shape* shape, const Vec& base)
++{
++  shape->AddBox(base + Vec{-0.7f, -0.3f, -0.7f}, base + Vec{0.7f, 0.5f, 0.7f}, PARTY_NAVY, Lighter(PARTY_NAVY, 0.15f));
++  shape->AddBox(base + Vec{-0.5f, 0.5f, -0.5f}, base + Vec{0.5f, 0.75f, 0.5f}, PARTY_GOLD);
++  shape->AddRod(base + Vec{0, 0.75f, 0}, base + Vec{0, 7.6f, 0}, 0.12f, 0.12f, 10, PARTY_SILVER, PARTY_WHITE);
++  for (int k = 0; k < 6; ++k)
++  {
++    shape->AddRod(base + Vec{0, 1.5f + k, 0}, base + Vec{0, 1.56f + k, 0}, 0.17f, 0.17f, 10, PARTY_GOLD,
++                  PARTY_GOLD, false);
++  }
++  constexpr std::array<Color, 6> PANELS{{PARTY_WHITE, PARTY_SILVER, PARTY_ICE, {255, 236, 160}, {200, 170, 250},
++                                         {160, 230, 230}}};
++  const Vec center = base + Vec{0, 6.4f, 0};
++  constexpr int RINGS = 12, SIDES = 18;
++  constexpr float RADIUS = 0.85f;
++  std::minstd_rand random(3);
++  const auto unit = [](int ring, int side) {
++    const float down = PI * ring / RINGS, around = 2 * PI * side / SIDES;
++    return Vec{std::sin(down) * std::cos(around), std::cos(down), std::sin(down) * std::sin(around)};
++  };
++  for (int ring = 0; ring < RINGS; ++ring)
++  {
++    for (int side = 0; side < SIDES; ++side)
++    {
++      const Color& color = PANELS[random() % PANELS.size()];
++      const Vec a = unit(ring, side), b = unit(ring, side + 1), c = unit(ring + 1, side + 1), d = unit(ring + 1, side);
++      shape->AddSmoothTriangle(center + a * RADIUS, center + c * RADIUS, center + b * RADIUS, {color, color, color},
++                               {a, c, b});
++      shape->AddSmoothTriangle(center + a * RADIUS, center + d * RADIUS, center + c * RADIUS, {color, color, color},
++                               {a, d, c});
++    }
++  }
++  shape->AddRod(base + Vec{0, 5.48f, 0}, base + Vec{0, 5.62f, 0}, 0.88f, 0.88f, 18, PARTY_GOLD, PARTY_GOLD, false);
++  AddStar(shape, base + Vec{0, 8.1f, 0}, 0.42f, PARTY_GOLD);
++}
++
++// Digits drawn like a clock's: soft gold tubes with round ends.
++void AddDigits(Shape* shape, std::string_view text, const Vec& center, float height, float width, float gap,
++               float r)
++{
++  // a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle
++  constexpr std::array<std::array<float, 4>, 7> SEGMENTS{{{0, 1, 1, 1},
++                                                          {1, 1, 1, 0.5f},
++                                                          {1, 0.5f, 1, 0},
++                                                          {0, 0, 1, 0},
++                                                          {0, 0, 0, 0.5f},
++                                                          {0, 0.5f, 0, 1},
++                                                          {0, 0.5f, 1, 0.5f}}};
++  constexpr std::array<std::string_view, 10> DIGITS{"abcdef", "bc",     "abged", "abgcd",   "fgbc",
++                                                    "afgcd",  "afgedc", "abc",   "abcdefg", "abcdfg"};
++  const float total = text.size() * width + (text.size() - 1) * gap;
++  for (size_t k = 0; k < text.size(); ++k)
++  {
++    if (text[k] < '0' || text[k] > '9')
++      continue;
++    const float left = center.x - total / 2 + k * (width + gap);
++    for (const char segment : DIGITS[text[k] - '0'])
++    {
++      const auto& [ax, ay, bx, by] = SEGMENTS[segment - 'a'];
++      const Vec a{left + ax * width, center.y - height / 2 + ay * height, center.z};
++      const Vec b{left + bx * width, center.y - height / 2 + by * height, center.z};
++      shape->AddRod(a, b, r, r, 8, PARTY_GOLD, PARTY_GOLD, false);
++      shape->AddBall(a, r, PARTY_GOLD, Lighter(PARTY_GOLD, 0.2f), 4, 8);
++      shape->AddBall(b, r, PARTY_GOLD, Lighter(PARTY_GOLD, 0.2f), 4, 8);
++    }
++  }
++}
++
++// The year that is coming or has just begun: the next one in December, this one otherwise.
++std::string GetPartyYear()
++{
++  const std::time_t now = std::time(nullptr);
++  const std::tm* const local = std::localtime(&now);
++  if (!local)
++    return "2027";
++  return std::to_string(1900 + local->tm_year + (local->tm_mon == 11 ? 1 : 0));
++}
++
++// The year in gold on a silver frame over the gate.
++void AddYearSign(Shape* shape)
++{
++  constexpr float HALF = 4.6f, Z = -79.2f, MIDDLE = 7.0f, GROUND = -0.93f;
++  for (const float side : {-1.0f, 1.0f})
++  {
++    const Vec post{side * HALF, GROUND - 0.1f, Z};
++    shape->AddRod(post, post + Vec{0, MIDDLE + 0.5f - GROUND, 0}, 0.17f, 0.17f, 10, PARTY_SILVER, PARTY_WHITE);
++    shape->AddBall({side * HALF, MIDDLE + 0.6f, Z}, 0.3f, PARTY_GOLD, {255, 240, 180}, 5, 9);
++    AddStar(shape, {side * HALF, MIDDLE + 1.1f, Z + 0.05f}, 0.3f, PARTY_SILVER);
++  }
++  shape->AddRod({-HALF, MIDDLE - 1.25f, Z - 0.02f}, {HALF, MIDDLE - 1.25f, Z - 0.02f}, 0.08f, 0.08f, 8,
++                PARTY_SILVER, PARTY_SILVER, false);
++  const std::array<Vec, 2> top{Vec{-HALF, MIDDLE + 0.4f, Z - 0.05f}, Vec{HALF, MIDDLE + 0.4f, Z - 0.05f}};
++  AddTinsel(shape, top, 0.5f, 40);
++  AddDigits(shape, GetPartyYear(), {0, MIDDLE - 0.1f, Z + 0.15f}, 1.7f, 0.95f, 0.42f, 0.17f);
++}
++
++// Fireworks frozen in the sky far behind the hills, all the way round.
++void AddFireworks(Shape* shape)
++{
++  constexpr std::array<std::pair<Color, Color>, 6> COLORS{{{PARTY_GOLD, {255, 240, 170}},
++                                                           {PARTY_SILVER, PARTY_WHITE},
++                                                           {PARTY_ICE, PARTY_WHITE},
++                                                           {{255, 150, 190}, {255, 220, 236}},
++                                                           {{170, 255, 200}, PARTY_WHITE},
++                                                           {{200, 170, 255}, PARTY_WHITE}}};
++  std::minstd_rand random(5);
++  std::uniform_real_distribution<float> any(0, 1);
++  constexpr int BURSTS = 10, RAYS = 28;
++  for (int b = 0; b < BURSTS; ++b)
++  {
++    const float around = 2 * PI * (b + any(random) * 0.6f) / BURSTS, reach = 190 + 50 * any(random);
++    const Vec center{reach * std::cos(around), 34 + 30 * any(random), -60 + reach * std::sin(around)};
++    const float size = 10 + 6 * any(random);
++    const auto& [ray, tip] = COLORS[b % COLORS.size()];
++    for (int i = 0; i < RAYS; ++i)
++    {
++      const float down = std::acos(1 - 2 * (i + 0.5f) / RAYS), turn = i * 2.399963f;
++      const Vec d{std::sin(down) * std::cos(turn), std::cos(down), std::sin(down) * std::sin(turn)};
++      shape->AddRod(center + d * (size * 0.25f), center + d * size, size * 0.022f, size * 0.01f, 3, ray, ray,
++                    false);
++      shape->AddGem(center + d * size, size * 0.045f, tip);
++    }
++  }
++}
++
++void AddNewYearDecorations(Shape* shape)
++{
++  // The holiday's snow and icicles on the barn, without its lights and wreaths.
++  AddBarnDecorations(shape, false);
++  constexpr std::array<Vec, 5> ROOF{{{-6.3f, 2.9f, BARN_FRONT + 0.16f},
++                                     {-3.7f, 5.4f, BARN_FRONT + 0.16f},
++                                     {0, 6.7f, BARN_FRONT + 0.16f},
++                                     {3.7f, 5.4f, BARN_FRONT + 0.16f},
++                                     {6.3f, 2.9f, BARN_FRONT + 0.16f}}};
++  AddTinsel(shape, ROOF, 0.55f, 22);
++  for (const Vec& p : ROOF)
++    AddStar(shape, p + Vec{0, -0.05f, 0.14f}, 0.24f, PARTY_SILVER);
++  AddWindowClock(shape);
++  for (const float x : {-3.6f, 3.6f})
++  {
++    const Vec at{x, 1.85f, BARN_FRONT};
++    shape->AddRod(at + Vec{0, 0, 0.05f}, at + Vec{0, 0, 0.14f}, 0.4f, 0.4f, 16, PARTY_GOLD, Lighter(PARTY_GOLD, 0.15f));
++    shape->AddRod(at + Vec{0, 0, 0.14f}, at + Vec{0, 0, 0.2f}, 0.25f, 0.25f, 14, PARTY_NAVY, PARTY_NAVY);
++    AddStar(shape, at + Vec{0, 0, 0.3f}, 0.19f, PARTY_WHITE);
++    for (const float side : {-1.0f, 1.0f})
++      shape->AddRod(at + Vec{side * 0.1f, -0.3f, 0.1f}, at + Vec{side * 0.3f, -0.9f, 0.1f}, 0.07f, 0.07f, 5,
++                    PARTY_NAVY, PARTY_NAVY);
++  }
++  AddBallDrop(shape, {9.1f, -0.51f, -82.2f});
++
++  // Top hats, noisemakers and confetti on the snow where the snowman stands.
++  AddTopHat(shape, {-9.4f, -0.49f, -82.8f}, 0.48f, 0.8f);
++  AddTopHat(shape, {-10.5f, -0.52f, -81.6f}, 0.32f, 0.5f);
++  AddNoiseMaker(shape, {-8.4f, -0.6f, -81.4f}, PARTY_GOLD, PARTY_SILVER, 2.6f);
++  AddNoiseMaker(shape, {-9.9f, -0.7f, -80.7f}, PARTY_SILVER, PARTY_GOLD, 0.4f);
++  AddNoiseMaker(shape, {-8.0f, -0.49f, -82.9f}, PARTY_NAVY, PARTY_GOLD, 1.9f);
++  constexpr std::array<Color, 4> CONFETTI{{PARTY_GOLD, PARTY_SILVER, PARTY_WHITE, PARTY_ICE}};
++  std::minstd_rand random(9);
++  std::normal_distribution<float> spread(0, 1);
++  std::uniform_real_distribution<float> any(0, 2 * PI);
++  for (int i = 0; i < 70; ++i)
++  {
++    const float x = -9.2f + spread(random) * 1.2f, z = -82.3f + spread(random) * 0.7f, a = any(random);
++    const float y = (z < -81.5f ? -0.5f : -0.5f - (z + 81.5f) * 0.17f) + 0.03f;
++    const Vec u = Vec{std::cos(a), 0, std::sin(a)} * 0.07f, v = Vec{-std::sin(a), 0, std::cos(a)} * 0.045f;
++    const Vec p{x, y, z};
++    shape->AddQuad(p - u - v, p + u - v, p + u + v, p - u + v, CONFETTI[i % CONFETTI.size()], {0, 1, 0});
++  }
++  constexpr std::array<Color, 4> SPARKS{{PARTY_GOLD, PARTY_SILVER, PARTY_WHITE, PARTY_ICE}};
++  constexpr Color STICK{150, 120, 96};
++  AddBurst(shape, {-11.3f, -0.42f, -84.8f}, 0.8f, SPARKS, 14, STICK, PARTY_GOLD);
++  AddBurst(shape, {11.3f, -0.41f, -85.3f}, 0.8f, SPARKS, 14, STICK, PARTY_GOLD);
++  AddYearSign(shape);
++  AddFireworks(shape);
++}
++
++
++
 +// Little extras on every piece of fence, so they stay small.
 +Shape MakeSeasonFence(Theme theme)
 +{
@@ -18715,6 +19938,11 @@ index 0000000..7ae5ebb
 +  else if (theme == Theme::Autumn)
 +  {
 +    AddPumpkin(&shape, {0, -0.9f, 0.35f}, 0.22f, {240, 128, 34}, 4);
++  }
++  else if (theme == Theme::Valentine)
++  {
++    // On the middle post of every piece.
++    AddHeart(&shape, {0, 1.32f, 0}, 0.2f, HEART_RED, 0.42f, 12, 2);
 +  }
 +  return shape;
 +}
@@ -18736,6 +19964,10 @@ index 0000000..7ae5ebb
 +    return {{{244, 140, 180}, {255, 200, 220}, {255, 244, 248}, {236, 120, 166}, TRUNK, {96, 66, 44}}};
 +  case Theme::Summer:
 +    return {{{255, 206, 40}, {250, 184, 20}, {100, 60, 28}, {80, 160, 56}, STEM, {56, 120, 50}}};
++  case Theme::Valentine:
++    return {{{248, 150, 186}, {255, 184, 210}, HEART_RED, {240, 126, 166}, {122, 84, 58}, {96, 66, 44}}};
++  case Theme::NewYear:
++    return {{PARTY_GOLD, PARTY_SILVER, PARTY_WHITE, PARTY_ICE, {150, 120, 96}, {120, 96, 76}}};
 +  default:
 +    return {{{232, 104, 40}, {248, 160, 48}, {206, 62, 36}, {250, 196, 60}, TRUNK, {96, 66, 44}}};
 +  }
@@ -18749,6 +19981,21 @@ index 0000000..7ae5ebb
 +  for (const float x : {1.52f, -1.5f})
 +  {
 +    const Vec base{x, GROUND, 0};
++    if (theme == Theme::Valentine)
++    {
++      // Little heart trees, with a red heart in the gap.
++      const float k = x > 0 ? 0.5f : 0.42f;
++      const std::array<Color, 3> canopy{tex[0], tex[1], tex[3]};
++      AddHeartTree(&shape, base, k, canopy, tex[4], false);
++      AddHeart(&shape, base + Vec{0, 1.9f * k, 0}, 0.42f * k, tex[2], 0.42f, 12, 2, {0, 0, 1}, true);
++      continue;
++    }
++    if (theme == Theme::NewYear)
++    {
++      // Sparkler bursts.
++      AddBurst(&shape, base, x > 0 ? 0.5f : 0.42f, std::span(tex).first(4), 10, tex[4], tex[0], 3, true);
++      continue;
++    }
 +    if (theme == Theme::Summer)
 +    {
 +      const float height = x > 0 ? 1.6f : 1.3f;
@@ -18865,6 +20112,14 @@ index 0000000..7ae5ebb
 +  return shape;
 +}
 +
++// The snowy fence, with a top hat on the middle post of every piece.
++Shape MakeNewYearFence()
++{
++  Shape shape = MakeFenceDecorations(false);
++  AddTopHat(&shape, {0, 1.17f, 0}, 0.12f, 0.2f);
++  return shape;
++}
++
 +// ------------------------------------------------------------------------------ Falling snow
 +
 +// Snow for the holiday, petals in spring, butterflies in summer and leaves in autumn. Every one has
@@ -18876,6 +20131,9 @@ index 0000000..7ae5ebb
 +  Petal,
 +  Butterfly,
 +  Leaf,
++  Heart,
++  // Snow with gold and silver glitter in it, for New Year's.
++  Sparkle,
 +};
 +
 +Particle GetParticle(Theme theme)
@@ -18888,6 +20146,10 @@ index 0000000..7ae5ebb
 +    return Particle::Butterfly;
 +  case Theme::Autumn:
 +    return Particle::Leaf;
++  case Theme::Valentine:
++    return Particle::Heart;
++  case Theme::NewYear:
++    return Particle::Sparkle;
 +  default:
 +    return Particle::Snow;
 +  }
@@ -18903,6 +20165,8 @@ index 0000000..7ae5ebb
 +    return 60;
 +  case Particle::Leaf:
 +    return 360;
++  case Particle::Heart:
++    return 300;
 +  default:
 +    return 600;
 +  }
@@ -18929,6 +20193,8 @@ index 0000000..7ae5ebb
 +  constexpr std::array<Color, 4> PETALS{{{255, 190, 214}, {255, 214, 228}, {250, 160, 196}, {255, 240, 246}}};
 +  constexpr std::array<Color, 4> LEAVES{{{232, 96, 36}, {246, 160, 40}, {206, 56, 34}, {250, 196, 60}}};
 +  constexpr std::array<Color, 4> WINGS{{{255, 226, 60}, {255, 255, 255}, {255, 160, 60}, {170, 210, 255}}};
++  constexpr std::array<Color, 4> HEART_FLAKES{{{240, 80, 110}, {255, 150, 184}, {255, 246, 250}, {255, 196, 214}}};
++  constexpr std::array<Color, 6> GLITTER{{SNOW, PARTY_GOLD, SNOW, PARTY_SILVER, SNOW, PARTY_ICE}};
 +  std::minstd_rand random(24);
 +  std::uniform_real_distribution<float> any(0, 1);
 +  std::vector<Flake> result(GetParticleCount(particle));
@@ -18954,6 +20220,16 @@ index 0000000..7ae5ebb
 +      flake.speed = 0.5f + 0.5f * any(random);
 +      flake.color = WINGS[i % WINGS.size()];
 +      break;
++    case Particle::Heart:
++      flake.size = 0.11f + 0.04f * any(random);
++      flake.speed = 0.35f + 0.25f * any(random);
++      flake.color = HEART_FLAKES[i % HEART_FLAKES.size()];
++      break;
++    case Particle::Sparkle:
++      flake.size = 0.035f + 0.045f * any(random);
++      flake.speed = 1.1f + 0.8f * any(random);
++      flake.color = GLITTER[i % GLITTER.size()];
++      break;
 +    default:
 +      flake.size = 0.035f + 0.045f * any(random);
 +      flake.speed = 1.1f + 0.8f * any(random);
@@ -18966,9 +20242,9 @@ index 0000000..7ae5ebb
 +
 +const std::vector<Flake>& GetFlakes(Particle particle)
 +{
-+  static const std::array<std::vector<Flake>, 4> all{
-+      MakeFlakes(Particle::Snow), MakeFlakes(Particle::Petal), MakeFlakes(Particle::Butterfly),
-+      MakeFlakes(Particle::Leaf)};
++  static const std::array<std::vector<Flake>, 6> all{
++      MakeFlakes(Particle::Snow),  MakeFlakes(Particle::Petal), MakeFlakes(Particle::Butterfly),
++      MakeFlakes(Particle::Leaf),  MakeFlakes(Particle::Heart), MakeFlakes(Particle::Sparkle)};
 +  return all[static_cast<size_t>(particle)];
 +}
 +
@@ -18985,6 +20261,7 @@ index 0000000..7ae5ebb
 +  switch (particle)
 +  {
 +  case Particle::Snow:
++  case Particle::Sparkle:
 +    return SNOWFLAKE;
 +  case Particle::Butterfly:
 +    return WINGS;
@@ -19018,7 +20295,7 @@ index 0000000..7ae5ebb
 +             p - side * s + forward * (s * 0.35f) + lift, p - side * (s * 0.8f) - forward * (s * 0.6f) + lift * 0.8f}};
 +  }
 +
-+  const bool is_snow = particle == Particle::Snow;
++  const bool is_snow = particle == Particle::Snow || particle == Particle::Sparkle;
 +  const float sway = is_snow ? 0.35f : 0.9f;
 +  const Vec p{
 +      wrap(flake.start.x + 0.35f * seconds + sway * std::sin(seconds * 1.3f + flake.phase),
@@ -19030,6 +20307,19 @@ index 0000000..7ae5ebb
 +  {
 +    return {{p + Vec{0, s, 0}, p + Vec{0, -s, 0}, p + Vec{s, 0, 0}, p + Vec{0, 0, s}, p + Vec{-s, 0, 0},
 +             p + Vec{0, 0, -s}}};
++  }
++
++  // Hearts stay upright and turn slowly as they drift down. The first corner is the tip.
++  if (particle == Particle::Heart)
++  {
++    constexpr std::array<std::pair<float, float>, FLAKE_CORNERS> HEART{
++        {{0, -1}, {0.9f, 0.15f}, {0.55f, 0.85f}, {0, 0.45f}, {-0.55f, 0.85f}, {-0.9f, 0.15f}}};
++    const float turn = seconds * (0.4f + 0.3f * flake.speed) + flake.phase;
++    const Vec u{std::cos(turn), 0, std::sin(turn)};
++    std::array<Vec, FLAKE_CORNERS> corners;
++    for (int i = 0; i < FLAKE_CORNERS; ++i)
++      corners[i] = p + (u * HEART[i].first + Vec{0, HEART[i].second, 0}) * s;
++    return corners;
 +  }
 +
 +  // Petals and leaves turn over as they drift down.
@@ -19309,15 +20599,19 @@ index 0000000..7ae5ebb
 +    list.Put8(0x90);
 +    list.Put16(static_cast<u32>(count * 3));
 +  };
-+  begin_triangles(shape.GetTriangles().size());
-+  for (const Triangle& triangle : shape.GetTriangles())
++  // One command holds at most 65535 corners, so a big shape takes several.
++  constexpr size_t MOST_TRIANGLES = 0xFFFF / 3;
++  const std::vector<Triangle>& triangles = shape.GetTriangles();
++  for (size_t i = 0; i < triangles.size(); ++i)
 +  {
-+    for (size_t i = 0; i < 3; ++i)
++    if (i % MOST_TRIANGLES == 0)
++      begin_triangles(std::min(MOST_TRIANGLES, triangles.size() - i));
++    for (size_t corner = 0; corner < 3; ++corner)
 +    {
-+      list.Put16(points.Add(triangle.points[i]));
-+      list.Put16(normals.Add(triangle.normals[i]));
-+      list.Put16(has_colors ? colors.Add(ToRGB565(triangle.colors[i])) :
-+                              coordinates.Add(triangle.colors[i]));
++      list.Put16(points.Add(triangles[i].points[corner]));
++      list.Put16(normals.Add(triangles[i].normals[corner]));
++      list.Put16(has_colors ? colors.Add(ToRGB565(triangles[i].colors[corner])) :
++                              coordinates.Add(triangles[i].colors[corner]));
 +    }
 +  }
 +
@@ -19474,6 +20768,49 @@ index 0000000..7ae5ebb
 +  }
 +  return true;
 +}
++
++// The sky texture, from left to right day, sunset and night, all becomes this. It's 32-bit colour,
++// which RecolorTexture doesn't change, so it has its own.
++Color NewYearSky(const Color&, float, float y)
++{
++  if (y < 0.62f)
++    return Mix({10, 14, 52}, {40, 40, 112}, y / 0.62f);
++  return Mix({40, 40, 112}, {150, 110, 180}, (y - 0.62f) / 0.38f);
++}
++
++bool RecolorSky(Scenery* file, Recolor recolor)
++{
++  const auto texture = file->Find("Textures", "sky");
++  if (!texture || file->Read32(*texture + 0x20) != 6)
++    return false;
++  const u32 width = file->Read16(*texture + 0x1C), height = file->Read16(*texture + 0x1E);
++  size_t at = file->Follow(*texture, 0x10);
++  auto& data = file->GetData();
++  constexpr u32 TILE = 4;
++  for (u32 tile_y = 0; tile_y < height; tile_y += TILE)
++  {
++    for (u32 tile_x = 0; tile_x < width; tile_x += TILE, at += 64)
++    {
++      if (at + 64 > data.size())
++        return false;
++      // 16 pairs of alpha and red, then 16 pairs of green and blue.
++      for (u32 i = 0; i < TILE * TILE; ++i)
++      {
++        const float x = static_cast<float>(tile_x + i % TILE) / (width - 1);
++        const float y = static_cast<float>(tile_y + i / TILE) / (height - 1);
++        const Color old{static_cast<float>(data[at + 2 * i + 1]), static_cast<float>(data[at + 32 + 2 * i]),
++                        static_cast<float>(data[at + 33 + 2 * i])};
++        const Color c = recolor(old, x, y);
++        const auto part = [](float value) { return static_cast<u8>(std::clamp(value, 0.0f, 255.0f)); };
++        data[at + 2 * i + 1] = part(c.x);
++        data[at + 32 + 2 * i] = part(c.y);
++        data[at + 33 + 2 * i] = part(c.z);
++      }
++    }
++  }
++  return true;
++}
++
 +
 +float GetBrightness(const Color& color)
 +{
@@ -19678,6 +21015,53 @@ index 0000000..7ae5ebb
 +  return Mix({236, 150, 52}, {170, 56, 42}, x);
 +}
 +
++// Valentine's Day: soft green grass, cotton-candy pink hills, plum mountains and a rose roof.
++Color ValentineGrass(const Color& color, float, float)
++{
++  return Mix({112, 180, 90}, {180, 222, 138}, (GetBrightness(color) - 70) / 45);
++}
++Color ValentineSoil(const Color& color, float, float)
++{
++  if (IsGreen(color))
++    return Mix({112, 180, 90}, {180, 222, 138}, GetBrightness(color) / 110);
++  return Mix({112, 80, 60}, {160, 120, 92}, (GetBrightness(color) - 60) / 55);
++}
++Color ValentineCliff(const Color& color, float x, float y)
++{
++  return IsGreenCliff(color) ? ValentineGrass(color, x, y) : Mix(color, {128, 92, 74}, 0.2f);
++}
++Color ValentinePath(const Color& color, float, float)
++{
++  return Mix({176, 128, 100}, {220, 176, 146}, (GetBrightness(color) - 70) / 30);
++}
++Color ValentineBeach(const Color& color, float, float)
++{
++  if (color.z > color.y * 1.15f || color.x > 200)
++    return color;
++  return Mix({96, 170, 100}, {176, 220, 132}, GetBrightness(color) / 170);
++}
++Color ValentineRoof(const Color& color, float, float)
++{
++  return Mix({176, 62, 96}, {240, 138, 166}, (GetBrightness(color) - 55) / 18);
++}
++Color ValentineHill(const Color&, float, float y)
++{
++  return Mix({255, 222, 232}, {234, 148, 180}, (y - 0.25f) / 0.6f);
++}
++Color ValentineNearHill(const Color&, float, float y)
++{
++  return Mix({255, 234, 240}, {240, 170, 196}, (y - 0.25f) / 0.6f);
++}
++Color ValentineMountain(const Color&, float x, float y)
++{
++  return Mix(Mix({244, 200, 228}, {226, 176, 214}, x), Mix({168, 112, 166}, {136, 92, 146}, y),
++             (y - 0.3f) / 0.4f);
++}
++Color ValentineRidge(const Color&, float x, float)
++{
++  return Mix({248, 196, 214}, {214, 170, 212}, x);
++}
++
 +struct GroundColors
 +{
 +  Recolor grass, soil, path, cliff, beach, roof, hill, near_hill, mountain, ridge;
@@ -19700,6 +21084,13 @@ index 0000000..7ae5ebb
 +  case Theme::Autumn:
 +    return {AutumnGrass, AutumnSoil, AutumnPath, AutumnCliff, AutumnBeach, nullptr, AutumnHill,
 +            AutumnNearHill, AutumnMountain, AutumnRidge, 0.25f, {255, 236, 200}, 0};
++  case Theme::Valentine:
++    return {ValentineGrass, ValentineSoil, ValentinePath, ValentineCliff, ValentineBeach, ValentineRoof,
++            ValentineHill, ValentineNearHill, ValentineMountain, ValentineRidge, 0.5f, {255, 246, 246}, 0.3f};
++  case Theme::NewYear:
++    // The holiday's snow, a little bluer and dimmer under the evening sky.
++    return {CoverGrass, CoverSoil, CoverPath, CoverCliff, CoverBeach, CoverRoof, CoverHill,
++            CoverNearHill, CoverMountain, CoverRidge, 0.8f, {214, 220, 248}, 0.55f};
 +  default:
 +    return {CoverGrass, CoverSoil, CoverPath, CoverCliff, CoverBeach, CoverRoof, CoverHill,
 +            CoverNearHill, CoverMountain, CoverRidge, 0.8f, SNOW, 0.55f};
@@ -19772,6 +21163,15 @@ index 0000000..7ae5ebb
 +  case Theme::Winter:
 +    AddWinterDecorations(&shape);
 +    break;
++  case Theme::Valentine:
++    AddValentineDecorations(&shape);
++    break;
++  case Theme::NewYear:
++    // An evening sky for the fireworks. The ranch is still decorated if it can't be changed.
++    if (!RecolorSky(file, NewYearSky))
++      WARN_LOG_FMT(BOOT, "The ranch's sky could not be changed");
++    AddNewYearDecorations(&shape);
++    break;
 +  default:
 +    AddBarnDecorations(&shape, true);
 +    AddTree(&shape, {9.1f, -0.95f, -82.2f}, true);
@@ -19783,7 +21183,7 @@ index 0000000..7ae5ebb
 +
 +bool IsSnowy(Theme theme)
 +{
-+  return theme == Theme::Holiday || theme == Theme::Winter;
++  return theme == Theme::Holiday || theme == Theme::Winter || theme == Theme::NewYear;
 +}
 +
 +bool DecorateFence(Scenery* file, std::string_view model, Theme theme)
@@ -19791,14 +21191,16 @@ index 0000000..7ae5ebb
 +  if (!IsSnowy(theme))
 +    return AddToModel(file, model, 0, MakeSeasonFence(theme), {});
 +  // White in the original, and wood here, because white wouldn't stand out from the snow.
-+  return AddToModel(file, model, 0, MakeFenceDecorations(theme == Theme::Holiday), {.recolor = [](const Color& color) {
++  const Shape shape = theme == Theme::NewYear ? MakeNewYearFence() : MakeFenceDecorations(theme == Theme::Holiday);
++  return AddToModel(file, model, 0, shape, {.recolor = [](const Color& color) {
 +                      return GetBrightness(color) > 250 ? Color{168, 116, 66} : Color{112, 74, 42};
 +                    }});
 +}
 +
 +bool DecorateStakes(Scenery* file, Theme theme)
 +{
-+  const std::array<Color, 6> colors = IsSnowy(theme) ? PINE_COLORS : GetStakeColors(theme);
++  const bool has_pines = theme == Theme::Holiday || theme == Theme::Winter;
++  const std::array<Color, 6> colors = has_pines ? PINE_COLORS : GetStakeColors(theme);
 +  constexpr u32 SIZE = 32;
 +  const auto palette = file->Find("Palettes", "fence_wood");
 +  const auto texture = file->Find("Textures", "fence_wood");
@@ -19822,7 +21224,7 @@ index 0000000..7ae5ebb
 +    }
 +  }
 +  return AddToModel(file, "stage_fence_kui", 0,
-+                    IsSnowy(theme) ? MakePines() : MakeSeasonStakes(theme),
++                    has_pines ? MakePines() : MakeSeasonStakes(theme),
 +                    {.keeps_original = false});
 +}
 +
@@ -19921,6 +21323,10 @@ index 0000000..7ae5ebb
 +    return Theme::Autumn;
 +  case Mode::Winter:
 +    return Theme::Winter;
++  case Mode::Valentine:
++    return Theme::Valentine;
++  case Mode::NewYear:
++    return Theme::NewYear;
 +  case Mode::Auto:
 +  {
 +    const std::time_t now = std::time(nullptr);
@@ -20190,10 +21596,10 @@ index 0000000..7ae5ebb
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchHoliday.h b/Source/Core/Core/Cheats/RanchHoliday.h
 new file mode 100644
-index 0000000..7cf1fec
+index 0000000..3089463
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchHoliday.h
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,83 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -20213,7 +21619,7 @@ index 0000000..7cf1fec
 +}
 +
 +// Themes for the ranch in My Pokemon Ranch: the snowy holiday one, winter, spring, summer and
-+// autumn.
++// autumn, Valentine's Day and New Year's.
 +// Nothing of it is stored: when the game starts, the player's own copy of the scenery is recoloured
 +// and the decorations are added to it. The save and the installed game stay as they are.
 +namespace RanchHoliday
@@ -20228,6 +21634,8 @@ index 0000000..7cf1fec
 +  Summer,
 +  Autumn,
 +  Winter,   // Snow without the holiday's lights, wreaths, presents and star
++  Valentine,
++  NewYear,
 +};
 +
 +// What the ranch looks like. The map on the second screen gets these numbers.
@@ -20239,6 +21647,8 @@ index 0000000..7cf1fec
 +  Summer,
 +  Autumn,
 +  Winter,
++  Valentine,
++  NewYear,
 +};
 +
 +extern const Config::Info<int> MAIN_RANCH_HOLIDAY;
