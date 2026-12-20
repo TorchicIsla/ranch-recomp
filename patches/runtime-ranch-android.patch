@@ -837,10 +837,10 @@ index 0000000..59478f8
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/map.js b/Source/Android/app/src/main/assets/transfer/map.js
 new file mode 100644
-index 0000000..ca597be
+index 0000000..b0e8a8c
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/map.js
-@@ -0,0 +1,820 @@
+@@ -0,0 +1,1137 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -851,7 +851,7 @@ index 0000000..ca597be
 +const canvas = $("map");
 +const context = canvas.getContext("2d", { alpha: false });
 +
-+const HOLIDAY_MS = 1000;      // The decorations rarely change, so they're looked at less often
++const THEME_MS = 1000;        // The decorations rarely change, so they're looked at less often
 +// The game moves everything 30 times a second. In between, the map slides each Pokémon along, so it
 +// moves smoothly at the screen's own refresh rate.
 +const STEP_MS = 1000 / 30;
@@ -875,6 +875,21 @@ index 0000000..ca597be
 +    path: "#a87f49", pathEdge: "#8a6436", rail: "#ffffff", railShade: "#bcc3cb", post: "#f4f6f8", postEdge: "#9aa3ad",
 +    shadow: "#00331f52", farShadow: "#00331f33", roof: ["#4a6a96", "#33507a"], roofLine: "#27406399", cone: "255,247,176"
 +  },
++  spring: {
++    field: "#8a6a40", fieldRow: "#96754a", grass: ["#9ad95e", "#7cc74f"], stripe: "#ffffff14", band: "#3a8a2a0d",
++    path: "#b88f5c", pathEdge: "#94703f", rail: "#ffffff", railShade: "#bcc3cb", post: "#f4f6f8", postEdge: "#9aa3ad",
++    shadow: "#2a5a1f4a", farShadow: "#2a5a1f30", roof: ["#4a6a96", "#33507a"], roofLine: "#27406399", cone: "255,240,246"
++  },
++  summer: {
++    field: "#9c7a46", fieldRow: "#a8874f", grass: ["#3faa3a", "#2c9233"], stripe: "#ffffff10", band: "#0055220f",
++    path: "#d2b077", pathEdge: "#a8854c", rail: "#ffffff", railShade: "#bcc3cb", post: "#f4f6f8", postEdge: "#9aa3ad",
++    shadow: "#00331f5c", farShadow: "#00331f38", roof: ["#4a6a96", "#33507a"], roofLine: "#27406399", cone: "255,247,176"
++  },
++  autumn: {
++    field: "#6e4628", fieldRow: "#7a5132", grass: ["#dba845", "#c98f35"], stripe: "#ffffff10", band: "#7a3a100d",
++    path: "#9a6a42", pathEdge: "#764e2e", rail: "#ffffff", railShade: "#c9bfb2", post: "#f6f2ec", postEdge: "#a8998a",
++    shadow: "#5a2e0a52", farShadow: "#5a2e0a33", roof: ["#4a6a96", "#33507a"], roofLine: "#27406399", cone: "255,230,170"
++  },
 +  holiday: {
 +    field: "#c6d9ee", fieldRow: "#b6cce5", grass: ["#eef6ff", "#dcebfb"], stripe: "#ffffff30", band: "#a9c8e812",
 +    path: "#cbb79e", pathEdge: "#f7fbff", rail: "#a87848", railShade: "#7d5530", post: "#a6774a", postEdge: "#6f4a28",
@@ -885,6 +900,9 @@ index 0000000..ca597be
 +
 +let theme = THEMES.normal;
 +let isHoliday = false;
++let season = "normal";        // normal, spring, summer, autumn or holiday
++const LEAVES = ["#e8602a", "#f6a028", "#ce3a22", "#fac43c"];
++const PETALS = ["#ffb6ce", "#ffd6e4", "#f696ba", "#fff0f6"];
 +let layout = 0;
 +let fences = [], stakes = [];
 +let pasture = null;           // { left, right, bottom }, in the ranch's units
@@ -1008,7 +1026,7 @@ index 0000000..ca597be
 +  c.save();
 +  c.translate(x, y);
 +  c.scale(size, size);
-+  c.fillStyle = isHoliday ? "#5f9c74" : "#3f9a3c";
++  c.fillStyle = isHoliday ? "#5f9c74" : season === "autumn" ? "#b8742e" : season === "spring" ? "#6cbf4a" : "#3f9a3c";
 +  c.fill(new Path2D("M0 2C-4 -6 -12 -8 -14 -7C-10 -3 -7 2 0 3C7 2 10 -3 14 -7C12 -8 4 -6 0 2Z"));
 +  if (isHoliday) {
 +    c.fillStyle = "#f4f9ff";
@@ -1016,13 +1034,83 @@ index 0000000..ca597be
 +    c.ellipse(0, 3, 15, 5, 0, 0, 7);
 +    c.fill();
 +  } else {
-+    c.fillStyle = "#62bd4c";
++    c.fillStyle = season === "autumn" ? "#e09a3c" : season === "spring" ? "#9be06a" : "#62bd4c";
 +    c.fill(new Path2D("M0 2C-2 -8 0 -14 2 -15C4 -10 4 -4 0 2Z"));
++    if (season === "spring") {
++      c.fillStyle = "#ffc2d8";
++      c.beginPath();
++      c.arc(0, -15, 3, 0, 7);
++      c.fill();
++    }
 +  }
 +  c.restore();
 +}
 +
++function drawLeaf(c, x, y, size, angle, color) {
++  c.save();
++  c.translate(x, y);
++  c.rotate(angle);
++  c.fillStyle = color;
++  c.beginPath();
++  c.ellipse(0, 0, 6 * size, 3 * size, 0, 0, 7);
++  c.fill();
++  c.restore();
++}
++
 +function drawMeadow(c, x, y, pick, size) {
++  if (season === "spring") {
++    if (pick < 0.45) {
++      for (let i = 0; i < 4; i++) {
++        const petal = ["#ffffff", "#ffb6ce", "#ffe066", "#d8b4ff"][Math.floor(pick * 40 + i) % 4];
++        for (const [color, radius] of [[petal, 4.4], ["#ffd84d", 1.5]]) {
++          c.fillStyle = color;
++          c.beginPath();
++          c.arc(x + (i * 10 - 14) * size, y + (i % 2) * 8 * size, radius * size, 0, 7);
++          c.fill();
++        }
++      }
++    } else {
++      c.strokeStyle = "#b6ec86c0";
++      c.lineWidth = 3 * size;
++      c.lineCap = "round";
++      c.beginPath();
++      for (const lean of [-6, 0, 6]) {
++        c.moveTo(x, y);
++        c.lineTo(x + lean * size, y - (lean ? 11 : 14) * size);
++      }
++      c.stroke();
++    }
++    return;
++  }
++  if (season === "summer") {
++    if (pick < 0.18) {
++      for (let i = 0; i < 2; i++) {
++        for (const [color, radius] of [["#ffcf2e", 5], ["#7a4a1e", 2]]) {
++          c.fillStyle = color;
++          c.beginPath();
++          c.arc(x + (i * 12 - 6) * size, y + i * 6 * size, radius * size, 0, 7);
++          c.fill();
++        }
++      }
++    } else {
++      c.strokeStyle = "#62c24ec8";
++      c.lineWidth = 3 * size;
++      c.lineCap = "round";
++      c.beginPath();
++      for (const lean of [-7, 0, 7]) {
++        c.moveTo(x, y);
++        c.lineTo(x + lean * size, y - (lean ? 13 : 17) * size);
++      }
++      c.stroke();
++    }
++    return;
++  }
++  if (season === "autumn") {
++    const count = pick < 0.5 ? 3 : 1;
++    for (let i = 0; i < count; i++)
++      drawLeaf(c, x + (i * 11 - 8) * size, y + (i % 2) * 6 * size, size, pick * 40 + i, LEAVES[Math.floor(pick * 97 + i) % 4]);
++    return;
++  }
 +  if (isHoliday) {
 +    if (pick < 0.3) {
 +      c.fillStyle = "#c3d8ef80";
@@ -1148,6 +1236,173 @@ index 0000000..ca597be
 +    }
 +    drawWreath(c, -128, -22, 22);
 +    drawWreath(c, 128, -22, 22);
++  }
++  const edge = (t, drop = 0) => [(half + 14) * (2 * t - 1), -60 - 112 * t * (1 - t) + drop];
++  if (season === "spring") {
++    for (let i = 0; i < 26; i++) {
++      const [bx, by] = edge((i + 0.5) / 26, 6);
++      c.fillStyle = PETALS[i % 3];
++      c.beginPath();
++      c.arc(bx, by, 7, 0, 7);
++      c.fill();
++    }
++    for (const door of [-128, 128]) drawFlowerBox(c, door, 4, 92);
++  }
++  if (season === "summer") {
++    const colors = ["#ec4040", "#ffce30", "#4096ec", "#50be5a", "#fafafa"];
++    for (let i = 0; i < 18; i++) {
++      const [ax, ay] = edge(i / 18, 2), [bx, by] = edge((i + 0.85) / 18, 2);
++      c.fillStyle = colors[i % 5];
++      c.fill(new Path2D(`M${ax} ${ay}L${bx} ${by}L${(ax + bx) / 2} ${(ay + by) / 2 + 26}Z`));
++    }
++  }
++  if (season === "autumn") {
++    drawLeafWreath(c, -128, -22, 22);
++    drawLeafWreath(c, 128, -22, 22);
++    drawPumpkin(c, -70, 6, 13);
++    drawPumpkin(c, 64, 6, 10);
++  }
++  c.restore();
++}
++
++function drawFlowerBox(c, x, y, width) {
++  c.fillStyle = "#96603a";
++  c.fillRect(x - width / 2, y - 4, width, 14);
++  for (let i = 0; i < 7; i++) {
++    const fx = x - width / 2 + 8 + (width - 16) * i / 6;
++    c.fillStyle = "#4a9a42";
++    c.beginPath();
++    c.arc(fx, y - 5, 7, 0, 7);
++    c.fill();
++    c.fillStyle = ["#ff78a0", "#ffdc5a", "#c896ff"][i % 3];
++    c.beginPath();
++    c.arc(fx + 2, y - 11, 5.5, 0, 7);
++    c.fill();
++  }
++}
++
++function drawLeafWreath(c, x, y, radius) {
++  for (let i = 0; i < 16; i++) {
++    const angle = i * Math.PI / 8;
++    drawLeaf(c, x + radius * Math.cos(angle), y + radius * Math.sin(angle), radius / 9, angle + 0.6, LEAVES[i % 4]);
++  }
++}
++
++function drawPumpkin(c, x, y, radius) {
++  c.fillStyle = "#e8761e";
++  c.strokeStyle = "#b8560f";
++  c.lineWidth = radius * 0.12;
++  for (const dx of [-0.45, 0.45, 0]) {
++    c.beginPath();
++    c.ellipse(x + dx * radius, y - radius * 0.75, radius * 0.62, radius * 0.75, 0, 0, 7);
++    c.fill();
++    c.stroke();
++  }
++  c.fillStyle = "#5e7a2e";
++  c.fillRect(x - radius * 0.1, y - radius * 1.75, radius * 0.2, radius * 0.4);
++}
++
++/** A round tree of blossom or autumn leaves. */
++function drawRoundTree(c, x, y, s, colors) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, 80, 18, 0, 0, 7);
++  c.fill();
++  c.fillStyle = "#6e4a30";
++  c.fillRect(-11, -60, 22, 62);
++  for (const [bx, by, r, i] of [[-42, -84, 44, 0], [40, -88, 42, 1], [0, -124, 50, 2], [-10, -78, 40, 1], [24, -132, 34, 0]]) {
++    c.fillStyle = colors[i];
++    c.beginPath();
++    c.arc(bx, by, r, 0, 7);
++    c.fill();
++  }
++  c.fillStyle = "#ffffff30";
++  c.beginPath();
++  c.arc(-12, -140, 18, 0, 7);
++  c.fill();
++  c.restore();
++}
++
++function drawSunflower(c, x, y, s) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.strokeStyle = "#3f8a32";
++  c.lineWidth = 6;
++  c.beginPath();
++  c.moveTo(0, 0);
++  c.lineTo(0, -70);
++  c.stroke();
++  c.fillStyle = "#4f9e3a";
++  c.fill(new Path2D("M0 -34Q-20 -46 -26 -34Q-14 -28 0 -34ZM0 -46Q20 -58 26 -46Q14 -40 0 -46Z"));
++  for (let i = 0; i < 12; i++) {
++    const angle = i * Math.PI / 6;
++    c.fillStyle = i % 2 ? "#ffd02a" : "#ffb814";
++    c.beginPath();
++    c.ellipse(Math.cos(angle) * 15, -82 + Math.sin(angle) * 15, 10, 5, angle, 0, 7);
++    c.fill();
++  }
++  c.fillStyle = "#6e4220";
++  c.beginPath();
++  c.arc(0, -82, 11, 0, 7);
++  c.fill();
++  c.restore();
++}
++
++function drawParasol(c, x, y, s) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 4, 70, 16, 0, 0, 7);
++  c.fill();
++  c.fillStyle = "#e8e8e8";
++  c.fillRect(-3, -110, 6, 112);
++  for (let i = 0; i < 6; i++) {
++    c.fillStyle = i % 2 ? "#fafafa" : "#e83c38";
++    c.fill(new Path2D(`M0 -126L${-78 + i * 26} -92L${-52 + i * 26} -92Z`));
++  }
++  c.fillStyle = "#4696e6";
++  c.fillRect(24, -26, 44, 10);
++  c.fillRect(56, -48, 12, 30);
++  c.restore();
++}
++
++function drawYard(c, s) {
++  const x = pixelsX(-9.2), y = pixelsY(-80.6);
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  if (season === "spring") {
++    for (let i = 0; i < 5; i++) {
++      for (let j = 0; j < 4; j++) {
++        c.fillStyle = (i + j) % 2 ? "#e8465a" : "#fff6f2";
++        c.fillRect(-60 + i * 24, -40 + j * 18, 24, 18);
++      }
++    }
++    c.fillStyle = "#c48c48";
++    c.beginPath();
++    c.ellipse(30, -30, 16, 12, 0, 0, 7);
++    c.fill();
++    c.fillStyle = "#e83c3c";
++    c.beginPath();
++    c.arc(25, -40, 6, 0, 7);
++    c.fill();
++  }
++  if (season === "autumn") {
++    for (const [hx, hy, w] of [[-40, -6, 76], [-30, -40, 66], [36, -4, 60]]) {
++      c.fillStyle = "#dcb85a";
++      c.fillRect(hx - w / 2, hy - 30, w, 32);
++      c.fillStyle = "#b08236";
++      c.fillRect(hx - w / 2, hy - 20, w, 4);
++      c.fillRect(hx - w / 2, hy - 8, w, 4);
++    }
++    drawPumpkin(c, 10, 14, 15);
++    drawPumpkin(c, 40, 22, 11);
 +  }
 +  c.restore();
 +}
@@ -1317,6 +1572,7 @@ index 0000000..ca597be
 +  c.restore();
 +  drawBarn(c, pixelsX(0), pixelsY(BARN_Z), s);
 +  if (isHoliday) drawSnowman(c, pixelsX(-9.2), pixelsY(-80.6), s);
++  drawYard(c, s);
 +}
 +
 +// ------------------------------------------------------------------------------ fences
@@ -1333,6 +1589,12 @@ index 0000000..ca597be
 +    c.fillStyle = "#fff";
 +    c.beginPath();
 +    c.ellipse(x, y - 41 * s, 11 * s, 8 * s, 0, 0, 7);
++    c.fill();
++  }
++  if (season === "spring") {
++    c.fillStyle = "#ff8cb4";
++    c.beginPath();
++    c.arc(x + 9 * s, y + 2 * s, 5 * s, 0, 7);
 +    c.fill();
 +  }
 +}
@@ -1391,11 +1653,18 @@ index 0000000..ca597be
 +
 +function makeStake() {
 +  const s = scale / MOCKUP_SCALE;
-+  const picture = makeCanvas(90 * s, 130 * s);
++  const picture = makeCanvas(90 * s, 150 * s);
 +  const c = picture.getContext("2d");
-+  const x = 45 * s, y = 115 * s;
++  const x = 45 * s, y = 135 * s;
 +  if (isHoliday) {
 +    drawTree(c, x, y, s * 0.5, false);
++  } else if (season === "spring") {
++    drawRoundTree(c, x, y, s * 0.42, PETALS);
++  } else if (season === "summer") {
++    drawSunflower(c, x - 8 * s, y, s * 0.9);
++    drawSunflower(c, x + 10 * s, y + 4 * s, s * 0.75);
++  } else if (season === "autumn") {
++    drawRoundTree(c, x, y, s * 0.42, LEAVES);
 +  } else {
 +    c.fillStyle = theme.shadow;
 +    c.fillRect(x - 6 * s, y - 3 * s, 14 * s, 6 * s);
@@ -1527,6 +1796,43 @@ index 0000000..ca597be
 +  }
 +}
 +
++function drawFalling(now) {
++  const t = now / 1000, colors = season === "spring" ? PETALS : LEAVES;
++  for (const [i, { x, y, far, size, phase }] of flakes.entries()) {
++    const px = x * canvas.width + 22 * unit * Math.sin(t * 0.8 + phase), py = (y * 1.1 + t * far * 0.06) % 1.1 * canvas.height - 10 * unit;
++    context.save();
++    context.translate(px, py);
++    context.rotate(t * 1.5 + phase * 3);
++    context.scale(1, 0.4 + 0.6 * Math.abs(Math.sin(t * 2 + phase)));
++    context.fillStyle = colors[i % 4];
++    context.beginPath();
++    context.ellipse(0, 0, (size + 2) * unit * (season === "autumn" ? 1.5 : 1.1), (size + 2) * unit * 0.6, 0, 0, 7);
++    context.fill();
++    context.restore();
++  }
++}
++
++function drawButterflies(now) {
++  const t = now / 1000;
++  for (const [i, { x, y, phase }] of flakes.slice(0, 14).entries()) {
++    const px = (x + 0.04 * Math.sin(t * 0.5 + phase)) * canvas.width, py = (0.08 + y * 0.72) * canvas.height + 12 * unit * Math.sin(t + phase);
++    const flap = 0.35 + 0.65 * Math.abs(Math.sin(t * 9 + phase * 5));
++    context.save();
++    context.translate(px, py);
++    context.scale(unit * 1.6, unit * 1.6);
++    context.fillStyle = ["#ffe23c", "#ffffff", "#ffa03c", "#aad2ff"][i % 4];
++    for (const side of [-1, 1]) {
++      context.beginPath();
++      context.ellipse(side * 6 * flap, -2, 6 * flap, 5, side * 0.4, 0, 7);
++      context.ellipse(side * 4 * flap, 5, 4 * flap, 3.5, -side * 0.4, 0, 7);
++      context.fill();
++    }
++    context.fillStyle = "#3c2818";
++    context.fillRect(-1, -5, 2, 11);
++    context.restore();
++  }
++}
++
 +// -------------------------------------------------------------------------------- frames
 +
 +function draw(now) {
@@ -1543,11 +1849,20 @@ index 0000000..ca597be
 +    ...map.pokemon.map(pokemon => [pokemon[5], () => drawPokemon(pokemon, now)])
 +  ];
 +  if (isHoliday) all.push([-81, () => drawTree(context, pixelsX(9.4), pixelsY(-81), scale / MOCKUP_SCALE, true)]);
++  const s = scale / MOCKUP_SCALE;
++  if (season === "spring") all.push([-81, () => drawRoundTree(context, pixelsX(9.4), pixelsY(-81), s, PETALS)]);
++  if (season === "autumn") all.push([-81, () => drawRoundTree(context, pixelsX(9.4), pixelsY(-81), s, LEAVES)]);
++  if (season === "summer") {
++    [8.2, 9.2, 10.2, 11.2].forEach((fx, i) => all.push([-83 + i % 2, () => drawSunflower(context, pixelsX(fx), pixelsY(-83 + i % 2 * 0.4), s)]));
++    all.push([-80.6, () => drawParasol(context, pixelsX(-9.2), pixelsY(-80.6), s)]);
++  }
 +  const isFocused = map.pokemon.some(pokemon => pokemon[7]);
 +  if (!isFocused || !name) $("tag").hidden = true;
 +  all.sort((a, b) => a[0] - b[0]).forEach(([, show]) => show());
 +  if (marker) marker();
 +  if (isHoliday) drawSnow(now);
++  if (season === "spring" || season === "autumn") drawFalling(now);
++  if (season === "summer") drawButterflies(now);
 +
 +  for (const [id, move] of moves)
 +    if (move.seenAt !== now) moves.delete(id);
@@ -1623,17 +1938,19 @@ index 0000000..ca597be
 +  shown = wanted;
 +}
 +
-+let lastHolidayCheck = 0;
++let lastThemeCheck = 0;
++const SEASONS = ["normal", "holiday", "spring", "summer", "autumn"];
 +
 +/** Every frame of the screen it's on, so the map moves at that screen's refresh rate. */
 +function tick(now) {
 +  requestAnimationFrame(tick);
-+  if (now - lastHolidayCheck > HOLIDAY_MS) {
-+    lastHolidayCheck = now;
-+    const wasHoliday = isHoliday;
-+    isHoliday = RanchApp.isHoliday();
-+    if (isHoliday !== wasHoliday) {
-+      theme = isHoliday ? THEMES.holiday : THEMES.normal;
++  if (now - lastThemeCheck > THEME_MS) {
++    lastThemeCheck = now;
++    const was = season;
++    season = SEASONS[RanchApp.getTheme()] || "normal";
++    if (season !== was) {
++      isHoliday = season === "holiday";
++      theme = THEMES[season];
 +      ground = null;
 +      pieces = {};
 +    }
@@ -2420,10 +2737,10 @@ index 0000000..de350de
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/settings.js b/Source/Android/app/src/main/assets/transfer/settings.js
 new file mode 100644
-index 0000000..8e93719
+index 0000000..bbd7482
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/settings.js
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,169 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -2443,8 +2760,9 @@ index 0000000..8e93719
 +    help: "Shows a live map of the ranch and the menu on a second screen, and hides the menu on top." },
 +  { id: "gen5", name: "Gen 5", choices: ON_OFF, note: NEXT_PLAY,
 +    help: "Keep this on if any Gen 5 Pokémon live in your ranch. The original game doesn't know them." },
-+  { id: "holiday", name: "Holidays", choices: [[0, "Off"], [1, "Auto"], [2, "Always"]], note: NEXT_PLAY,
-+    help: "Snow, lights and a tree on the ranch. Auto turns them on in December. Your save stays as it is." },
++  { id: "holiday", name: "Ranch theme",
++    choices: [[0, "Off"], [1, "Auto"], [2, "Holiday"], [3, "Spring"], [4, "Summer"], [5, "Fall"]], note: NEXT_PLAY,
++    help: "Dresses the ranch for a season. Auto follows the date: spring from March, summer from June, fall from September, the holiday in December, and the plain ranch in January and February. Your save stays as it is." },
 +  { id: "skipHome", name: "Skip home", choices: ON_OFF,
 +    help: "Skips the home screen and goes straight to the game when you open the app. Leave the game to get back here." },
 +  { id: "dualCore", name: "Dual Core", choices: ON_OFF, note: NEXT_PLAY,
@@ -3430,10 +3748,10 @@ index 0000000..5d84b24
 +  }, READ_MS);
 +});
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..57b30aa 100644
+index 2ead4b5..9a7c031 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-@@ -282,6 +282,83 @@ object NativeLibrary {
+@@ -282,6 +282,87 @@ object NativeLibrary {
      @JvmStatic
      external fun SetCacheDirectory(directory: String)
  
@@ -3495,9 +3813,13 @@ index 2ead4b5..57b30aa 100644
 +    @JvmStatic
 +    external fun SetRanchWalkOptions(headBob: Boolean, clock: Boolean)
 +
-+    /** Whether the running game has its holiday decorations. */
++    /** Whether the running game has a theme's decorations. */
 +    @JvmStatic
 +    external fun IsRanchDecorated(): Boolean
++
++    /** The running game's ranch theme: 0 none, 1 holiday, 2 spring, 3 summer, 4 autumn. */
++    @JvmStatic
++    external fun GetRanchTheme(): Int
 +
 +    /** Whether the game's pictures and fonts can be read. */
 +    @JvmStatic
@@ -3620,10 +3942,10 @@ index 1802357..77c3a78 100644
          Settings.SECTION_INI_CORE,
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
 new file mode 100644
-index 0000000..b2fe38a
+index 0000000..77f8b97
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/BottomScreen.kt
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,401 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -3889,6 +4211,9 @@ index 0000000..b2fe38a
 +
 +            @JavascriptInterface
 +            fun isHoliday(): Boolean = NativeLibrary.IsRanchDecorated()
++
++            @JavascriptInterface
++            fun getTheme(): Int = NativeLibrary.GetRanchTheme()
 +
 +            @JavascriptInterface
 +            fun openMenu() {
@@ -16031,7 +16356,7 @@ index a15eb5c..2fe8526 100644
 +add_library(ranchgen5 SHARED RanchGen5/ranchgen5.c)
 +set_target_properties(ranchgen5 PROPERTIES C_VISIBILITY_PRESET hidden)
 diff --git a/Source/Android/jni/MainAndroid.cpp b/Source/Android/jni/MainAndroid.cpp
-index a5048e0..a27b9ec 100644
+index a5048e0..05a07cc 100644
 --- a/Source/Android/jni/MainAndroid.cpp
 +++ b/Source/Android/jni/MainAndroid.cpp
 @@ -1,6 +1,8 @@
@@ -16087,7 +16412,7 @@ index a5048e0..a27b9ec 100644
  Common::Event s_update_main_frame_event;
  
  // This exists to prevent surfaces from being destroyed during the boot process,
-@@ -362,6 +378,142 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
+@@ -362,6 +378,148 @@ JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetUserDi
    return ToJString(env, File::GetUserPath(D_USER_IDX));
  }
  
@@ -16185,6 +16510,12 @@ index a5048e0..a27b9ec 100644
 +  return static_cast<jboolean>(RanchHoliday::IsDecorated());
 +}
 +
++// 0 for none, then the holiday, spring, summer and autumn.
++JNIEXPORT jint JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRanchTheme(JNIEnv*, jclass)
++{
++  return static_cast<jint>(RanchHoliday::GetDecoratedTheme());
++}
++
 +// Returns the width, the height and then the pixels as ARGB.
 +static jintArray ToPixelArray(JNIEnv* env, const std::shared_ptr<const RanchPanel::Image>& image)
 +{
@@ -16230,7 +16561,7 @@ index a5048e0..a27b9ec 100644
  JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SetCacheDirectory(
      JNIEnv* env, jclass, jstring jDirectory)
  {
-@@ -546,6 +698,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
+@@ -546,6 +704,118 @@ static float GetRenderSurfaceScale(JNIEnv* env)
    return env->CallStaticFloatMethod(native_library_class, get_render_surface_scale_method);
  }
  
@@ -16349,7 +16680,7 @@ index a5048e0..a27b9ec 100644
  static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivolution)
  {
    if (riivolution && std::holds_alternative<BootParameters::Disc>(boot->parameters))
-@@ -566,6 +830,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
+@@ -566,6 +836,9 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
    WindowSystemInfo wsi(WindowSystemType::Android, nullptr, s_surf, s_surf);
    wsi.render_surface_scale = GetRenderSurfaceScale(env);
  
@@ -17264,10 +17595,10 @@ index 128301d..aa73aef 100644
    Gecko::Shutdown();
 diff --git a/Source/Core/Core/Cheats/RanchHoliday.cpp b/Source/Core/Core/Cheats/RanchHoliday.cpp
 new file mode 100644
-index 0000000..c655b46
+index 0000000..713a6a2
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchHoliday.cpp
-@@ -0,0 +1,1503 @@
+@@ -0,0 +1,2365 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchHoliday.h"
@@ -17375,7 +17706,8 @@ index 0000000..c655b46
 +struct Triangle
 +{
 +  std::array<Vec, 3> points;
-+  Vec normal;
++  // One for each corner. They differ on round shapes, which are lit smoothly like the game's own.
++  std::array<Vec, 3> normals;
 +  std::array<Color, 3> colors;
 +};
 +
@@ -17395,7 +17727,86 @@ index 0000000..c655b46
 +      std::swap(b, c);
 +      std::swap(colors[1], colors[2]);
 +    }
-+    m_triangles.push_back({{a, b, c}, Normalize(normal), colors});
++    const Vec n = Normalize(normal);
++    m_triangles.push_back({{a, b, c}, {n, n, n}, colors});
++  }
++
++  // Lit smoothly: each corner has its own normal, and together they say which side is the front.
++  void AddSmoothTriangle(Vec a, Vec b, Vec c, std::array<Color, 3> colors, std::array<Vec, 3> normals)
++  {
++    const Vec cross = Cross(b - a, c - a);
++    if (Dot(cross, cross) < 1e-12f)
++      return;
++    if (Dot(cross, normals[0] + normals[1] + normals[2]) > 0)
++    {
++      std::swap(b, c);
++      std::swap(colors[1], colors[2]);
++      std::swap(normals[1], normals[2]);
++    }
++    m_triangles.push_back(
++        {{a, b, c}, {Normalize(normals[0]), Normalize(normals[1]), Normalize(normals[2])}, colors});
++  }
++
++  // A round shape, lit smoothly. Top is the colour at the very top, so it gets lighter upwards the
++  // way the game's own models do. Squash below 1 flattens it. Ribs make grooves like a pumpkin's,
++  // coloured groove.
++  void AddBall(const Vec& center, float radius, const Color& color, const Color& top, int rings = 7,
++               int sides = 10, float squash = 1, int ribs = 0, const Color& groove = {})
++  {
++    struct Corner
++    {
++      Vec point, normal;
++      Color color;
++    };
++    const auto corner = [&](int side, int ring) {
++      const float down = PI * ring / rings;
++      const float angle = 2 * PI * side / sides;
++      const float rib = ribs ? std::abs(std::cos(ribs * angle / 2)) : 0;
++      const float reach = radius * (1 - 0.08f * rib);
++      const Vec unit{std::sin(down) * std::cos(angle), std::cos(down), std::sin(down) * std::sin(angle)};
++      Color c = ribs && rib > 0.85f ? groove : color;
++      c = Mix(top, c, (1 - unit.y) / 2);
++      return Corner{center + Vec{unit.x * reach, unit.y * reach * squash, unit.z * reach},
++                    {unit.x, unit.y / squash, unit.z}, c};
++    };
++    for (int side = 0; side < sides; ++side)
++    {
++      for (int ring = 0; ring < rings; ++ring)
++      {
++        const Corner a = corner(side, ring), b = corner(side + 1, ring),
++                     c = corner(side + 1, ring + 1), d = corner(side, ring + 1);
++        AddSmoothTriangle(a.point, c.point, b.point, {a.color, c.color, b.color},
++                          {a.normal, c.normal, b.normal});
++        AddSmoothTriangle(a.point, d.point, c.point, {a.color, d.color, c.color},
++                          {a.normal, d.normal, c.normal});
++      }
++    }
++  }
++
++  // A rod from one point to another, lit smoothly, with flat ends.
++  void AddRod(const Vec& from, const Vec& to, float radius, float end_radius, int sides,
++              const Color& color, const Color& ends, bool has_ends = true)
++  {
++    const Vec along = Normalize(to - from);
++    const Vec cross = Cross(along, std::abs(along.y) < 0.9f ? Vec{0, 1, 0} : Vec{1, 0, 0});
++    const Vec u = Normalize(cross), v = Cross(along, u);
++    const float slope = (radius - end_radius) / std::max(0.01f, std::sqrt(Dot(to - from, to - from)));
++    for (int side = 0; side < sides; ++side)
++    {
++      const float a = 2 * PI * side / sides, b = 2 * PI * (side + 1) / sides;
++      const Vec out_a = u * std::cos(a) + v * std::sin(a), out_b = u * std::cos(b) + v * std::sin(b);
++      const Vec normal_a = out_a + along * slope, normal_b = out_b + along * slope;
++      AddSmoothTriangle(from + out_a * radius, to + out_a * end_radius, to + out_b * end_radius,
++                        {color, color, color}, {normal_a, normal_a, normal_b});
++      AddSmoothTriangle(from + out_a * radius, to + out_b * end_radius, from + out_b * radius,
++                        {color, color, color}, {normal_a, normal_b, normal_b});
++      if (has_ends)
++      {
++        if (end_radius > 0)
++          AddTriangle(to, to + out_b * end_radius, to + out_a * end_radius, ends, along);
++        AddTriangle(from, from + out_a * radius, from + out_b * radius, ends, along * -1);
++      }
++    }
 +  }
 +
 +  void AddTriangle(const Vec& a, const Vec& b, const Vec& c, const Color& color, const Vec& normal)
@@ -17741,6 +18152,425 @@ index 0000000..c655b46
 +  shape->AddDisc(base + Vec{0, 4.35f, 0}, 0.41f, 12, SNOW, 1);
 +}
 +
++// -------------------------------------------------------------------------- Spring, summer, autumn
++
++// Smooth, rounded shapes in the style of the game's own models.
++
++constexpr float BARN_FRONT = -86.85f;
++constexpr Color GREEN_LEAF{76, 156, 70};
++constexpr Color STEM{70, 150, 64};
++constexpr Color TRUNK{120, 82, 56};
++constexpr std::array<Color, 3> BLOSSOM{{{244, 140, 180}, {255, 200, 220}, {236, 120, 166}}};
++constexpr Color BLOSSOM_TOP{255, 212, 228};
++constexpr std::array<Color, 4> MAPLE{{{232, 104, 40}, {248, 160, 48}, {206, 62, 36}, {250, 196, 60}}};
++constexpr std::array<Color, 4> FLOWERS{{{255, 120, 160}, {255, 220, 90}, {250, 250, 250}, {200, 150, 255}}};
++
++Color Lighter(const Color& color, float amount)
++{
++  return Mix(color, {255, 255, 255}, amount);
++}
++
++// Evenly along the front edge of the barn's roof.
++std::vector<Vec> AlongRoof(int count, float drop)
++{
++  constexpr std::array<Vec, 5> ROOF{
++      {{-6.3f, 2.9f, 0}, {-3.7f, 5.4f, 0}, {0, 6.7f, 0}, {3.7f, 5.4f, 0}, {6.3f, 2.9f, 0}}};
++  float total = 0;
++  for (size_t i = 0; i + 1 < ROOF.size(); ++i)
++    total += std::hypot(ROOF[i + 1].x - ROOF[i].x, ROOF[i + 1].y - ROOF[i].y);
++  std::vector<Vec> result;
++  for (int k = 0; k < count; ++k)
++  {
++    float left = total * (k + 0.5f) / count;
++    for (size_t i = 0; i + 1 < ROOF.size(); ++i)
++    {
++      const float length = std::hypot(ROOF[i + 1].x - ROOF[i].x, ROOF[i + 1].y - ROOF[i].y);
++      if (left <= length || i + 2 == ROOF.size())
++      {
++        const Vec p = Mix(ROOF[i], ROOF[i + 1], left / length);
++        result.push_back({p.x, p.y - drop, BARN_FRONT});
++        break;
++      }
++      left -= length;
++    }
++  }
++  return result;
++}
++
++void AddFlower(Shape* shape, const Vec& base, const Color& color, float height, float size = 0.12f,
++               int detail = 3)
++{
++  shape->AddRod(base, base + Vec{0, height, 0}, 0.025f, 0.022f, 4, STEM, STEM, false);
++  const Vec head = base + Vec{0, height, 0};
++  for (int i = 0; i < 5; ++i)
++  {
++    const float angle = 2 * PI * i / 5;
++    shape->AddBall(head + Vec{std::cos(angle), 0, std::sin(angle)} * (size * 0.75f), size * 0.55f, color,
++                   Lighter(color, 0.3f), detail, detail + 1, 0.6f);
++  }
++  shape->AddBall(head + Vec{0, 0.02f, 0}, size * 0.45f, {255, 222, 80}, {255, 240, 150}, detail,
++                 detail + 1, 0.7f);
++}
++
++void AddFlowerPatch(Shape* shape, const Vec& center, int count, float spread, unsigned seed,
++                    std::span<const Color> colors)
++{
++  std::minstd_rand random(seed);
++  std::uniform_real_distribution<float> any(0, 1);
++  for (int i = 0; i < count; ++i)
++  {
++    const float angle = any(random) * 2 * PI, reach = spread * std::sqrt(any(random));
++    AddFlower(shape, center + Vec{reach * std::cos(angle), 0, reach * std::sin(angle)},
++              colors[i % colors.size()], 0.25f + 0.15f * any(random));
++  }
++}
++
++// A tree with a round top: blossom in spring, red and orange leaves in autumn.
++void AddRoundTree(Shape* shape, const Vec& base, float scale, std::span<const Color> colors,
++                  bool has_blossom, int detail = 7)
++{
++  const float k = scale;
++  shape->AddRod(base, base + Vec{0, 2.3f * k, 0}, 0.34f * k, 0.22f * k, detail + 3, TRUNK, TRUNK, false);
++  shape->AddRod(base + Vec{0, 1.7f * k, 0}, base + Vec{0.7f, 2.6f, 0.2f} * k, 0.1f * k, 0.08f * k, 6,
++                TRUNK, TRUNK);
++  shape->AddRod(base + Vec{0, 1.8f * k, 0}, base + Vec{-0.6f, 2.7f, -0.2f} * k, 0.1f * k, 0.08f * k, 6,
++                TRUNK, TRUNK);
++  constexpr std::array<std::array<float, 4>, 5> CLUMPS{{{0, 3.1f, 0, 1.45f},
++                                                         {0.95f, 2.7f, 0.35f, 1.0f},
++                                                         {-0.95f, 2.75f, -0.3f, 1.05f},
++                                                         {0.1f, 2.45f, 0.9f, 0.95f},
++                                                         {-0.1f, 2.55f, -0.95f, 0.9f}}};
++  for (size_t i = 0; i < CLUMPS.size(); ++i)
++  {
++    const auto& [x, y, z, r] = CLUMPS[i];
++    const Color& color = has_blossom ? colors[0] : colors[i % colors.size()];
++    shape->AddBall(base + Vec{x, y, z} * k, r * k, color,
++                   has_blossom ? BLOSSOM_TOP : Lighter(color, 0.2f), detail, detail + 3);
++  }
++  if (has_blossom)
++  {
++    std::minstd_rand random(11);
++    std::uniform_real_distribution<float> any(0, 1);
++    for (int i = 0; i < 14; ++i)
++    {
++      const float angle = any(random) * 2 * PI, up = any(random) * 1.2f;
++      const Vec at{1.5f * std::cos(angle) * std::cos(up * 0.6f), 3.1f + 1.2f * std::sin(up * 0.9f),
++                   1.5f * std::sin(angle) * std::cos(up * 0.6f)};
++      shape->AddBall(base + at * k, 0.09f * k, {255, 244, 248}, {255, 255, 255}, 3, 4);
++    }
++  }
++}
++
++void AddWindowBox(Shape* shape, const Vec& center, float width, std::span<const Color> colors)
++{
++  const float half = width / 2;
++  shape->AddBox(center + Vec{-half, -0.25f, 0}, center + Vec{half, 0, 0.35f}, {156, 100, 58},
++                {124, 80, 48});
++  for (int i = 0; i < 6; ++i)
++  {
++    const float x = -half + 0.18f + (width - 0.36f) * i / 5;
++    shape->AddBall(center + Vec{x, 0.06f, 0.18f}, 0.17f, GREEN_LEAF, Lighter(GREEN_LEAF, 0.2f), 4, 6, 0.7f);
++    shape->AddBall(center + Vec{x + 0.04f, 0.2f, 0.24f}, 0.12f, colors[i % colors.size()],
++                   Lighter(colors[i % colors.size()], 0.5f), 4, 6);
++  }
++}
++
++void AddPumpkin(Shape* shape, const Vec& base, float radius, const Color& color = {240, 128, 34},
++                int detail = 7)
++{
++  shape->AddBall(base + Vec{0, radius * 0.72f, 0}, radius, color, Lighter(color, 0.15f), detail,
++                 detail * 2, 0.74f, 8, Mix(color, {0, 0, 0}, 0.14f));
++  shape->AddRod(base + Vec{0, radius * 1.2f, 0}, base + Vec{0.03f, radius * 1.6f, 0}, radius * 0.15f,
++                radius * 0.1f, 5, {104, 128, 56}, {124, 150, 70});
++}
++
++// A round bale lying on its side.
++void AddHay(Shape* shape, const Vec& base, float width, float height)
++{
++  const float r = height * 0.62f;
++  constexpr Color HAY{226, 192, 96}, END{244, 214, 124}, BAND{186, 140, 62};
++  shape->AddRod(base + Vec{-width / 2, r, 0}, base + Vec{width / 2, r, 0}, r, r, 14, HAY, END);
++  for (const float t : {-0.28f, 0.28f})
++  {
++    shape->AddRod(base + Vec{t * width - 0.04f, r, 0}, base + Vec{t * width + 0.04f, r, 0}, r * 1.02f,
++                  r * 1.02f, 14, BAND, BAND, false);
++  }
++}
++
++void AddCornBundle(Shape* shape, const Vec& base, float height)
++{
++  shape->AddRod(base, base + Vec{0, height * 0.55f, 0}, 0.32f, 0.12f, 10, {214, 178, 96}, {214, 178, 96},
++                false);
++  shape->AddRod(base + Vec{0, height * 0.55f, 0}, base + Vec{0, height, 0}, 0.12f, 0.34f, 10,
++                {226, 192, 110}, {236, 206, 126});
++  shape->AddRod(base + Vec{0, height * 0.5f, 0}, base + Vec{0, height * 0.5f + 0.14f, 0}, 0.17f, 0.17f,
++                10, {170, 96, 44}, {170, 96, 44});
++}
++
++void AddLeafPile(Shape* shape, const Vec& base, float radius, unsigned seed)
++{
++  shape->AddBall(base + Vec{0, -0.05f, 0}, radius, MAPLE[0], MAPLE[1], 6, 12, 0.32f);
++  std::minstd_rand random(seed);
++  std::uniform_real_distribution<float> any(0, 1);
++  for (int i = 0; i < 6; ++i)
++  {
++    const float angle = any(random) * 2 * PI, reach = radius * 0.6f * any(random);
++    const Color& color = MAPLE[(i + 2) % MAPLE.size()];
++    shape->AddBall(base + Vec{reach * std::cos(angle), 0.12f, reach * std::sin(angle)}, radius * 0.35f,
++                   color, Lighter(color, 0.2f), 4, 8, 0.4f);
++  }
++}
++
++void AddSunflower(Shape* shape, const Vec& base, float height)
++{
++  shape->AddRod(base, base + Vec{0, height, 0}, 0.06f, 0.05f, 5, STEM, STEM, false);
++  for (const float side : {-1.0f, 1.0f})
++  {
++    const Vec at = base + Vec{0, height * 0.45f, 0};
++    shape->AddTriangle(at, at + Vec{side * 0.3f, 0.12f, 0.1f}, at + Vec{side * 0.3f, -0.05f, -0.1f},
++                       Color{80, 160, 56}, {0, 1, 0.3f});
++  }
++  const Vec head = base + Vec{0, height, 0.06f};
++  constexpr int PETALS = 12;
++  for (int i = 0; i < PETALS; ++i)
++  {
++    const float a = 2 * PI * i / PETALS, b = 2 * PI * (i + 0.5f) / PETALS, c = 2 * PI * (i + 1) / PETALS;
++    const auto at = [&](float angle, float reach, float out) {
++      return head + Vec{reach * std::cos(angle), reach * std::sin(angle), out};
++    };
++    shape->AddTriangle(at(a, 0.22f, 0), at(b, 0.5f, 0.02f), at(c, 0.22f, 0),
++                       i % 2 ? Color{255, 206, 40} : Color{250, 184, 20}, {0, 0.2f, 1});
++  }
++  shape->AddBall(head + Vec{0, 0, 0.03f}, 0.24f, {100, 60, 28}, {130, 84, 40}, 4, 8, 1);
++}
++
++void AddParasol(Shape* shape, const Vec& base)
++{
++  constexpr float HEIGHT = 2.6f, RADIUS = 1.6f;
++  shape->AddRod(base, base + Vec{0, HEIGHT + 0.4f, 0}, 0.05f, 0.05f, 5, {240, 240, 240}, {240, 240, 240});
++  const Vec tip = base + Vec{0, HEIGHT + 0.4f, 0};
++  for (int i = 0; i < 10; ++i)
++  {
++    const float a = 2 * PI * i / 10, b = 2 * PI * (i + 1) / 10, mid = (a + b) / 2;
++    const Vec edge_a = base + Vec{RADIUS * std::cos(a), HEIGHT - 0.15f, RADIUS * std::sin(a)};
++    const Vec edge_b = base + Vec{RADIUS * std::cos(b), HEIGHT - 0.15f, RADIUS * std::sin(b)};
++    const Vec up{0, 1, 0}, out{std::cos(mid), 0.35f, std::sin(mid)};
++    const Color color = i % 2 ? Color{232, 60, 56} : Color{250, 250, 250};
++    shape->AddSmoothTriangle(tip, edge_a, edge_b, {color, color, color}, {up, out, out});
++  }
++}
++
++void AddDeckChair(Shape* shape, const Vec& base)
++{
++  constexpr std::array<Color, 2> STRIPES{{{70, 150, 230}, {250, 250, 250}}};
++  for (int i = 0; i < 4; ++i)
++  {
++    const float z = -0.6f + i * 0.3f;
++    shape->AddQuad(base + Vec{-0.4f, 0.35f + i * 0.12f, z}, base + Vec{0.4f, 0.35f + i * 0.12f, z},
++                   base + Vec{0.4f, 0.35f + (i + 1) * 0.12f, z + 0.3f},
++                   base + Vec{-0.4f, 0.35f + (i + 1) * 0.12f, z + 0.3f}, STRIPES[i % 2], {0, 1, -0.4f});
++  }
++  shape->AddQuad(base + Vec{-0.4f, 0.83f, 0.6f}, base + Vec{0.4f, 0.83f, 0.6f},
++                 base + Vec{0.4f, 1.5f, 0.95f}, base + Vec{-0.4f, 1.5f, 0.95f}, STRIPES[0], {0, 0.5f, -1});
++  for (const float x : {-0.42f, 0.38f})
++  {
++    shape->AddBox(base + Vec{x, 0, -0.6f}, base + Vec{x + 0.05f, 0.35f, -0.55f}, {200, 200, 200});
++    shape->AddBox(base + Vec{x, 0, 0.6f}, base + Vec{x + 0.05f, 0.83f, 0.65f}, {200, 200, 200});
++  }
++}
++
++void AddBunting(Shape* shape)
++{
++  constexpr std::array<Color, 5> FLAGS{
++      {{236, 64, 64}, {255, 206, 48}, {64, 150, 236}, {80, 190, 90}, {250, 250, 250}}};
++  constexpr std::array<Vec, 5> ROOF{
++      {{-6.3f, 2.9f, 0}, {-3.7f, 5.4f, 0}, {0, 6.7f, 0}, {3.7f, 5.4f, 0}, {6.3f, 2.9f, 0}}};
++  constexpr float Z = BARN_FRONT + 0.1f;
++  const Vec front{0, 0, 1};
++  int flag = 0;
++  for (size_t k = 0; k + 1 < ROOF.size(); ++k)
++  {
++    const Vec &a = ROOF[k], &b = ROOF[k + 1];
++    constexpr int PER_SIDE = 4;
++    for (int i = 0; i < PER_SIDE; ++i)
++    {
++      const Vec p = Mix(a, b, static_cast<float>(i) / PER_SIDE);
++      const Vec q = Mix(a, b, (i + 0.8f) / PER_SIDE);
++      const Vec middle = (p + q) * 0.5f;
++      shape->AddTriangle({p.x, p.y - 0.08f, Z}, {q.x, q.y - 0.08f, Z}, {middle.x, middle.y - 0.55f, Z},
++                         FLAGS[flag++ % FLAGS.size()], front);
++    }
++    shape->AddQuad({a.x, a.y - 0.04f, Z + 0.005f}, {b.x, b.y - 0.04f, Z + 0.005f},
++                   {b.x, b.y - 0.08f, Z + 0.005f}, {a.x, a.y - 0.08f, Z + 0.005f}, {240, 240, 240}, front);
++  }
++}
++
++void AddBlanket(Shape* shape, const Vec& center, float width, float depth)
++{
++  constexpr int SQUARES = 6;
++  for (int i = 0; i < SQUARES; ++i)
++  {
++    for (int j = 0; j < SQUARES; ++j)
++    {
++      const Vec corner = center + Vec{-width / 2 + width * i / SQUARES, 0, -depth / 2 + depth * j / SQUARES};
++      shape->AddQuad(corner, corner + Vec{0, 0, depth / SQUARES},
++                     corner + Vec{width / SQUARES, 0, depth / SQUARES}, corner + Vec{width / SQUARES, 0, 0},
++                     (i + j) % 2 ? Color{232, 70, 90} : Color{255, 250, 246}, {0, 1, 0});
++    }
++  }
++}
++
++void AddSpringDecorations(Shape* shape)
++{
++  int i = 0;
++  for (const Vec& p : AlongRoof(26, 0.12f))
++  {
++    shape->AddBall(p + Vec{0, 0, 0.12f}, 0.17f, BLOSSOM[i++ % BLOSSOM.size()], {255, 236, 244}, 4, 6);
++  }
++  constexpr std::array<Color, 3> WINDOW{{{255, 170, 200}, {255, 240, 120}, {255, 255, 255}}};
++  constexpr std::array<Color, 3> DOORS{{{255, 120, 160}, {255, 220, 90}, {200, 150, 255}}};
++  AddWindowBox(shape, {0, 3.55f, BARN_FRONT}, 1.9f, WINDOW);
++  AddWindowBox(shape, {-3.6f, -0.2f, BARN_FRONT + 0.02f}, 1.6f, DOORS);
++  AddWindowBox(shape, {3.6f, -0.2f, BARN_FRONT + 0.02f}, 1.6f, DOORS);
++  AddRoundTree(shape, {9.1f, -0.51f, -82.2f}, 1, BLOSSOM, true);
++  AddBlanket(shape, {-9.3f, -0.38f, -86.2f}, 2.4f, 1.8f);
++  shape->AddRod({-8.6f, -0.41f, -85.8f}, {-8.6f, 0.01f, -85.8f}, 0.32f, 0.4f, 12, {200, 146, 78},
++                {150, 100, 50});
++  shape->AddBall({-8.7f, 0.07f, -85.8f}, 0.13f, {232, 60, 60}, {255, 140, 140}, 4, 8);
++  shape->AddBall({-8.47f, 0.07f, -85.75f}, 0.13f, {250, 204, 64}, {255, 236, 150}, 4, 8);
++  AddFlowerPatch(shape, {-11.5f, -0.45f, -84}, 14, 1.3f, 1, FLOWERS);
++  AddFlowerPatch(shape, {11.8f, -0.4f, -85.5f}, 12, 1.2f, 2, std::span(FLOWERS).first(3));
++  constexpr std::array<Color, 2> GATE_LEFT{{{255, 220, 90}, {250, 250, 250}}};
++  constexpr std::array<Color, 2> GATE_RIGHT{{{255, 120, 160}, {200, 150, 255}}};
++  AddFlowerPatch(shape, {-6.5f, -0.92f, -78.6f}, 9, 0.9f, 3, GATE_LEFT);
++  AddFlowerPatch(shape, {6.0f, -0.96f, -79.5f}, 9, 0.9f, 4, GATE_RIGHT);
++}
++
++void AddSummerDecorations(Shape* shape)
++{
++  AddBunting(shape);
++  AddParasol(shape, {-9.4f, -0.4f, -86.0f});
++  AddDeckChair(shape, {-8.2f, -0.42f, -85.6f});
++  shape->AddBall({-10.4f, -0.1f, -85.0f}, 0.32f, {236, 64, 60}, {255, 120, 110}, 7, 12, 1, 6,
++                 {250, 250, 250});
++  constexpr std::array<float, 5> ROW{7.8f, 8.6f, 9.4f, 10.2f, 11.0f};
++  for (size_t i = 0; i < ROW.size(); ++i)
++    AddSunflower(shape, {ROW[i], -0.48f, -83.0f + 0.25f * (i % 2)}, 1.7f + 0.35f * (i % 3));
++  AddSunflower(shape, {-10.6f, -0.43f, -84.5f}, 1.9f);
++  AddSunflower(shape, {-11.4f, -0.43f, -84.2f}, 2.2f);
++  constexpr std::array<Color, 2> DAISIES{{{255, 236, 80}, {250, 250, 250}}};
++  AddFlowerPatch(shape, {6.0f, -0.96f, -79.5f}, 8, 0.9f, 5, DAISIES);
++}
++
++void AddAutumnDecorations(Shape* shape)
++{
++  for (int i = 0; i < 16; ++i)
++  {
++    const float angle = 2 * PI * i / 16;
++    const Color& color = MAPLE[i % MAPLE.size()];
++    shape->AddBall({0.95f * std::cos(angle), 4.5f + 0.95f * std::sin(angle), BARN_FRONT + 0.12f}, 0.2f,
++                   color, Lighter(color, 0.25f), 4, 8, 0.7f);
++  }
++  for (int i = 2; i < 16; i += 4)
++  {
++    const float angle = 2 * PI * i / 16;
++    shape->AddBall({0.95f * std::cos(angle), 4.5f + 0.95f * std::sin(angle), BARN_FRONT + 0.24f}, 0.1f,
++                   {196, 40, 40}, {230, 90, 80}, 3, 6);
++  }
++  for (const float x : {-5.3f, 5.3f})
++    AddCornBundle(shape, {x, -0.4f, BARN_FRONT + 0.4f}, 2.2f);
++  AddRoundTree(shape, {9.1f, -0.51f, -82.2f}, 1, MAPLE, false);
++  AddHay(shape, {-9.0f, -0.39f, -86.4f}, 1.7f, 0.85f);
++  AddHay(shape, {-8.7f, 0.46f, -86.4f}, 1.5f, 0.8f);
++  AddHay(shape, {-10.6f, -0.41f, -85.6f}, 1.4f, 0.8f);
++  AddPumpkin(shape, {-7.6f, -0.43f, -85.4f}, 0.45f);
++  AddPumpkin(shape, {-7.0f, -0.41f, -86.3f}, 0.32f, {250, 150, 40});
++  AddPumpkin(shape, {-8.7f, 0.36f, -86.2f}, 0.3f);
++  AddPumpkin(shape, {2.0f, -0.45f, BARN_FRONT + 0.9f}, 0.35f);
++  AddPumpkin(shape, {-2.0f, -0.45f, BARN_FRONT + 0.9f}, 0.3f, {250, 150, 40});
++  AddLeafPile(shape, {7.6f, -0.89f, -80.4f}, 1.3f, 1);
++  AddLeafPile(shape, {-11.3f, -0.43f, -84.5f}, 1.1f, 2);
++}
++
++// Little extras on every piece of fence, so they stay small.
++Shape MakeSeasonFence(Theme theme)
++{
++  Shape shape;
++  if (theme == Theme::Spring)
++  {
++    AddFlower(&shape, {-2.9f, -0.9f, 0.18f}, {255, 140, 180}, 0.3f, 0.12f, 2);
++    AddFlower(&shape, {0.1f, -0.9f, -0.18f}, {255, 224, 90}, 0.28f, 0.12f, 2);
++  }
++  else if (theme == Theme::Autumn)
++  {
++    AddPumpkin(&shape, {0, -0.9f, 0.35f}, 0.22f, {240, 128, 34}, 4);
++  }
++  return shape;
++}
++
++// The stakes around the next part of the ranch. Their texture becomes six flat colours, and the
++// shapes pick them by where they point on it, as the holiday's pines do.
++constexpr std::array<Color, 6> STAKE_TEXTURE{{{0.125f, 0.25f, 0},
++                                              {0.375f, 0.25f, 0},
++                                              {0.625f, 0.25f, 0},
++                                              {0.875f, 0.25f, 0},
++                                              {0.25f, 0.75f, 0},
++                                              {0.75f, 0.75f, 0}}};
++
++std::array<Color, 6> GetStakeColors(Theme theme)
++{
++  switch (theme)
++  {
++  case Theme::Spring:
++    return {{{244, 140, 180}, {255, 200, 220}, {255, 244, 248}, {236, 120, 166}, TRUNK, {96, 66, 44}}};
++  case Theme::Summer:
++    return {{{255, 206, 40}, {250, 184, 20}, {100, 60, 28}, {80, 160, 56}, STEM, {56, 120, 50}}};
++  default:
++    return {{{232, 104, 40}, {248, 160, 48}, {206, 62, 36}, {250, 196, 60}, TRUNK, {96, 66, 44}}};
++  }
++}
++
++Shape MakeSeasonStakes(Theme theme)
++{
++  Shape shape;
++  constexpr float GROUND = -0.9f;
++  const auto& tex = STAKE_TEXTURE;
++  for (const float x : {1.52f, -1.5f})
++  {
++    const Vec base{x, GROUND, 0};
++    if (theme == Theme::Summer)
++    {
++      const float height = x > 0 ? 1.6f : 1.3f;
++      shape.AddRod(base - Vec{0, 0.3f, 0}, base + Vec{0, height, 0}, 0.06f, 0.05f, 5, tex[4], tex[4], false);
++      shape.AddTriangle(base + Vec{0, height * 0.45f, 0}, base + Vec{0.3f, height * 0.45f + 0.12f, 0.1f},
++                        base + Vec{0.3f, height * 0.45f - 0.05f, -0.1f}, tex[3], {0, 1, 0.3f});
++      const Vec head = base + Vec{0, height, 0.06f};
++      for (int i = 0; i < 10; ++i)
++      {
++        const float a = 2 * PI * i / 10, b = 2 * PI * (i + 0.5f) / 10, c = 2 * PI * (i + 1) / 10;
++        const auto at = [&](float angle, float reach) {
++          return head + Vec{reach * std::cos(angle), reach * std::sin(angle), 0};
++        };
++        shape.AddTriangle(at(a, 0.2f), at(b, 0.45f), at(c, 0.2f), tex[i % 2], {0, 0.2f, 1});
++      }
++      shape.AddBall(head + Vec{0, 0, 0.03f}, 0.21f, tex[2], tex[2], 3, 6);
++      continue;
++    }
++    const float k = x > 0 ? 0.5f : 0.4f;
++    shape.AddRod(base - Vec{0, 0.3f, 0}, base + Vec{0, 2.2f * k, 0}, 0.3f * k, 0.2f * k, 5, tex[4], tex[5],
++                 false);
++    constexpr std::array<std::array<float, 4>, 3> CLUMPS{
++        {{0, 3.0f, 0, 1.45f}, {0.9f, 2.55f, 0.3f, 1.0f}, {-0.9f, 2.6f, -0.3f, 1.0f}}};
++    for (size_t i = 0; i < CLUMPS.size(); ++i)
++    {
++      const auto& [cx, cy, cz, r] = CLUMPS[i];
++      const Color& color = theme == Theme::Spring ? tex[i == 0 ? 0 : 1] : tex[i];
++      shape.AddBall(base + Vec{cx, cy, cz} * k, r * k, color, color, 4, 7);
++    }
++  }
++  return shape;
++}
++
 +// One piece of fence goes from -3 to 3, with a post at both ends and in the middle. The ends are
 +// shared with the next piece.
 +Shape MakeFenceDecorations()
@@ -17823,12 +18653,50 @@ index 0000000..c655b46
 +
 +// ------------------------------------------------------------------------------ Falling snow
 +
-+// Every flake has six corners in the model, after a corner that nothing uses. That one is never
-+// changed, so it's how the flakes are found in the running game.
-+constexpr int FLAKES = 600;
++// Snow for the holiday, petals in spring, butterflies in summer and leaves in autumn. Every one has
++// six corners in the model, after a corner that nothing uses. That one is never changed, so it's
++// how they are found in the running game.
++enum class Particle
++{
++  Snow,
++  Petal,
++  Butterfly,
++  Leaf,
++};
++
++Particle GetParticle(Theme theme)
++{
++  switch (theme)
++  {
++  case Theme::Spring:
++    return Particle::Petal;
++  case Theme::Summer:
++    return Particle::Butterfly;
++  case Theme::Autumn:
++    return Particle::Leaf;
++  default:
++    return Particle::Snow;
++  }
++}
++
++int GetParticleCount(Particle particle)
++{
++  switch (particle)
++  {
++  case Particle::Petal:
++    return 420;
++  case Particle::Butterfly:
++    return 60;
++  case Particle::Leaf:
++    return 360;
++  default:
++    return 600;
++  }
++}
++
 +constexpr int FLAKE_CORNERS = 6;
 +constexpr Vec FLAKES_MARK{77731.25f, -51413.5f, 90217.75f};
-+// The snow falls in a box around what the camera looks at.
++// They fall in a box around what the camera looks at.
 +constexpr Vec SNOW_BOX{46, 15, 46};
 +constexpr float SNOW_GROUND = -1.2f;
 +constexpr Vec SNOW_CENTER{0, 0, -74};
@@ -17839,40 +18707,133 @@ index 0000000..c655b46
 +  float size;
 +  float speed;
 +  float phase;
++  Color color;
 +};
 +
-+const std::vector<Flake>& GetFlakes()
++std::vector<Flake> MakeFlakes(Particle particle)
 +{
-+  static const std::vector<Flake> flakes = [] {
-+    std::minstd_rand random(24);
-+    std::uniform_real_distribution<float> any(0, 1);
-+    std::vector<Flake> result(FLAKES);
-+    for (Flake& flake : result)
++  constexpr std::array<Color, 4> PETALS{{{255, 190, 214}, {255, 214, 228}, {250, 160, 196}, {255, 240, 246}}};
++  constexpr std::array<Color, 4> LEAVES{{{232, 96, 36}, {246, 160, 40}, {206, 56, 34}, {250, 196, 60}}};
++  constexpr std::array<Color, 4> WINGS{{{255, 226, 60}, {255, 255, 255}, {255, 160, 60}, {170, 210, 255}}};
++  std::minstd_rand random(24);
++  std::uniform_real_distribution<float> any(0, 1);
++  std::vector<Flake> result(GetParticleCount(particle));
++  for (size_t i = 0; i < result.size(); ++i)
++  {
++    Flake& flake = result[i];
++    flake.start = {any(random) * SNOW_BOX.x, any(random) * SNOW_BOX.y, any(random) * SNOW_BOX.z};
++    flake.phase = any(random) * 2 * PI;
++    switch (particle)
 +    {
-+      flake.start = {any(random) * SNOW_BOX.x, any(random) * SNOW_BOX.y, any(random) * SNOW_BOX.z};
++    case Particle::Petal:
++      flake.size = 0.07f + 0.03f * any(random);
++      flake.speed = 0.45f + 0.35f * any(random);
++      flake.color = PETALS[i % PETALS.size()];
++      break;
++    case Particle::Leaf:
++      flake.size = 0.1f + 0.05f * any(random);
++      flake.speed = 0.6f + 0.4f * any(random);
++      flake.color = LEAVES[i % LEAVES.size()];
++      break;
++    case Particle::Butterfly:
++      flake.size = 0.2f + 0.06f * any(random);
++      flake.speed = 0.5f + 0.5f * any(random);
++      flake.color = WINGS[i % WINGS.size()];
++      break;
++    default:
 +      flake.size = 0.035f + 0.045f * any(random);
 +      flake.speed = 1.1f + 0.8f * any(random);
-+      flake.phase = any(random) * 2 * PI;
++      flake.color = SNOW;
++      break;
 +    }
-+    return result;
-+  }();
-+  return flakes;
++  }
++  return result;
 +}
 +
-+std::array<Vec, FLAKE_CORNERS> GetFlakeCorners(const Flake& flake, const Vec& center, float seconds)
++const std::vector<Flake>& GetFlakes(Particle particle)
++{
++  static const std::array<std::vector<Flake>, 4> all{
++      MakeFlakes(Particle::Snow), MakeFlakes(Particle::Petal), MakeFlakes(Particle::Butterfly),
++      MakeFlakes(Particle::Leaf)};
++  return all[static_cast<size_t>(particle)];
++}
++
++// Which corners make each of the eight triangles. Clockwise is the front. Flat ones have a back as
++// well, since backs aren't drawn.
++const std::array<std::array<int, 3>, 8>& GetParticleSides(Particle particle)
++{
++  static constexpr std::array<std::array<int, 3>, 8> SNOWFLAKE{
++      {{0, 2, 3}, {0, 3, 4}, {0, 4, 5}, {0, 5, 2}, {1, 3, 2}, {1, 4, 3}, {1, 5, 4}, {1, 2, 5}}};
++  static constexpr std::array<std::array<int, 3>, 8> FLAT{
++      {{0, 1, 2}, {0, 2, 3}, {0, 3, 4}, {0, 4, 5}, {0, 2, 1}, {0, 3, 2}, {0, 4, 3}, {0, 5, 4}}};
++  static constexpr std::array<std::array<int, 3>, 8> WINGS{
++      {{0, 2, 3}, {0, 3, 1}, {0, 1, 5}, {0, 5, 4}, {0, 3, 2}, {0, 1, 3}, {0, 5, 1}, {0, 4, 5}}};
++  switch (particle)
++  {
++  case Particle::Snow:
++    return SNOWFLAKE;
++  case Particle::Butterfly:
++    return WINGS;
++  default:
++    return FLAT;
++  }
++}
++
++std::array<Vec, FLAKE_CORNERS> GetFlakeCorners(Particle particle, const Flake& flake, const Vec& center,
++                                               float seconds)
 +{
 +  const auto wrap = [](float value, float low, float size) {
 +    return low + value - low - size * std::floor((value - low) / size);
 +  };
++  const float s = flake.size;
++  if (particle == Particle::Butterfly)
++  {
++    // Flutters about a little above the grass, flapping its wings.
++    const float t = seconds * flake.speed;
++    const Vec p{wrap(flake.start.x + 2.5f * std::sin(t * 0.4f + flake.phase), center.x - SNOW_BOX.x / 2,
++                     SNOW_BOX.x),
++                0.1f + flake.start.y / SNOW_BOX.y * 2.2f + 0.3f * std::sin(t * 1.3f + flake.phase),
++                wrap(flake.start.z + 2.5f * std::cos(t * 0.33f + flake.phase), center.z - SNOW_BOX.z / 2,
++                     SNOW_BOX.z)};
++    const float heading = flake.phase + 0.4f * t;
++    const Vec forward{std::cos(heading), 0, std::sin(heading)};
++    const Vec side{-std::sin(heading), 0, std::cos(heading)};
++    const Vec lift{0, s * 0.7f * std::sin(seconds * 12 + flake.phase * 5), 0};
++    return {{p + forward * (s * 0.55f), p - forward * (s * 0.55f), p + side * s + forward * (s * 0.35f) + lift,
++             p + side * (s * 0.8f) - forward * (s * 0.6f) + lift * 0.8f,
++             p - side * s + forward * (s * 0.35f) + lift, p - side * (s * 0.8f) - forward * (s * 0.6f) + lift * 0.8f}};
++  }
++
++  const bool is_snow = particle == Particle::Snow;
++  const float sway = is_snow ? 0.35f : 0.9f;
 +  const Vec p{
-+      wrap(flake.start.x + 0.35f * seconds + 0.35f * std::sin(seconds * 1.3f + flake.phase),
++      wrap(flake.start.x + 0.35f * seconds + sway * std::sin(seconds * 1.3f + flake.phase),
 +           center.x - SNOW_BOX.x / 2, SNOW_BOX.x),
 +      wrap(flake.start.y - flake.speed * seconds, SNOW_GROUND, SNOW_BOX.y),
 +      wrap(flake.start.z + 0.3f * std::sin(seconds + flake.phase * 2), center.z - SNOW_BOX.z / 2,
 +           SNOW_BOX.z)};
-+  const float s = flake.size;
-+  return {{p + Vec{0, s, 0}, p + Vec{0, -s, 0}, p + Vec{s, 0, 0}, p + Vec{0, 0, s}, p + Vec{-s, 0, 0},
-+           p + Vec{0, 0, -s}}};
++  if (is_snow)
++  {
++    return {{p + Vec{0, s, 0}, p + Vec{0, -s, 0}, p + Vec{s, 0, 0}, p + Vec{0, 0, s}, p + Vec{-s, 0, 0},
++             p + Vec{0, 0, -s}}};
++  }
++
++  // Petals and leaves turn over as they drift down.
++  const float spin = seconds * (1.2f + flake.speed) + flake.phase;
++  const Vec u = Normalize({std::cos(spin), 0.6f * std::sin(spin * 0.7f + flake.phase), std::sin(spin)});
++  const Vec v = Normalize(Cross(u, {std::sin(flake.phase), std::cos(spin * 0.5f), 0.3f}));
++  if (particle == Particle::Leaf)
++  {
++    return {{p + u * (s * 1.3f), p + u * (s * 0.4f) + v * (s * 0.7f), p - u * (s * 0.6f) + v * (s * 0.5f),
++             p - u * s, p - u * (s * 0.6f) - v * (s * 0.5f), p + u * (s * 0.4f) - v * (s * 0.7f)}};
++  }
++  std::array<Vec, FLAKE_CORNERS> corners;
++  for (int i = 0; i < FLAKE_CORNERS; ++i)
++  {
++    const float angle = 2 * PI * i / FLAKE_CORNERS;
++    corners[i] = p + (u * std::cos(angle) + v * (0.7f * std::sin(angle))) * s;
++  }
++  return corners;
 +}
 +
 +// --------------------------------------------------------------------------- Scenery files
@@ -18013,6 +18974,8 @@ index 0000000..c655b46
 +{
 +  bool keeps_original = true;
 +  bool has_flakes = false;
++  // Which theme's snow, petals, leaves or butterflies, if it has them.
++  Theme theme = Theme::Holiday;
 +  // Changes the colours that the model already had.
 +  std::function<Color(const Color&)> recolor;
 +};
@@ -18138,7 +19101,7 @@ index 0000000..c655b46
 +    for (size_t i = 0; i < 3; ++i)
 +    {
 +      list.Put16(points.Add(triangle.points[i]));
-+      list.Put16(normals.Add(triangle.normal));
++      list.Put16(normals.Add(triangle.normals[i]));
 +      list.Put16(has_colors ? colors.Add(ToRGB565(triangle.colors[i])) :
 +                              coordinates.Add(triangle.colors[i]));
 +    }
@@ -18147,35 +19110,29 @@ index 0000000..c655b46
 +  size_t triangle_count = shape.GetTriangles().size();
 +  if (options.has_flakes)
 +  {
-+    // Clockwise is the front.
-+    constexpr std::array<std::array<int, 3>, 8> SIDES{{{0, 2, 3},
-+                                                       {0, 3, 4},
-+                                                       {0, 4, 5},
-+                                                       {0, 5, 2},
-+                                                       {1, 3, 2},
-+                                                       {1, 4, 3},
-+                                                       {1, 5, 4},
-+                                                       {1, 2, 5}}};
++    const Particle particle = GetParticle(options.theme);
++    const auto& sides = GetParticleSides(particle);
++    const std::vector<Flake>& flakes = GetFlakes(particle);
 +    points.AddAlways(FLAKES_MARK);
 +    const u16 up = normals.Add({0, 1, 0});
-+    const u16 white = colors.Add(0xFFFF);
-+    begin_triangles(FLAKES * SIDES.size());
-+    for (const Flake& flake : GetFlakes())
++    begin_triangles(flakes.size() * sides.size());
++    for (const Flake& flake : flakes)
 +    {
++      const u16 color = colors.Add(ToRGB565(flake.color));
 +      const u32 first = static_cast<u32>(points.Get().size());
-+      for (const Vec& corner : GetFlakeCorners(flake, SNOW_CENTER, 0))
++      for (const Vec& corner : GetFlakeCorners(particle, flake, SNOW_CENTER, 0))
 +        points.AddAlways(corner);
-+      for (const auto& side : SIDES)
++      for (const auto& side : sides)
 +      {
 +        for (const int corner : side)
 +        {
 +          list.Put16(first + corner);
 +          list.Put16(up);
-+          list.Put16(white);
++          list.Put16(color);
 +        }
 +      }
 +    }
-+    triangle_count += FLAKES * SIDES.size();
++    triangle_count += flakes.size() * sides.size();
 +  }
 +  list.data.resize((list.data.size() + 31) / 32 * 32);
 +  if (points.Get().size() > 0xFFFF)
@@ -18365,29 +19322,202 @@ index 0000000..c655b46
 +  return Mix({200, 222, 234}, {150, 164, 192}, x);
 +}
 +
-+bool DecorateRanch(Scenery* file)
++bool IsGreen(const Color& color)
 +{
-+  constexpr std::array<std::pair<const char*, Recolor>, 13> TEXTURES{
-+      {{"jimen_sou_l", CoverGrass},
-+       {"jimen_soil", CoverSoil},
-+       {"jimen_sou2", CoverSoil},
-+       {"jimen_sou_steps", CoverPath},
-+       {"stage_gake_4", CoverCliff},
-+       {"stage_gale_l", CoverCliff},
-+       {"beach", CoverBeach},
-+       {"roof", CoverRoof},
-+       {"yama_3c", CoverHill},
-+       {"yama_4c", CoverNearHill},
-+       {"yama_red_a", CoverMountain},
-+       {"yama_red_b", CoverMountain},
-+       {"yama_tsunagi", CoverRidge}}};
++  return color.y > color.x * 1.15f && color.y >= color.z;
++}
++
++bool IsGreenCliff(const Color& color)
++{
++  return IsGreen(color) || (color.y > color.x && color.z > color.x * 1.2f);
++}
++
++// Spring: fresh light green, soft hills, blossom-pink tops on the far mountains.
++Color SpringGrass(const Color& color, float, float)
++{
++  return Mix({110, 178, 76}, {184, 220, 122}, (GetBrightness(color) - 70) / 45);
++}
++Color SpringSoil(const Color& color, float, float)
++{
++  if (IsGreen(color))
++    return Mix({110, 178, 76}, {184, 220, 122}, GetBrightness(color) / 110);
++  return Mix({104, 78, 52}, {150, 116, 80}, (GetBrightness(color) - 60) / 55);
++}
++Color SpringCliff(const Color& color, float x, float y)
++{
++  return IsGreenCliff(color) ? SpringGrass(color, x, y) : Mix(color, {120, 92, 64}, 0.15f);
++}
++Color SpringPath(const Color& color, float, float)
++{
++  return Mix({150, 112, 74}, {196, 156, 110}, (GetBrightness(color) - 70) / 30);
++}
++Color SpringBeach(const Color& color, float, float)
++{
++  if (color.z > color.y * 1.15f || color.x > 200)
++    return color;
++  return Mix({80, 170, 90}, {170, 222, 120}, GetBrightness(color) / 170);
++}
++Color SpringHill(const Color&, float, float y)
++{
++  return Mix({206, 240, 170}, {110, 196, 130}, (y - 0.25f) / 0.6f);
++}
++Color SpringNearHill(const Color&, float, float y)
++{
++  return Mix({220, 246, 176}, {130, 206, 126}, (y - 0.25f) / 0.6f);
++}
++Color SpringMountain(const Color&, float x, float y)
++{
++  return Mix(Mix({246, 206, 226}, {226, 170, 204}, x), Mix({150, 140, 190}, {120, 112, 166}, y),
++             (y - 0.3f) / 0.4f);
++}
++Color SpringRidge(const Color&, float x, float)
++{
++  return Mix({206, 240, 170}, {214, 180, 214}, x);
++}
++
++// Summer: deep green and warm.
++Color SummerGrass(const Color& color, float, float)
++{
++  return Mix({34, 124, 34}, {96, 176, 40}, (GetBrightness(color) - 70) / 45);
++}
++Color SummerSoil(const Color& color, float, float)
++{
++  if (IsGreen(color))
++    return Mix({34, 124, 34}, {96, 176, 40}, GetBrightness(color) / 110);
++  return Mix({150, 118, 66}, {206, 170, 104}, (GetBrightness(color) - 60) / 55);
++}
++Color SummerCliff(const Color& color, float x, float y)
++{
++  return IsGreenCliff(color) ? SummerGrass(color, x, y) : Mix(color, {176, 136, 80}, 0.3f);
++}
++Color SummerPath(const Color& color, float, float)
++{
++  return Mix({176, 140, 86}, {222, 190, 128}, (GetBrightness(color) - 70) / 30);
++}
++Color SummerBeach(const Color& color, float, float)
++{
++  if (color.z > color.y * 1.15f)
++    return Mix(color, {60, 190, 255}, 0.4f);
++  if (color.x > 200)
++    return {255, 236, 170};
++  return Mix({60, 160, 50}, {150, 210, 70}, GetBrightness(color) / 170);
++}
++Color SummerHill(const Color&, float, float y)
++{
++  return Mix({84, 176, 44}, {14, 100, 50}, (y - 0.2f) / 0.6f);
++}
++Color SummerNearHill(const Color&, float, float y)
++{
++  return Mix({116, 196, 50}, {24, 124, 50}, (y - 0.2f) / 0.6f);
++}
++Color SummerMountain(const Color&, float, float y)
++{
++  return Mix({176, 120, 72}, {120, 72, 44}, y);
++}
++Color SummerRidge(const Color&, float x, float)
++{
++  return Mix({84, 176, 44}, {170, 112, 64}, x);
++}
++
++// Autumn: gold grass, orange and red hills.
++Color AutumnGrass(const Color& color, float, float)
++{
++  return Mix({140, 128, 52}, {206, 178, 84}, (GetBrightness(color) - 70) / 45);
++}
++Color AutumnSoil(const Color& color, float, float)
++{
++  if (IsGreen(color))
++    return Mix({140, 128, 52}, {206, 178, 84}, GetBrightness(color) / 110);
++  return Mix({96, 64, 40}, {140, 98, 60}, (GetBrightness(color) - 60) / 55);
++}
++Color AutumnCliff(const Color& color, float x, float y)
++{
++  return IsGreenCliff(color) ? AutumnGrass(color, x, y) : Mix(color, {110, 70, 44}, 0.2f);
++}
++Color AutumnPath(const Color& color, float, float)
++{
++  return Mix({122, 84, 52}, {170, 124, 80}, (GetBrightness(color) - 70) / 30);
++}
++Color AutumnBeach(const Color& color, float, float)
++{
++  if (color.z > color.y * 1.15f)
++    return Mix(color, {70, 120, 170}, 0.35f);
++  if (color.x > 200)
++    return color;
++  return Mix({150, 100, 40}, {220, 170, 70}, GetBrightness(color) / 170);
++}
++Color AutumnHill(const Color&, float, float y)
++{
++  return Mix({236, 150, 52}, {160, 72, 40}, (y - 0.25f) / 0.6f);
++}
++Color AutumnNearHill(const Color&, float, float y)
++{
++  return Mix({240, 186, 64}, {180, 96, 40}, (y - 0.25f) / 0.6f);
++}
++Color AutumnMountain(const Color&, float x, float y)
++{
++  return Mix(Mix({200, 66, 44}, {170, 50, 40}, x), Mix({112, 58, 52}, {84, 44, 44}, y),
++             (y - 0.3f) / 0.45f);
++}
++Color AutumnRidge(const Color&, float x, float)
++{
++  return Mix({236, 150, 52}, {170, 56, 42}, x);
++}
++
++struct GroundColors
++{
++  Recolor grass, soil, path, cliff, beach, roof, hill, near_hill, mountain, ridge;
++  // How far the corner colours of the ground move toward a colour: they darken the textures.
++  float corner_amount;
++  Color corner;
++  float roof_corner_amount;
++};
++
++GroundColors GetGroundColors(Theme theme)
++{
++  switch (theme)
++  {
++  case Theme::Spring:
++    return {SpringGrass, SpringSoil, SpringPath, SpringCliff, SpringBeach, nullptr, SpringHill,
++            SpringNearHill, SpringMountain, SpringRidge, 0.5f, {255, 255, 240}, 0};
++  case Theme::Summer:
++    return {SummerGrass, SummerSoil, SummerPath, SummerCliff, SummerBeach, nullptr, SummerHill,
++            SummerNearHill, SummerMountain, SummerRidge, 0.55f, {255, 246, 200}, 0};
++  case Theme::Autumn:
++    return {AutumnGrass, AutumnSoil, AutumnPath, AutumnCliff, AutumnBeach, nullptr, AutumnHill,
++            AutumnNearHill, AutumnMountain, AutumnRidge, 0.25f, {255, 236, 200}, 0};
++  default:
++    return {CoverGrass, CoverSoil, CoverPath, CoverCliff, CoverBeach, CoverRoof, CoverHill,
++            CoverNearHill, CoverMountain, CoverRidge, 0.8f, SNOW, 0.55f};
++  }
++}
++
++bool DecorateRanch(Scenery* file, Theme theme)
++{
++  const GroundColors ground = GetGroundColors(theme);
++  const std::array<std::pair<const char*, Recolor>, 13> TEXTURES{
++      {{"jimen_sou_l", ground.grass},
++       {"jimen_soil", ground.soil},
++       {"jimen_sou2", ground.soil},
++       {"jimen_sou_steps", ground.path},
++       {"stage_gake_4", ground.cliff},
++       {"stage_gale_l", ground.cliff},
++       {"beach", ground.beach},
++       {"roof", ground.roof},
++       {"yama_3c", ground.hill},
++       {"yama_4c", ground.near_hill},
++       {"yama_red_a", ground.mountain},
++       {"yama_red_b", ground.mountain},
++       {"yama_tsunagi", ground.ridge}}};
 +  for (const auto& [name, recolor] : TEXTURES)
 +  {
-+    if (!RecolorTexture(file, name, recolor))
++    // The barn's roof keeps its colour except under snow.
++    if (recolor && !RecolorTexture(file, name, recolor))
 +      return false;
 +  }
 +
-+  // The colours at the corners shade the textures. Snow is brighter than grass.
++  // The colours at the corners shade the textures. Snow is brighter than grass, and so is fresh
++  // spring grass.
 +  constexpr std::string_view MODEL = "stage_tile_hilly";
 +  const auto model = file->Find("3DModels", MODEL);
 +  if (!model)
@@ -18395,14 +19525,18 @@ index 0000000..c655b46
 +  constexpr size_t COLORS_FIELD = 0x20;
 +  for (const auto& [name, at] : file->List(*model + file->Read32(*model + COLORS_FIELD)))
 +  {
-+    const float amount = name.starts_with("OKA") ? 0.8f : name.ends_with("yane") ? 0.55f : 0;
++    const bool is_ground = name.starts_with("OKA");
++    const float amount = is_ground             ? ground.corner_amount :
++                         name.ends_with("yane") ? ground.roof_corner_amount :
++                                                  0;
 +    if (amount == 0 || file->Read32(at + 0x18) != 0)
 +      continue;
++    const Color toward = is_ground ? ground.corner : SNOW;
 +    const size_t data = file->Follow(at, 8);
 +    for (u32 i = 0; i < file->Read16(at + 0x1E); ++i)
 +    {
 +      const Color color = FromRGB565(file->Read16(data + i * 2));
-+      file->Write16(data + i * 2, ToRGB565(Mix(color, SNOW, amount)));
++      file->Write16(data + i * 2, ToRGB565(Mix(color, toward, amount)));
 +    }
 +  }
 +
@@ -18410,33 +19544,50 @@ index 0000000..c655b46
 +  // the ranch.
 +  constexpr size_t TRIM = 41;
 +  Shape shape;
-+  AddBarnDecorations(&shape);
-+  AddTree(&shape, {9.1f, -0.95f, -82.2f});
-+  AddSnowman(&shape, {-8.6f, -1.0f, -81.9f});
-+  return AddToModel(file, MODEL, TRIM, shape, {.has_flakes = true});
++  switch (theme)
++  {
++  case Theme::Spring:
++    AddSpringDecorations(&shape);
++    break;
++  case Theme::Summer:
++    AddSummerDecorations(&shape);
++    break;
++  case Theme::Autumn:
++    AddAutumnDecorations(&shape);
++    break;
++  default:
++    AddBarnDecorations(&shape);
++    AddTree(&shape, {9.1f, -0.95f, -82.2f});
++    AddSnowman(&shape, {-8.6f, -1.0f, -81.9f});
++    break;
++  }
++  return AddToModel(file, MODEL, TRIM, shape, {.has_flakes = true, .theme = theme});
 +}
 +
-+bool DecorateFence(Scenery* file, std::string_view model)
++bool DecorateFence(Scenery* file, std::string_view model, Theme theme)
 +{
++  if (theme != Theme::Holiday)
++    return AddToModel(file, model, 0, MakeSeasonFence(theme), {});
 +  // White in the original, and wood here, because white wouldn't stand out from the snow.
 +  return AddToModel(file, model, 0, MakeFenceDecorations(), {.recolor = [](const Color& color) {
 +                      return GetBrightness(color) > 250 ? Color{168, 116, 66} : Color{112, 74, 42};
 +                    }});
 +}
 +
-+bool DecorateStakes(Scenery* file)
++bool DecorateStakes(Scenery* file, Theme theme)
 +{
++  const std::array<Color, 6> colors = theme == Theme::Holiday ? PINE_COLORS : GetStakeColors(theme);
 +  constexpr u32 SIZE = 32;
 +  const auto palette = file->Find("Palettes", "fence_wood");
 +  const auto texture = file->Find("Textures", "fence_wood");
 +  if (!palette || !texture || file->Read32(*palette + 0x18) != 1 ||
-+      file->Read16(*palette + 0x1C) < PINE_COLORS.size() || file->Read16(*texture + 0x1C) != SIZE ||
++      file->Read16(*palette + 0x1C) < colors.size() || file->Read16(*texture + 0x1C) != SIZE ||
 +      file->Read16(*texture + 0x1E) != SIZE || file->Read32(*texture + 0x20) != 9)
 +  {
 +    return false;
 +  }
-+  for (size_t i = 0; i < PINE_COLORS.size(); ++i)
-+    file->Write16(file->Follow(*palette, 0x10) + i * 2, ToRGB565(PINE_COLORS[i]));
++  for (size_t i = 0; i < colors.size(); ++i)
++    file->Write16(file->Follow(*palette, 0x10) + i * 2, ToRGB565(colors[i]));
 +
 +  // Four colours in the upper half and two in the lower half. Tiles are 8 wide and 4 high.
 +  size_t at = file->Follow(*texture, 0x10);
@@ -18448,7 +19599,9 @@ index 0000000..c655b46
 +                  static_cast<u8>(y < SIZE / 2 ? x / 8 : 4 + x / 16));
 +    }
 +  }
-+  return AddToModel(file, "stage_fence_kui", 0, MakePines(), {.keeps_original = false});
++  return AddToModel(file, "stage_fence_kui", 0,
++                    theme == Theme::Holiday ? MakePines() : MakeSeasonStakes(theme),
++                    {.keeps_original = false});
 +}
 +
 +// ------------------------------------------------------------------------------- The archive
@@ -18529,46 +19682,79 @@ index 0000000..c655b46
 +u32 s_flakes_address = 0;  // Of the mark in front of them
 +u32 s_fields = 0;
 +std::atomic<bool> s_is_decorated{false};
++std::atomic<int> s_theme{0};
 +}  // namespace
 +
-+bool IsOn()
++Theme GetTheme()
 +{
 +  switch (static_cast<Mode>(Config::Get(MAIN_RANCH_HOLIDAY)))
 +  {
-+  case Mode::Always:
-+    return true;
++  case Mode::Holiday:
++    return Theme::Holiday;
++  case Mode::Spring:
++    return Theme::Spring;
++  case Mode::Summer:
++    return Theme::Summer;
++  case Mode::Autumn:
++    return Theme::Autumn;
 +  case Mode::Auto:
 +  {
 +    const std::time_t now = std::time(nullptr);
 +    const std::tm* const local = std::localtime(&now);
-+    return local && local->tm_mon == 11;
++    if (!local)
++      return Theme::None;
++    const int month = local->tm_mon;  // 0 is January
++    if (month == 11)
++      return Theme::Holiday;
++    if (month >= 2 && month <= 4)
++      return Theme::Spring;
++    if (month >= 5 && month <= 7)
++      return Theme::Summer;
++    if (month >= 8 && month <= 10)
++      return Theme::Autumn;
++    return Theme::None;
 +  }
 +  default:
-+    return false;
++    return Theme::None;
 +  }
++}
++
++bool IsOn()
++{
++  return GetTheme() != Theme::None;
 +}
 +
 +void SetUndecorated()
 +{
 +  s_is_decorated = false;
++  s_theme = static_cast<int>(Theme::None);
 +}
 +
 +bool Decorate(std::vector<u8>* content)
 +{
++  const Theme theme = GetTheme();
++  if (theme == Theme::None)
++    return false;
 +  Scenery archive(*content);
-+  const auto fence = [](const char* name) {
-+    return [name](Scenery* file) { return DecorateFence(file, name); };
++  const auto fence = [theme](const char* name) {
++    return [name, theme](Scenery* file) { return DecorateFence(file, name, theme); };
 +  };
-+  if (!DecorateFile(&archive, "stage_tile_hilly", DecorateRanch) ||
-+      !DecorateFile(&archive, "stage_fence", fence("stage_fence")) ||
-+      !DecorateFile(&archive, "stage_fence_transparency", fence("stage_fence_transparency")) ||
-+      !DecorateFile(&archive, "stage_fence_kui", DecorateStakes))
++  // Summer leaves the fence as it is.
++  const bool has_fence = theme != Theme::Summer;
++  if (!DecorateFile(&archive, "stage_tile_hilly",
++                    [theme](Scenery* file) { return DecorateRanch(file, theme); }) ||
++      (has_fence && !DecorateFile(&archive, "stage_fence", fence("stage_fence"))) ||
++      (has_fence &&
++       !DecorateFile(&archive, "stage_fence_transparency", fence("stage_fence_transparency"))) ||
++      !DecorateFile(&archive, "stage_fence_kui",
++                    [theme](Scenery* file) { return DecorateStakes(file, theme); }))
 +  {
 +    ERROR_LOG_FMT(BOOT, "The ranch could not be decorated");
 +    return false;
 +  }
 +  *content = std::move(archive.GetData());
 +  content->resize((content->size() + 31) / 32 * 32);
++  s_theme = static_cast<int>(theme);
 +  s_is_decorated = true;
 +  return true;
 +}
@@ -18576,6 +19762,11 @@ index 0000000..c655b46
 +bool IsDecorated()
 +{
 +  return s_is_decorated;
++}
++
++Theme GetDecoratedTheme()
++{
++  return s_is_decorated ? static_cast<Theme>(s_theme.load()) : Theme::None;
 +}
 +
 +std::vector<GroundTriangle> ReadGround(std::span<const u8> content)
@@ -18715,8 +19906,10 @@ index 0000000..c655b46
 +  u8* const mem2 = memory.GetEXRAM();
 +  const u32 mem1_size = memory.GetRamSizeReal();
 +  const u32 total = mem1_size + (mem2 ? memory.GetExRamSizeReal() : 0);
++  const Particle particle = GetParticle(static_cast<Theme>(s_theme.load()));
++  const std::vector<Flake>& flakes = GetFlakes(particle);
 +  constexpr u32 CORNER_SIZE = 12;
-+  constexpr u32 SIZE = CORNER_SIZE * (1 + FLAKES * FLAKE_CORNERS);
++  const u32 SIZE = CORNER_SIZE * (1 + static_cast<u32>(flakes.size()) * FLAKE_CORNERS);
 +  const auto get = [&](u32 offset) {
 +    return offset < mem1_size ? mem1 + offset : mem2 + (offset - mem1_size);
 +  };
@@ -18748,7 +19941,7 @@ index 0000000..c655b46
 +      return;
 +  }
 +
-+  // The snow follows whoever is walking, or else whatever the camera looks at.
++  // They follow whoever is walking, or else whatever the camera looks at.
 +  Vec center = SNOW_CENTER;
 +  if (const auto eye = RanchWalk::GetPosition())
 +    center = {(*eye)[0], (*eye)[1], (*eye)[2]};
@@ -18757,9 +19950,9 @@ index 0000000..c655b46
 +
 +  const float seconds = s_fields / 60.0f;
 +  u8* data = get(s_flakes_address) + CORNER_SIZE;
-+  for (const Flake& flake : GetFlakes())
++  for (const Flake& flake : flakes)
 +  {
-+    for (const Vec& corner : GetFlakeCorners(flake, center, seconds))
++    for (const Vec& corner : GetFlakeCorners(particle, flake, center, seconds))
 +    {
 +      for (const float part : {corner.x, corner.y, corner.z})
 +      {
@@ -18773,10 +19966,10 @@ index 0000000..c655b46
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchHoliday.h b/Source/Core/Core/Cheats/RanchHoliday.h
 new file mode 100644
-index 0000000..0f7fd26
+index 0000000..03a76cb
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchHoliday.h
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,76 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -18795,19 +19988,38 @@ index 0000000..0f7fd26
 +class CPUThreadGuard;
 +}
 +
-+// A snowy, decorated ranch for My Pokemon Ranch. Nothing of it is stored: when the game starts, the
-+// player's own copy of the scenery is recoloured and the decorations are added to it. The save and
-+// the installed game stay as they are.
++// Themes for the ranch in My Pokemon Ranch: the snowy holiday one, spring, summer and autumn.
++// Nothing of it is stored: when the game starts, the player's own copy of the scenery is recoloured
++// and the decorations are added to it. The save and the installed game stay as they are.
 +namespace RanchHoliday
 +{
++// The setting's values. 0, 1 and 2 kept the meaning they had when the holiday was the only theme.
 +enum class Mode
 +{
 +  Off,
-+  Auto,  // In December
-+  Always,
++  Auto,     // By the device's date: see GetTheme
++  Holiday,  // Always the holiday
++  Spring,
++  Summer,
++  Autumn,
++};
++
++// What the ranch looks like. The map on the second screen gets these numbers.
++enum class Theme
++{
++  None,
++  Holiday,
++  Spring,
++  Summer,
++  Autumn,
 +};
 +
 +extern const Config::Info<int> MAIN_RANCH_HOLIDAY;
++
++// The theme the game would get if it started now. Auto gives spring from March to May, summer from
++// June to August, autumn from September to November, the holiday in December and the plain ranch
++// in January and February.
++Theme GetTheme();
 +
 +// Whether the game should be decorated if it started now.
 +bool IsOn();
@@ -18821,15 +20033,17 @@ index 0000000..0f7fd26
 +
 +// Whether the running game is decorated.
 +bool IsDecorated();
++// Which theme the running game has, or None.
++Theme GetDecoratedTheme();
 +
 +// The ranch's ground, as triangles of three points, read from the content that holds the scenery.
 +// Only parts that are low and face upwards are included, so hills count but walls and trees don't.
 +using GroundTriangle = std::array<std::array<float, 3>, 3>;
 +std::vector<GroundTriangle> ReadGround(std::span<const u8> content);
 +
-+// Keeps the snow falling. Called for every field.
++// Keeps the snow, petals, leaves or butterflies moving. Called for every field.
 +void Update(const Core::CPUThreadGuard& guard, std::string_view game_id);
-+// Forgets where the snow is. Happens while the game starts as well as when it ends.
++// Forgets where they are. Happens while the game starts as well as when it ends.
 +void Reset();
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp

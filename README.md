@@ -132,14 +132,27 @@ saved. Walking needs the US version, like the panel.
 
 ### Settings
 
-**Settings** on the home screen has the few that matter for the ranch: resolution, smooth edges, FPS, the bottom screen, Gen 5, holidays,
-skipping the home screen and Dual Core. All of Dolphin's own settings are behind **Advanced**.
+**Settings** on the home screen has the few that matter for the ranch: resolution, smooth edges, FPS, the bottom screen, Gen 5, the
+ranch theme, skipping the home screen and Dual Core. All of Dolphin's own settings are behind **Advanced**.
 
-### Holidays
+### Ranch themes
 
-In December the ranch gets snow, lights, wreaths, pine trees, a decorated tree and a snowman, and so does the map. **Settings**,
-**Holidays** turns that off or leaves it on all year. The decorations are added to a copy of the player's own scenery each time
-the game starts, in `RanchHoliday.cpp`. The save and the original game stay as they are.
+**Settings**, **Ranch theme** dresses the ranch for a season, and the map on the second screen follows it:
+
+| Theme | The ranch |
+| --- | --- |
+| Holiday | Snow, lights, wreaths, pine trees, a decorated tree and a snowman |
+| Spring | Fresh green grass, blossom along the roof, flower boxes, a cherry tree, a picnic, flowers, falling petals |
+| Summer | Deep green grass, flags along the roof, a beach umbrella and deck chair, sunflowers, butterflies |
+| Fall | Gold grass, orange and red hills, a leaf wreath, a maple tree, hay bales, pumpkins, falling leaves |
+
+**Auto** follows the device's date: spring from March to May, summer from June to August, fall from September to November, the
+holiday in December, and the plain ranch in January and February. **Off** keeps the plain ranch all year. The choice takes effect
+the next time the game starts.
+
+The decorations are added to a copy of the player's own scenery each time the game starts, in `RanchHoliday.cpp`. The save and the
+original game stay as they are. The setting keeps its old name and values (`RanchHoliday`: 0 off, 1 auto, 2 holiday), with 3 spring,
+4 summer and 5 fall added.
 
 ### Transfer Pokémon
 

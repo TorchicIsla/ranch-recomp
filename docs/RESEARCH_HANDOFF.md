@@ -89,7 +89,7 @@ Repo rules the owner set: every commit and push uses the owner's identity (`Torc
 | New group events (26) | Doable, larger work | New C++ class per event plus table rows. Gen 5 models come from the owner's Rumble Blast and Rumble World dumps. |
 | Gen 5 Hayley trades (20) | Doable | Table rows plus PK4 files in exchange.arc. Past 24 rows and past 32 finished trades needs code changes and flags. The fixed-request choice is open. |
 | Victini and Meloetta milestones | Doable | Need a count in the spare bytes or a recomp file. Stopping deposit/withdraw farming needs a recomp file. |
-| Seasons and themes | Being done on the recomp side | The holiday theme already works (`RanchHoliday.cpp`). Seasons were left out of this research at the owner's request. |
+| Seasons and themes | Being done on the recomp side | Holiday, spring, summer and fall themes in `RanchHoliday.cpp`, picked in Settings, Ranch theme (spring, summer and fall from 20 Dec 2026, `seasonal-themes` branch). |
 | Event log, unlock notices | Doable | Event log needs one "seen" flag per event. Notices can use the existing level-up scene byte (+0x13). |
 
 ## 6. Wanted list link test (branch `wanted-ds-link-test`)
