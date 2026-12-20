@@ -1737,10 +1737,10 @@ index 0000000..bb90c69
 +});
 diff --git a/Source/Android/app/src/main/assets/transfer/ranch_core.js b/Source/Android/app/src/main/assets/transfer/ranch_core.js
 new file mode 100644
-index 0000000..61fc49b
+index 0000000..3d6c143
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/ranch_core.js
-@@ -0,0 +1,578 @@
+@@ -0,0 +1,645 @@
 +/* Gen 4 (Diamond/Pearl, Platinum, HeartGold/SoulSilver) and Gen 5 (Black/White, Black 2/White 2)
 + * <-> My Pokemon Ranch transfer logic.
 + *
@@ -2075,11 +2075,11 @@ index 0000000..61fc49b
 +  // Boxes: 18 of 30 PK4 records. Pokemon are already Gen 4 records, so nothing is converted.
 +  const G4 = {
 +    HGSS: { name: "HeartGold/SoulSilver", gSize: 0xF628, sStart: 0xF700, sSize: 0x12310, footer: 0x10,
-+            trainer: 0x64, box: b => b * 0x1000, boxNames: 0x12008 },
++            trainer: 0x64, box: b => b * 0x1000, boxNames: 0x12008, dex: 0x12B8, version: 7 },
 +    Pt: { name: "Platinum", gSize: 0xCF2C, sStart: 0xCF2C, sSize: 0x121E4, footer: 0x14,
-+          trainer: 0x68, box: b => 4 + b * 0xFF0, boxNames: 4 + 18 * 0xFF0 },
++          trainer: 0x68, box: b => 4 + b * 0xFF0, boxNames: 4 + 18 * 0xFF0, dex: 0x1328, version: 12 },
 +    DP: { name: "Diamond/Pearl", gSize: 0xC100, sStart: 0xC100, sSize: 0x121E0, footer: 0x14,
-+          trainer: 0x64, box: b => 4 + b * 0xFF0, boxNames: 4 + 18 * 0xFF0 },
++          trainer: 0x64, box: b => 4 + b * 0xFF0, boxNames: 4 + 18 * 0xFF0, dex: 0x12DC, version: 10 },
 +  };
 +  const PART = 0x40000;
 +  function g4Newer(d, at) {                                       // 0 = first partition, 1 = second
@@ -2159,6 +2159,7 @@ index 0000000..61fc49b
 +  // ------------------------------------------------------------------ Ranch save
 +  const SLOT = 0xA4;
 +  const TRAINER = 0x2C;
++  const TRAINER_HAS_MII = 0x24;                                   // read into the entry's flag 0x2 (0x800de3c8)
 +  const MAX_TRAINERS = 8;
 +  async function sha1(bytes) {
 +    const c = (typeof crypto !== "undefined" && crypto.subtle) ? crypto : require("crypto").webcrypto;
@@ -2211,6 +2212,7 @@ index 0000000..61fc49b
 +      const entry = new Uint8Array(TRAINER);
 +      entry.set(this.d.subarray(miis + 8, miis + 16), 0);        // which Mii, and from which console
 +      w16(entry, 0x0C, trainer.tid); w16(entry, 0x0E, trainer.sid);
++      entry[TRAINER_HAS_MII] = 1;
 +      const name = Uint8Array.from(trainer.nameRaw);
 +      if (gen === 5) g5FieldToG4(name, 0, 8);
 +      entry.set(name.subarray(0, 16), 0x10);
@@ -2221,6 +2223,19 @@ index 0000000..61fc49b
 +      for (let i = 3; i < 5; i++) wbe32(this.d, 0x18 + i * 8 + 4, be32(this.d, 0x18 + i * 8 + 4) + TRAINER);
 +      this.pkOff += TRAINER;
 +      this.start += TRAINER;
++    }
++    /** Marks a trainer as looked after by a Mii, as the Ranch does when a DS links. Without it,
++     *  Hayley adds no Wanted Pokemon for them. Returns false if the Ranch doesn't know them. */
++    markLinked(trainer) {
++      const at = be32(this.d, 0x18 + 2 * 8 + 4), count = be32(this.d, at + 4);
++      for (let i = 0; i < count; i++) {
++        const o = at + 8 + i * TRAINER;
++        if (u16(this.d, o + 0x0C) === trainer.tid && u16(this.d, o + 0x0E) === trainer.sid) {
++          this.d[o + TRAINER_HAS_MII] = 1;
++          return true;
++        }
++      }
++      return false;
 +    }
 +    append(dec, extra) {
 +      const end = be32(this.d, 0x3C);
@@ -2264,6 +2279,58 @@ index 0000000..61fc49b
 +    if (gen === 5) g5FieldToG4(nm, 0, 8);
 +    e.set(nm.subarray(0, 16), 8);
 +    return e;
++  }
++
++  // ------------------------------------------------------------------ Wanted Pokemon
++  // A DS link hands the Ranch two records: the trainer (32 bytes) and the Pokedex (316 bytes, the
++  // Gen 4 save's Pokedex block). Hayley picks Wanted Pokemon from them. The app's game reads them
++  // from Ranch/ds_link.bin the next time the DS page opens (RanchWantedLink.cpp).
++  const DEX_MAGIC = [0xFE, 0xCA, 0xEF, 0xBE];
++  const LINK_TRAINER = 32, LINK_POKEDEX = 316;
++  const hasDexMagic = (d, o) => DEX_MAGIC.every((v, i) => d[o + i] === v);
++  /** The two records for `ds`, as one 348-byte array, or null if its Pokedex isn't found. */
++  function wantedLink(ds) {
++    const out = new Uint8Array(LINK_TRAINER + LINK_POKEDEX);
++    const d = ds.d;
++    if (ds.gen === 4) {
++      const t = ds.g0 + ds.L.trainer, x = ds.g0 + ds.L.dex;
++      if (!hasDexMagic(d, x)) return null;
++      // Name, IDs, money, gender, language and badges, then the game and the progress flags.
++      out.set(d.subarray(t, t + 28), 0);
++      out[28] = ds.L.version;
++      out.set(d.subarray(x, x + LINK_POKEDEX), LINK_TRAINER);
++      return out;
++    }
++    // Gen 5: the name in Gen 4 letters, and the Pokedex's first 493 species in the Gen 4 layout.
++    const x = [0x21600, 0x21400].find(o => hasDexMagic(d, o));
++    if (x === undefined) return null;
++    const t = 0x19400;
++    const name = d.slice(t + 4, t + 0x14);
++    g5FieldToG4(name, 0, 8);
++    out.set(name, 0);
++    out.set(d.subarray(t + 0x14, t + 0x18), 16);               // trainer ID and secret ID
++    out[24] = d[t + 0x21];                                        // gender
++    out[25] = d[t + 0x1E];                                        // language
++    out[28] = 12;                                                 // a Gen 4 game, so no version-only Pokemon are left out
++    out[29] = 0x20;                                               // past the main story: every Pokemon can be Wanted
++    const dex = LINK_TRAINER;
++    out.set(DEX_MAGIC, dex);
++    const copyBits = (from, to) => {
++      for (let i = 0; i < 493; i++)
++        if (d[from + (i >> 3)] & (1 << (i & 7))) out[to + (i >> 3)] |= 1 << (i & 7);
++    };
++    copyBits(x + 8, dex + 4);                                     // caught
++    for (let r = 1; r <= 4; r++) copyBits(x + 8 + r * 0x54, dex + 68);  // seen, any gender or colour
++    copyBits(x + 8, dex + 68);
++    out[dex + 312] = 0xFF;                                        // must be set, or Hayley adds nothing (0x802e1ad8)
++    return out;
++  }
++  /** Gets the Ranch ready for Hayley's Wanted step with `ds`'s trainer. Returns the records to
++   *  hand to the game, or null if the Ranch doesn't know the trainer or the save has no Pokedex. */
++  function prepareLink(ds, ranch) {
++    const link = wantedLink(ds);
++    if (!link || !ranch.markLinked(ds.trainer)) return null;
++    return link;
 +  }
 +
 +  // ------------------------------------------------------------------ operations
@@ -2317,7 +2384,7 @@ index 0000000..61fc49b
 +  }
 +
 +  return { init, decrypt, encrypt, checksum, info, crc16, BWSave, Gen4Save, HGSSSave, openDSSave, RanchSave, ranchExtra, pk5ToRanch, ranchToPk5,
-+    deposit, withdraw, nameG4, nameG5, levelOf, isGen5Origin, _w16: w16, _u16: u16 };
++    deposit, withdraw, wantedLink, prepareLink, nameG4, nameG5, levelOf, isGen5Origin, _w16: w16, _u16: u16 };
 +});
 diff --git a/Source/Android/app/src/main/assets/transfer/settings.css b/Source/Android/app/src/main/assets/transfer/settings.css
 new file mode 100644
@@ -2730,10 +2797,10 @@ index 0000000..32cf1fd
 +}
 diff --git a/Source/Android/app/src/main/assets/transfer/transfer.js b/Source/Android/app/src/main/assets/transfer/transfer.js
 new file mode 100644
-index 0000000..0d01ca0
+index 0000000..72ec3f9
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/transfer.js
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,443 @@
 +"use strict";
 +
 +BWRanch.init(G4TABLE, SPECIES);
@@ -2995,11 +3062,14 @@ index 0000000..0d01ca0
 +    "Make sure this DS game is closed in your emulator, or it can overwrite the change. Your old saves are kept in RanchBackups."],
 +    [["Not yet"], ["Save", "save"]]);
 +  if (answer !== "save") return;
++  // Hayley adds Wanted Pokémon from this game's Pokédex the next time the DS page opens.
++  const link = BWRanch.prepareLink(game, ranch);
 +  const error = RanchApp.save(toText(await ranch.bytes()), toText(game.bytes()));
 +  if (error) {
 +    await ask([error], [["OK"]]);
 +    return;
 +  }
++  if (link) RanchApp.saveLink(toText(link));
 +  const count = movedCount;
 +  history = [];
 +  movedCount = 0;
@@ -5349,10 +5419,10 @@ index 0000000..30c9c2d
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt
 new file mode 100644
-index 0000000..b4e04b5
+index 0000000..e5c25da
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferActivity.kt
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,206 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -5530,6 +5600,16 @@ index 0000000..b4e04b5
 +            getString(R.string.transfer_not_writable)
 +        } catch (_: Exception) {
 +            getString(R.string.transfer_failed)
++        }
++
++        /** The DS trainer and Pokédex the game hands to Hayley's Wanted step. */
++        @JavascriptInterface
++        fun saveLink(link: String) {
++            try {
++                files.saveLink(Base64.decode(link, Base64.DEFAULT))
++            } catch (_: Exception) {
++                // Only the Wanted Pokémon are missed.
++            }
 +        }
 +
 +        @JavascriptInterface
@@ -5721,10 +5801,10 @@ index 0000000..09b9a3c
 +}
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferFiles.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferFiles.kt
 new file mode 100644
-index 0000000..2d87a2d
+index 0000000..aca1492
 --- /dev/null
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/ranch/TransferFiles.kt
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,128 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +package org.dolphinemu.dolphinemu.ranch
@@ -5805,6 +5885,10 @@ index 0000000..2d87a2d
 +        ranchBytes = newRanch
 +        gameBytes = newGame
 +    }
++
++    /** Read by the game the next time its DS page opens (RanchWantedLink.cpp). */
++    @Throws(IOException::class)
++    fun saveLink(bytes: ByteArray) = replace(File(userDirectory, "Ranch/ds_link.bin"), bytes)
 +
 +    private fun backUp(ranch: ByteArray, game: ByteArray) {
 +        val time = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
@@ -17169,7 +17253,7 @@ index f08f826..910f0e1 100644
    return BootNANDTitle(system, wad.GetTMD().GetTitleId());
  }
 diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
-index f30654c..972da23 100644
+index f30654c..3b97e68 100644
 --- a/Source/Core/Core/CMakeLists.txt
 +++ b/Source/Core/Core/CMakeLists.txt
 @@ -392,6 +392,8 @@ add_library(core
@@ -17190,7 +17274,7 @@ index f30654c..972da23 100644
    IOS/ES/TitleContents.cpp
    IOS/ES/TitleInformation.cpp
    IOS/ES/TitleManagement.cpp
-@@ -557,6 +561,12 @@ add_library(core
+@@ -557,6 +561,14 @@ add_library(core
    NetPlay/NetworkCaptureLogger.h
    Cheats/PatchEngine.cpp
    Cheats/PatchEngine.h
@@ -17200,10 +17284,12 @@ index f30654c..972da23 100644
 +  Cheats/RanchPanel.h
 +  Cheats/RanchWalk.cpp
 +  Cheats/RanchWalk.h
++  Cheats/RanchWantedLink.cpp
++  Cheats/RanchWantedLink.h
    PowerPC/BreakPoints.cpp
    PowerPC/BreakPoints.h
    PowerPC/CachedInterpreter/CachedInterpreter_Disassembler.cpp
-@@ -754,6 +764,10 @@ elseif(_M_ARM_64)
+@@ -754,6 +766,10 @@ elseif(_M_ARM_64)
    )
  endif()
  
@@ -17214,7 +17300,7 @@ index f30654c..972da23 100644
  target_link_libraries(core
  PUBLIC
    audiocommon
-@@ -935,3 +949,13 @@ if(USE_RETRO_ACHIEVEMENTS)
+@@ -935,3 +951,13 @@ if(USE_RETRO_ACHIEVEMENTS)
      target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
    endif()
  endif()
@@ -17229,20 +17315,21 @@ index f30654c..972da23 100644
 +  target_link_libraries(core PRIVATE recompcore_gxruntime_core)
 +endif()
 diff --git a/Source/Core/Core/Cheats/PatchEngine.cpp b/Source/Core/Core/Cheats/PatchEngine.cpp
-index 128301d..aa73aef 100644
+index 128301d..be02d5d 100644
 --- a/Source/Core/Core/Cheats/PatchEngine.cpp
 +++ b/Source/Core/Core/Cheats/PatchEngine.cpp
-@@ -26,6 +26,9 @@
+@@ -26,6 +26,10 @@
  #include "Core/Achievements/AchievementManager.h"
  #include "Core/Cheats/ActionReplay.h"
  #include "Core/Cheats/CheatCodes.h"
 +#include "Core/Cheats/RanchHoliday.h"
 +#include "Core/Cheats/RanchPanel.h"
 +#include "Core/Cheats/RanchWalk.h"
++#include "Core/Cheats/RanchWantedLink.h"
  #include "Core/Config/SessionSettings.h"
  #include "Core/Config/ConfigManager.h"
  #include "Core/Core.h"
-@@ -343,6 +346,9 @@ bool ApplyFramePatches(Core::System& system)
+@@ -343,6 +347,9 @@ bool ApplyFramePatches(Core::System& system)
      return false;
    }
  
@@ -17252,12 +17339,13 @@ index 128301d..aa73aef 100644
    ApplyPatches(guard, s_on_frame);
    ApplyMemoryPatches(guard, s_on_frame_memory);
  
-@@ -355,6 +361,9 @@ bool ApplyFramePatches(Core::System& system)
+@@ -355,6 +362,10 @@ bool ApplyFramePatches(Core::System& system)
  
  void Shutdown()
  {
 +  RanchPanel::Reset();
 +  RanchWalk::Reset();
++  RanchWantedLink::Reset();
 +  RanchHoliday::Reset();
    s_on_frame.clear();
    ActionReplay::ApplyCodes({}, "", 0);
@@ -18834,10 +18922,10 @@ index 0000000..0f7fd26
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchPanel.cpp b/Source/Core/Core/Cheats/RanchPanel.cpp
 new file mode 100644
-index 0000000..e0d8ba4
+index 0000000..fa60a9a
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchPanel.cpp
-@@ -0,0 +1,1976 @@
+@@ -0,0 +1,1979 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchPanel.h"
@@ -18861,6 +18949,7 @@ index 0000000..e0d8ba4
 +#include "Common/StringUtil.h"
 +#include "Common/Swap.h"
 +#include "Core/Cheats/RanchWalk.h"
++#include "Core/Cheats/RanchWantedLink.h"
 +#include "Core/Core.h"
 +#include "Core/HW/Memmap.h"
 +#include "Core/HW/Wiimote.h"
@@ -20581,7 +20670,8 @@ index 0000000..e0d8ba4
 +  // Long enough to be sure that the page has settled.
 +  constexpr int PROMPT_FIELDS = 20;
 +  s_ds_prompt_fields = is_prompt_ready ? s_ds_prompt_fields + 1 : 0;
-+  s_is_waiting_for_ds = s_ds_prompt_fields >= PROMPT_FIELDS && !s_is_leaving_ds;
++  s_is_waiting_for_ds =
++      s_ds_prompt_fields >= PROMPT_FIELDS && !s_is_leaving_ds && !RanchWantedLink::IsActive();
 +
 +  if (s_is_leaving_ds)
 +    UpdateLeavingDS(is_in_screen, is_page_open, is_prompt_ready);
@@ -20777,6 +20867,7 @@ index 0000000..e0d8ba4
 +  menu.SetHidden(is_hidden);
 +  SetCountHidden(reader, is_hidden);
 +  SetClockHidden(reader, RanchWalk::IsOn() && !RanchWalk::GetOptions().clock);
++  RanchWantedLink::Update(guard, menu.IsFound());
 +  UpdateDS(reader, menu);
 +  UpdatePress(menu);
 +
@@ -20974,6 +21065,369 @@ index 0000000..f357277
 +// Called once per field from the CPU thread.
 +void Update(const Core::CPUThreadGuard& guard, std::string_view game_id);
 +}  // namespace RanchPanel
+diff --git a/Source/Core/Core/Cheats/RanchWantedLink.cpp b/Source/Core/Core/Cheats/RanchWantedLink.cpp
+new file mode 100644
+index 0000000..28b46d8
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchWantedLink.cpp
+@@ -0,0 +1,328 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "Core/Cheats/RanchWantedLink.h"
++
++#include <algorithm>
++#include <array>
++#include <cstring>
++#include <span>
++#include <string>
++#include <vector>
++
++#include <fmt/format.h>
++
++#include "Common/CommonTypes.h"
++#include "Common/FileUtil.h"
++#include "Common/IOFile.h"
++#include "Common/Logging/Log.h"
++#include "Common/Swap.h"
++#include "Core/Core.h"
++#include "Core/HW/Memmap.h"
++#include "Core/PowerPC/JitInterface.h"
++#include "Core/PowerPC/PowerPC.h"
++#include "Core/System.h"
++
++// How it works (TECHNICAL_NOTES, "Wanted test results"):
++//
++// The DS link scene (0x802dd820) has one caller, CMain at 0x802d0818. When the scene returns
++// nonzero, CMain passes its three output slots to the Wanted step, 0x802e1254: r4 is the ranch's
++// own entry for the DS trainer, r5 the 32-byte trainer record and r6 the 316-byte Pokédex record,
++// each a {pointer, control block} pair. While this is armed, the scene's first words are replaced
++// with a short routine that points the three slots at the entry and the records, with a null
++// control block, and returns 1. The game's copy and release code (0x802f40d8, 0x801526f0) skip a
++// null control block. Recompiled callers check whether the callee's chunk is ready, and an
++// instruction cache invalidate makes the changed code run in the fallback core. The scene's code
++// is put back as soon as the routine has run.
++//
++// The Wanted step then needs: the trainer's entry (found here the way the scene finds it, by
++// 0x800de8e0's key), the entry's flag 0x2 (0x802e14f0; set when a trainer is given a Mii, and
++// by the app's transfer since this was added), and a nonzero byte at +312 of the Pokédex record
++// (0x802e1ad8). Its second half runs after Hayley's Pokédex scene, frames later, so the records
++// stay in memory until the game is closed.
++namespace RanchWantedLink
++{
++namespace
++{
++constexpr u32 MEM1 = 0x80000000;
++constexpr u32 DS_SCENE = 0x802dd820;
++constexpr u32 DS_SCENE_FIRST_WORD = 0x9421FBF0;  // stwu r1, -1040(r1)
++constexpr u32 TRAINER_LIST = 0x805D3A2C;          // +4 the list's own node, +8 its first node
++constexpr u32 NODE_NEXT = 4;
++constexpr u32 NODE_OBJECT = 8;
++constexpr u32 ENTRY_FLAGS = 8;
++constexpr u32 ENTRY_KEY = 12;
++constexpr u32 KEY_SIZE = 24;
++constexpr u32 FLAG_HAS_MII = 2;
++constexpr size_t TRAINER_SIZE = 32;
++constexpr size_t POKEDEX_SIZE = 316;
++// Room for both records, a byte the routine sets once it has run and the entry's address, in low
++// memory that the game leaves empty. The first area that is all zeros is used.
++constexpr u32 AREA_SIZE = 0x180;
++constexpr u32 AREA_MARKER = 0x160;
++constexpr u32 AREA_ENTRY = 0x168;
++constexpr std::array<u32, 3> AREAS = {0x80001800, 0x80002000, 0x80002800};
++constexpr int LOOK_FIELDS = 120;
++// How long the records are kept as they were, after the game has taken them.
++constexpr int KEEP_FIELDS = 36000;
++
++enum class Step
++{
++  Idle,
++  Armed,
++  Keeping,
++  Done,
++};
++
++Step s_step = Step::Idle;
++int s_field = 0;
++u32 s_area = 0;
++std::vector<u8> s_records;
++std::vector<u8> s_original;
++
++class Ram
++{
++public:
++  explicit Ram(Memory::MemoryManager& memory)
++      : m_data(memory.GetRAM()), m_size(memory.GetRamSizeReal())
++  {
++  }
++
++  u8* Get(u32 address, u32 size) const
++  {
++    if (!m_data || address < MEM1 || address - MEM1 > m_size || size > m_size - (address - MEM1))
++      return nullptr;
++    return m_data + (address - MEM1);
++  }
++  u32 Read(u32 address) const
++  {
++    const u8* data = Get(address, 4);
++    return data ? Common::swap32(data) : 0;
++  }
++  void Write(u32 address, u32 value) const
++  {
++    if (u8* data = Get(address, 4))
++    {
++      const u32 swapped = Common::swap32(value);
++      std::memcpy(data, &swapped, 4);
++    }
++  }
++  bool WriteBytes(u32 address, std::span<const u8> bytes) const
++  {
++    u8* data = Get(address, static_cast<u32>(bytes.size()));
++    if (!data)
++      return false;
++    std::memcpy(data, bytes.data(), bytes.size());
++    return true;
++  }
++
++private:
++  u8* m_data;
++  u32 m_size;
++};
++
++std::string GetPath(std::string_view name)
++{
++  return File::GetUserPath(D_USER_IDX) + "Ranch/" + std::string(name);
++}
++
++void Log(const std::string& line)
++{
++  NOTICE_LOG_FMT(CORE, "Wanted link: {}", line);
++  File::IOFile file(GetPath("ds_link_log.txt"), "ab");
++  if (file)
++    file.WriteString(line + "\n");
++}
++
++// The routine: r4 = entry slot, r5 = trainer slot, r6 = Pokédex slot, r7 = the area.
++std::array<u32, 15> MakeRoutine(u32 area)
++{
++  return {
++      0x3CE00000 | (area >> 16),     // lis r7, area@h
++      0x60E70000 | (area & 0xFFFF),  // ori r7, r7, area@l
++      0x90E50000,                    // stw r7, 0(r5)
++      0x38000000,                    // li r0, 0
++      0x90050004,                    // stw r0, 4(r5)
++      0x39070000 | TRAINER_SIZE,     // addi r8, r7, TRAINER_SIZE
++      0x91060000,                    // stw r8, 0(r6)
++      0x90060004,                    // stw r0, 4(r6)
++      0x81070000 | AREA_ENTRY,       // lwz r8, AREA_ENTRY(r7)
++      0x91040000,                    // stw r8, 0(r4)
++      0x90040004,                    // stw r0, 4(r4)
++      0x38000001,                    // li r0, 1
++      0x98070000 | AREA_MARKER,      // stb r0, AREA_MARKER(r7)
++      0x38600001,                    // li r3, 1
++      0x4E800020,                    // blr
++  };
++}
++
++void Invalidate(Core::System& system, u32 address, u32 size)
++{
++  auto& jit = system.GetJitInterface();
++  jit.InvalidateICache(address, size, true);
++  for (u32 line = address & ~31u; line < address + size; line += 32)
++    system.GetPPCState().iCache.Invalidate(system.GetMemory(), jit, line);
++}
++
++// The ranch's entry for the trainer in the record, or 0. The key is what the link scene's search
++// (0x800de8e0) compares: trainer ID, the first 16 bytes of the record (the name) and the record's
++// byte at +24 as a word. An exact match wins; failing that, the only entry with the same ID.
++u32 FindEntry(const Ram& ram, std::span<const u8> trainer)
++{
++  std::array<u8, KEY_SIZE> key{};
++  std::memcpy(key.data(), trainer.data() + 16, 4);
++  std::memcpy(key.data() + 4, trainer.data(), 16);
++  key[23] = trainer[24];
++
++  u32 exact = 0;
++  u32 by_id = 0;
++  int id_matches = 0;
++  const u32 end = TRAINER_LIST + 4;
++  u32 node = ram.Read(TRAINER_LIST + 8);
++  for (int count = 0; node != end && count < 1000 && ram.Get(node, 16); ++count)
++  {
++    const u32 entry = ram.Read(node + NODE_OBJECT);
++    if (const u8* entry_key = ram.Get(entry + ENTRY_KEY, KEY_SIZE))
++    {
++      if (std::equal(key.begin(), key.end(), entry_key))
++        exact = entry;
++      if (std::equal(key.begin(), key.begin() + 4, entry_key))
++      {
++        by_id = entry;
++        ++id_matches;
++      }
++    }
++    node = ram.Read(node + NODE_NEXT);
++  }
++  if (exact != 0)
++    return exact;
++  return id_matches == 1 ? by_id : 0;
++}
++
++void Finish(const std::string& why)
++{
++  Log(why);
++  File::Delete(GetPath("ds_link.bin"));
++  s_step = Step::Done;
++}
++
++void Arm(Core::System& system, const Ram& ram)
++{
++  std::string bytes;
++  if (!File::ReadFileToString(GetPath("ds_link.bin"), bytes))
++    return;
++  if (bytes.size() != TRAINER_SIZE + POKEDEX_SIZE)
++  {
++    Finish(fmt::format("ds_link.bin is {} bytes, expected {}; removed", bytes.size(),
++                       TRAINER_SIZE + POKEDEX_SIZE));
++    return;
++  }
++  if (ram.Read(DS_SCENE) != DS_SCENE_FIRST_WORD)
++  {
++    Log("the DS link scene isn't where it's expected; left for later");
++    s_step = Step::Done;
++    return;
++  }
++  const std::span<const u8> data(reinterpret_cast<const u8*>(bytes.data()), bytes.size());
++  const u32 entry = FindEntry(ram, data.first(TRAINER_SIZE));
++  if (entry == 0)
++  {
++    Finish("this trainer isn't on the ranch; removed");
++    return;
++  }
++  s_area = 0;
++  for (u32 area : AREAS)
++  {
++    const u8* area_data = ram.Get(area, AREA_SIZE);
++    if (area_data && std::all_of(area_data, area_data + AREA_SIZE, [](u8 b) { return b == 0; }))
++    {
++      s_area = area;
++      break;
++    }
++  }
++  if (s_area == 0)
++  {
++    Log("no empty low-memory area for the records; left for the next start");
++    s_step = Step::Done;
++    return;
++  }
++
++  // Trainers that came over before the transfer started setting this flag in the save.
++  const u32 flags = ram.Read(entry + ENTRY_FLAGS);
++  if ((flags & FLAG_HAS_MII) == 0)
++    ram.Write(entry + ENTRY_FLAGS, flags | FLAG_HAS_MII);
++
++  s_records.assign(data.begin(), data.end());
++  ram.WriteBytes(s_area, s_records);
++  ram.Write(s_area + AREA_ENTRY, entry);
++  const std::array<u32, 15> routine = MakeRoutine(s_area);
++  const u32 size = static_cast<u32>(routine.size() * sizeof(u32));
++  const u8* original = ram.Get(DS_SCENE, size);
++  s_original.assign(original, original + size);
++  for (size_t i = 0; i < routine.size(); ++i)
++    ram.Write(DS_SCENE + static_cast<u32>(i * sizeof(u32)), routine[i]);
++  Invalidate(system, DS_SCENE, size);
++  s_step = Step::Armed;
++  Log(fmt::format("ready: the next DS page visit goes to the Wanted step (trainer entry {:08x})",
++                  entry));
++}
++
++// Puts the records back if something wrote over them while the game may still read them.
++void KeepRecords(const Ram& ram)
++{
++  const u8* now = ram.Get(s_area, static_cast<u32>(s_records.size()));
++  if (now && !std::equal(s_records.begin(), s_records.end(), now))
++    ram.WriteBytes(s_area, s_records);
++}
++}  // namespace
++
++void Update(const Core::CPUThreadGuard& guard, bool is_game_ready)
++{
++  Core::System& system = guard.GetSystem();
++  const Ram ram(system.GetMemory());
++  switch (s_step)
++  {
++  case Step::Idle:
++    if (is_game_ready && ++s_field >= LOOK_FIELDS)
++    {
++      s_field = 0;
++      Arm(system, ram);
++    }
++    return;
++
++  case Step::Armed:
++    KeepRecords(ram);
++    if (ram.Get(s_area + AREA_MARKER, 1) == nullptr || *ram.Get(s_area + AREA_MARKER, 1) == 0)
++      return;
++    ram.WriteBytes(DS_SCENE, s_original);
++    Invalidate(system, DS_SCENE, static_cast<u32>(s_original.size()));
++    File::Delete(GetPath("ds_link.bin"));
++    Log("the game took the records; DS link scene put back");
++    s_step = Step::Keeping;
++    s_field = 0;
++    return;
++
++  case Step::Keeping:
++    KeepRecords(ram);
++    if (++s_field >= KEEP_FIELDS)
++      s_step = Step::Done;
++    return;
++
++  case Step::Done:
++    return;
++  }
++}
++
++bool IsActive()
++{
++  return s_step == Step::Armed;
++}
++
++void Reset()
++{
++  s_step = Step::Idle;
++  s_field = 0;
++  s_area = 0;
++  s_records.clear();
++  s_original.clear();
++}
++}  // namespace RanchWantedLink
+diff --git a/Source/Core/Core/Cheats/RanchWantedLink.h b/Source/Core/Core/Cheats/RanchWantedLink.h
+new file mode 100644
+index 0000000..fd932c1
+--- /dev/null
++++ b/Source/Core/Core/Cheats/RanchWantedLink.h
+@@ -0,0 +1,23 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++namespace Core
++{
++class CPUThreadGuard;
++}
++
++// Hands the game a DS trainer and Pokédex, as a DS link does, so that Hayley adds Wanted
++// Pokémon. The app's transfer leaves the two records in Ranch/ds_link.bin in the user folder.
++// The next time the DS page opens, the link screen is skipped and the game goes straight to its
++// Wanted step with those records. The file is removed once the game has taken them.
++namespace RanchWantedLink
++{
++// Called once per field from the CPU thread. is_game_ready: the ranch is up and its menu found.
++void Update(const Core::CPUThreadGuard& guard, bool is_game_ready);
++
++// True while the app's own DS prompt should stay out of the way.
++bool IsActive();
++
++void Reset();
++}  // namespace RanchWantedLink
 diff --git a/Source/Core/Core/Cheats/RanchWalk.cpp b/Source/Core/Core/Cheats/RanchWalk.cpp
 new file mode 100644
 index 0000000..57541f4

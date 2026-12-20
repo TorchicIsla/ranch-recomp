@@ -80,5 +80,24 @@ function gen4Save(kind) {
   B.deposit(black, ranch, [{ box: 0, slot: 0 }]);
   const report = B.withdraw(gen4Save("Pt"), ranch, [ranch.count - 1]);
   check("a Gen 5 Pokémon can't go to Platinum", !!report[0].skipped && ranch.count === openRanch().count + 1);
+
+  // Wanted Pokémon: the transfer marks the trainer as looked after by a Mii and hands over the
+  // trainer and Pokédex records. A Gen 5 save's Pokédex is given in the Gen 4 layout.
+  const dexSave = gen5Save("BW");
+  dexSave.d.set([0xFE, 0xCA, 0xEF, 0xBE], 0x21600);
+  dexSave.d[0x21600 + 8 + 49] |= 1 << 2;                       // species 395 caught
+  dexSave.d[0x21600 + 8 + 0x54 + 62] |= 1 << 4;                // species 501 seen (past 493)
+  dexSave.put(0, 1, pokemon(495, true));
+  const dexGame = B.openDSSave(dexSave.bytes()), dexRanch = openRanch();
+  B.deposit(dexGame, dexRanch, [{ box: 0, slot: 1 }]);
+  const link = B.prepareLink(dexGame, dexRanch);
+  check("Wanted: the records are made", !!link && link.length === 348);
+  check("Wanted: the trainer ID is in the record", !!link && link[16] === (12345 & 0xFF) && link[18] === (54321 & 0xFF));
+  check("Wanted: caught Pokémon carry over", !!link && (link[32 + 4 + 49] & (1 << 2)) !== 0 && (link[32 + 68 + 49] & (1 << 2)) !== 0);
+  check("Wanted: only the first 493 species", !!link && (link[32 + 68 + 62] & (1 << 4)) === 0);
+  check("Wanted: the Pokédex lets Hayley add Wanted Pokémon", !!link && link[32 + 312] !== 0);
+  const marked = new B.RanchSave(await dexRanch.bytes());
+  check("Wanted: the ranch save is intact", await marked.hashOk());
+  check("Wanted: an unknown trainer gets nothing", B.prepareLink(B.openDSSave(gen5Save("B2W2").bytes()), openRanch()) === null);
   process.exit(failed ? 1 : 0);
 })();
