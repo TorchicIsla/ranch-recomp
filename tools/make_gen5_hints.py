@@ -6,9 +6,10 @@ The csv files come from PokeAPI's data/v2/csv at the version pinned in ranchgen5
 pokemon_species, pokemon_species_names, pokemon_evolution, evolution_triggers, item_names,
 pokemon, encounters, encounter_slots, encounter_methods, location_areas, location_names.
 
-Each hint is one of: an evolution the game already has a line for (by level, with an item, by
-trade, by friendship), or a new line on where to find it in Black/White (Black 2/White 2 when it
-isn't in the first pair). A few Pokémon that come from gifts, fossils or story events get a line
+Each hint is one of: a place in Black/White where it lives in the wild (Black 2/White 2 when it
+isn't in the first pair), shown on the Unova map with how to find it as a note; an evolution the
+game already has a line for (by level, with an item, by trade, by friendship); or a new line for
+gifts, fossils and story Pokémon. A few Pokémon that come from gifts, fossils or story events get a line
 written here. Where it's only in one version, a note says which.
 """
 import collections
@@ -46,6 +47,11 @@ LINE = {
     "gift-egg": "You can get its Egg {on} {place}.",
     "npc-trade": "Trade for it {on} {place}.",
 }
+# The note under the place for wild Pokémon (walking needs none).
+HOW = {"walk": None, "surf": "On the water (Surf)", "super-rod": "Fishing: (Super Rod)",
+       "dark-grass": "Dark grass", "grass-spots": "Rustling grass", "cave-spots": "Dust clouds",
+       "surf-spots": "Rippling water", "super-rod-spots": "Fishing in rippling water",
+       "bridge-spots": "Bird shadows", "hidden-grotto": "Hidden Grotto"}
 # Written by hand: starters, fossils, event and story Pokémon, and roaming legendaries.
 TEXT = {
     494: "Meet it in Liberty Garden with the\nLiberty Pass from an event.",
@@ -112,6 +118,11 @@ def main(folder, out):
         have = sorted({f[0] for f in found[dex] if f[0] in versions})
         note = f"{VERSION_NAMES[have[0]]} only" if len(have) == 1 else None
         place = best[3]
+        if best[1] in WILD:     # shown on the Unova map, with how to find it as a note
+            hint = {"place": place}
+            if HOW[best[1]]:
+                hint["how"] = HOW[best[1]]
+            return hint, note
         text = LINE[best[1]].format(on=preposition(place), place=place)
         if len(text) > 30:      # keep the place's name together on the second line
             head = LINE[best[1]].split(" {place}")[0].format(on=preposition(place))

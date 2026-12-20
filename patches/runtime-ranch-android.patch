@@ -7214,15 +7214,15 @@ index 0000000..c952a32
 +        return UNEXPECTED
 diff --git a/Source/Android/app/src/main/python/ranchgen5/assets.py b/Source/Android/app/src/main/python/ranchgen5/assets.py
 new file mode 100644
-index 0000000..d2d713a
+index 0000000..80b8da4
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/assets.py
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,101 @@
 +"""The Gen 5 changes to the game's archives: models, textures, icons, pictures, cries and text."""
 +import numpy as np
 +from PIL import Image
 +
-+from . import brres_raw, cmpr, gen5_cries, gen5_text, icons
++from . import brres_raw, cmpr, gen5_cries, gen5_text, icons, unova_map
 +from .code_patch import EGG_NEW, EGG_OLD, FIRST_GEN5_CRY
 +from .native import ash_compress, ash_decompress
 +from .u8 import U8, _tree, add_file, serialize, set_file
@@ -7309,6 +7309,16 @@ index 0000000..d2d713a
 +    for name, data in gen5_text.build({p: inner.get(p) for p in inner.paths}, api).items():
 +        set_file(tree, name, data)
 +    content5.replace(TEXT_ARCHIVE, ash_compress(serialize(tree)))
++
++
++def add_unova_map(content4):
++    """The Unova map picture and its pane on the Wanted Pokémon page (see unova_map)."""
++    arc = U8(ash_decompress(content4.get("ui.arc.ash")))
++    tree = _tree(arc)
++    add_file(tree, "arc/timg/" + unova_map.TEXTURE, unova_map.make_tpl(arc.get("arc/timg/map.tpl")),
++             after="map_marker.tpl")
++    set_file(tree, "arc/blyt/wanted_map.brlyt", unova_map.add_to_layout(arc.get("arc/blyt/wanted_map.brlyt")))
++    content4.replace("ui.arc.ash", ash_compress(serialize(tree)))
 diff --git a/Source/Android/app/src/main/python/ranchgen5/bch.py b/Source/Android/app/src/main/python/ranchgen5/bch.py
 new file mode 100644
 index 0000000..8945d80
@@ -7817,10 +7827,10 @@ index 0000000..4f8ecaf
 +        return dict(off=o,name=s.strings[name] if name<len(s.strings) else name,foff=off,fsz=sz,woff=woff,wsz=wsz,items=items)
 diff --git a/Source/Android/app/src/main/python/ranchgen5/build.py b/Source/Android/app/src/main/python/ranchgen5/build.py
 new file mode 100644
-index 0000000..8e8df8e
+index 0000000..88fb022
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/build.py
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,83 @@
 +"""Builds the changed game contents from the player's own dumps.
 +
 +    python3 -m ranchgen5.build <folder with the original contents> <Rumble Blast> <Rumble World>
@@ -7880,6 +7890,7 @@ index 0000000..8e8df8e
 +        assets.add_cries(assets_archive, DSDump(cries).read(CRIES_FILE))
 +
 +    stage("finish")
++    assets.add_unova_map(assets_archive)
 +    assets.add_text(text_archive, api)
 +    program = code_patch.patch_main_dol(native.lz11_decompress((contents / CODE).read_bytes()),
 +                                        real_models=species, with_cries=cries is not None, api=api,
@@ -8305,10 +8316,10 @@ index 0000000..80dcd1b
 +    return bytes(hdr) + data
 diff --git a/Source/Android/app/src/main/python/ranchgen5/gen5_hints.py b/Source/Android/app/src/main/python/ranchgen5/gen5_hints.py
 new file mode 100644
-index 0000000..0142261
+index 0000000..cc63abb
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/gen5_hints.py
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,195 @@
 +"""Wanted Pokémon hints for #494-649 (gen5_hints.json, made by tools/make_gen5_hints.py).
 +
 +The Wanted screen reads one 36-byte row per species from a table at HINTS_VA: nine words, each
@@ -8317,6 +8328,10 @@ index 0000000..0142261
 +    14-19 = the evolution lines, 21 = unknown, others = their own text)
 +  1 place, 2 time (both shown on the Sinnoh map), 3 the species it evolves from, 4 its gender,
 +  5 the level, 6 and 7 short notes, 8 a longer explanation.
++Wild Gen 5 Pokémon get the "caught at" layout like Gen 4 ones: the place goes on the Unova map
++(unova_map), whose spot for the marker is added to the game's list of map spots (PINS_VA, 109
++entries of 8 bytes: the place's message id, then x and y on the map picture). The page has a second
++map picture, "map_unova", and new code shows it in place of "map" for #494-649 (build_map_cave).
 +The table has rows 0-493 and the Egg at 494. The Gen 5 game puts eggs at 650, so the new table
 +is rows 0-493 as they were, the Gen 5 rows, then the Egg row at 650. The new lines are added to
 +the end of wanted.bmg.
@@ -8325,6 +8340,8 @@ index 0000000..0142261
 +import pathlib
 +import struct
 +
++from . import unova_map
++
 +HERE = pathlib.Path(__file__).resolve().parent
 +HINTS_VA = 0x805374D0
 +ROW = 36
@@ -8332,7 +8349,21 @@ index 0000000..0142261
 +EGG_OLD, EGG_NEW = 494, 650
 +FILE = 12                           # wanted.bmg
 +FIRST_NEW_LINE = 291                # wanted.bmg has 291 lines
++CAUGHT_AT, ANYTIME = 1, 131
 +LEVEL, ITEM, FRIENDSHIP, TRADE, UNKNOWN = 15, 14, 16, 17, 21
++# Notes the game already has: "・On the water (Surf)", "・Fishing: (Super Rod)"
++OLD_NOTES = {"On the water (Surf)": 184, "Fishing: (Super Rod)": 150}
++PINS_VA = 0x8053BA70
++PIN = 8
++OLD_PINS = 109
++# The two places that look up the marker's spot: lis rX, 0x8054 / addi rY, rX, -0x4590, and the
++# compare with the number of spots
++PIN_REFS = [(0x80357c6c, 0x80357c74), (0x80358528, 0x80358530)]
++PIN_COUNTS = {0x80357ca0: 0x2C03006D, 0x8035855c: 0x2C05006D}     # cmpwi r3/r5, 109
++# The page's lookups of the "map" pane, (where, how to get the species there)
++FIND_PANE = 0x8012ac50
++MAP_LOOKUPS = {0x80357cb0: [0x7FA4EB78],                  # mr r4, r29
++               0x8035856c: [0x38800024, 0x7C9E2396]}      # li r4, 36 / divwu r4, r30, r4
 +ITEM_NOTES = {"Shiny Stone": 154, "Fire Stone": 155, "Thunder Stone": 156, "Dawn Stone": 160,
 +              "Water Stone": 161, "Leaf Stone": 165, "Sun Stone": 169, "Moon Stone": 170,
 +              "Dusk Stone": 172}
@@ -8347,14 +8378,29 @@ index 0000000..0142261
 +    return json.loads((HERE / "gen5_hints.json").read_text(encoding="utf-8"))
 +
 +
++def _note(text):
++    return None if text is None or text in OLD_NOTES else "・" + text
++
++
 +def new_lines(hints=None):
 +    """The lines to add to wanted.bmg, in order; line FIRST_NEW_LINE + i is new_lines()[i]."""
 +    lines = []
 +    for h in hints or load():
-+        for text in (h.get("text"), "・" + h["note"] if "note" in h else None):
++        for text in (h.get("text"), h.get("place"), _note(h.get("how")),
++                     "・" + h["note"] if "note" in h else None):
 +            if text and text not in lines:
 +                lines.append(text)
 +    return lines
++
++
++def places(hints=None):
++    """{place line: (x, y) on the Unova map} for the places the hints use."""
++    spots = unova_map.place_spots()
++    used = sorted({h["place"] for h in hints or load() if "place" in h})
++    missing = [p for p in used if p not in spots]
++    if missing:
++        raise RuntimeError(f"no spot on the Unova map for {missing}")
++    return {p: spots[p] for p in used}
 +
 +
 +def message(line):
@@ -8370,7 +8416,11 @@ index 0000000..0142261
 +    for dex, h in zip(range(EGG_OLD, EGG_NEW), hints):
 +        assert h["dex"] == dex
 +        w = [0] * 9
-+        if "text" in h:
++        if "place" in h:
++            w[0], w[1], w[2] = message(CAUGHT_AT), message(line_of[h["place"]]), message(ANYTIME)
++            if "how" in h:
++                w[6] = message(OLD_NOTES.get(h["how"]) or line_of[_note(h["how"])])
++        elif "text" in h:
 +            w[0] = message(line_of[h["text"]])
 +        elif h.get("unknown"):
 +            w[0] = message(UNKNOWN)
@@ -8381,16 +8431,96 @@ index 0000000..0142261
 +            if h["evolve"] == "item":
 +                w[6] = message(ITEM_NOTES[h["item"]])
 +        if "note" in h:
-+            w[6] = message(line_of["・" + h["note"]])
++            w[7 if w[6] else 6] = message(line_of["・" + h["note"]])
 +        rows.append(struct.pack(">9I", *w))
 +    rows.append(old_table[EGG_OLD * ROW:])
 +    return b"".join(rows)
++
++
++def build_pins(old_pins: bytes, hints=None) -> bytes:
++    """The game's 109 map spots, then one for each Unova place."""
++    hints = hints or load()
++    assert len(old_pins) == OLD_PINS * PIN
++    line_of = {text: FIRST_NEW_LINE + i for i, text in enumerate(new_lines(hints))}
++    out = bytearray(old_pins)
++    for place, (x, y) in places(hints).items():
++        out += struct.pack(">IBBBB", message(line_of[place]), x, y, 0, 0)
++    return bytes(out)
++
++
++def pin_count(hints=None):
++    return OLD_PINS + len(places(hints))
++
++
++def _branch(at, to, link=0):
++    return 0x48000000 | ((to - at) & 0x3FFFFFC) | link
++
++
++def build_map_cave(va, unova_name_va):
++    """Code that shows "map_unova" for #494-649 and "map" for the rest, run from each of the page's
++    lookups of the "map" pane before the lookup itself. Returns (code, {lookup: its new code})."""
++    show = va
++    code = [0x9421FFE0,                      # stwu r1, -32(r1)
++            0x7C0802A6,                      # mflr r0
++            0x90010024,                      # stw r0, 36(r1)
++            0x93E1001C,                      # stw r31, 28(r1)
++            0x93C10018,                      # stw r30, 24(r1)
++            0x7C7F1B78,                      # mr r31, r3          (the page)
++            0x3804FE12,                      # addi r0, r4, -494   (r4 = species)
++            0x2800009B,                      # cmplwi r0, 155
++            0x3BC00000,                      # li r30, 0
++            0x41810008,                      # bgt +8
++            0x3BC00001]                      # li r30, 1           (a Gen 5 Pokemon)
++    for name_va, flip in ((unova_name_va, False), (None, True)):
++        if flip:
++            code.append(0x6BDE0001)          # xori r30, r30, 1
++        if name_va is None:
++            code.append(0x388DCCB0)          # addi r4, r13, -13136 ("map")
++            code.append(0x60000000)          # nop
++        else:
++            code.append(0x3C800000 | ((name_va + 0x8000) >> 16) & 0xFFFF)   # lis r4
++            code.append(0x38840000 | name_va & 0xFFFF)                      # addi r4, r4
++        code.append(0x7FE3FB78)              # mr r3, r31
++        code.append(_branch(va + 4 * len(code), FIND_PANE, 1))
++        code += [0x2C030000,                 # cmpwi r3, 0
++                 0x41820014,                 # beq +20
++                 0x880300BB,                 # lbz r0, 0xBB(r3)    (the pane's flags; 1 = shown)
++                 0x5400063C,                 # rlwinm r0, r0, 0, 24, 30
++                 0x7C00F378,                 # or r0, r0, r30
++                 0x980300BB]                 # stb r0, 0xBB(r3)
++    code += [0x83C10018,                     # lwz r30, 24(r1)
++             0x83E1001C,                     # lwz r31, 28(r1)
++             0x80010024,                     # lwz r0, 36(r1)
++             0x7C0803A6,                     # mtlr r0
++             0x38210020,                     # addi r1, r1, 32
++             0x4E800020]                     # blr
++    entries = {}
++    for lookup, species in MAP_LOOKUPS.items():
++        at = va + 4 * len(code)
++        entries[lookup] = at
++        part = [0x9421FFF0,                  # stwu r1, -16(r1)
++                0x7C0802A6,                  # mflr r0
++                0x90010014,                  # stw r0, 20(r1)
++                0x93E1000C,                  # stw r31, 12(r1)
++                0x7C7F1B78,                  # mr r31, r3
++                *species]                    # r4 = species
++        part.append(_branch(at + 4 * len(part), show, 1))
++        part += [0x7FE3FB78,                 # mr r3, r31
++                 0x388DCCB0]                 # addi r4, r13, -13136 ("map")
++        part.append(_branch(at + 4 * len(part), FIND_PANE, 1))
++        part += [0x83E1000C,                 # lwz r31, 12(r1)
++                 0x80010014,                 # lwz r0, 20(r1)
++                 0x7C0803A6,                 # mtlr r0
++                 0x38210010,                 # addi r1, r1, 16
++                 0x4E800020]                 # blr
++        code += part
++    return b"".join(struct.pack(">I", w) for w in code), entries
 diff --git a/Source/Android/app/src/main/python/ranchgen5/gen5_hints.json b/Source/Android/app/src/main/python/ranchgen5/gen5_hints.json
 new file mode 100644
-index 0000000..b21c730
+index 0000000..f16b149
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/gen5_hints.json
-@@ -0,0 +1,705 @@
+@@ -0,0 +1,737 @@
 +[
 + {
 +  "dex": 494,
@@ -8446,35 +8576,37 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 504,
-+  "text": "Find it on Route 1."
++  "place": "Route 1"
 + },
 + {
 +  "dex": 505,
-+  "text": "Find it on Route 7."
++  "place": "Route 7"
 + },
 + {
 +  "dex": 506,
-+  "text": "Find it on Route 1."
++  "place": "Route 1"
 + },
 + {
 +  "dex": 507,
-+  "text": "Find it in Cold Storage."
++  "place": "Cold Storage"
 + },
 + {
 +  "dex": 508,
-+  "text": "Look in rustling grass in\nCold Storage."
++  "place": "Cold Storage",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 509,
-+  "text": "Find it on Route 2."
++  "place": "Route 2"
 + },
 + {
 +  "dex": 510,
-+  "text": "Find it on Route 16."
++  "place": "Route 16"
 + },
 + {
 +  "dex": 511,
-+  "text": "Look in rustling grass in\nPinwheel Forest."
++  "place": "Pinwheel Forest",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 512,
@@ -8484,7 +8616,8 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 513,
-+  "text": "Look in rustling grass in\nPinwheel Forest."
++  "place": "Pinwheel Forest",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 514,
@@ -8494,7 +8627,8 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 515,
-+  "text": "Look in rustling grass in\nPinwheel Forest."
++  "place": "Pinwheel Forest",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 516,
@@ -8504,39 +8638,41 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 517,
-+  "text": "Find it in Dreamyard."
++  "place": "Dreamyard"
 + },
 + {
 +  "dex": 518,
-+  "text": "Look in rustling grass in\nDreamyard."
++  "place": "Dreamyard",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 519,
-+  "text": "Find it on Route 3."
++  "place": "Route 3"
 + },
 + {
 +  "dex": 520,
-+  "text": "Find it in Lostlorn Forest."
++  "place": "Lostlorn Forest"
 + },
 + {
 +  "dex": 521,
-+  "text": "Look in rustling grass in\nLostlorn Forest."
++  "place": "Lostlorn Forest",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 522,
-+  "text": "Find it on Route 3."
++  "place": "Route 3"
 + },
 + {
 +  "dex": 523,
-+  "text": "Find it on Route 7."
++  "place": "Route 7"
 + },
 + {
 +  "dex": 524,
-+  "text": "Find it in Wellspring Cave."
++  "place": "Wellspring Cave"
 + },
 + {
 +  "dex": 525,
-+  "text": "Find it in Chargestone Cave."
++  "place": "Chargestone Cave"
 + },
 + {
 +  "dex": 526,
@@ -8545,7 +8681,7 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 527,
-+  "text": "Find it in Wellspring Cave."
++  "place": "Wellspring Cave"
 + },
 + {
 +  "dex": 528,
@@ -8554,23 +8690,26 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 529,
-+  "text": "Look in dust clouds in\nWellspring Cave."
++  "place": "Wellspring Cave",
++  "how": "Dust clouds"
 + },
 + {
 +  "dex": 530,
-+  "text": "Look in rustling grass on\nVictory Road."
++  "place": "Victory Road",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 531,
-+  "text": "Look in rustling grass on\nRoute 1."
++  "place": "Route 1",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 532,
-+  "text": "Find it in Pinwheel Forest."
++  "place": "Pinwheel Forest"
 + },
 + {
 +  "dex": 533,
-+  "text": "Find it in Twist Mountain."
++  "place": "Twist Mountain"
 + },
 + {
 +  "dex": 534,
@@ -8579,43 +8718,46 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 535,
-+  "text": "Find it in Pinwheel Forest."
++  "place": "Pinwheel Forest"
 + },
 + {
 +  "dex": 536,
-+  "text": "Find it in Icirrus City."
++  "place": "Icirrus City"
 + },
 + {
 +  "dex": 537,
-+  "text": "Look in rippling water in\nIcirrus City."
++  "place": "Icirrus City",
++  "how": "Rippling water"
 + },
 + {
 +  "dex": 538,
-+  "text": "Find it in Pinwheel Forest."
++  "place": "Pinwheel Forest"
 + },
 + {
 +  "dex": 539,
-+  "text": "Find it in Pinwheel Forest."
++  "place": "Pinwheel Forest"
 + },
 + {
 +  "dex": 540,
-+  "text": "Find it in Pinwheel Forest."
++  "place": "Pinwheel Forest"
 + },
 + {
 +  "dex": 541,
-+  "text": "Find it in Lostlorn Forest."
++  "place": "Lostlorn Forest"
 + },
 + {
 +  "dex": 542,
-+  "text": "Look in rustling grass in\nLostlorn Forest."
++  "place": "Lostlorn Forest",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 543,
-+  "text": "Find it in Pinwheel Forest."
++  "place": "Pinwheel Forest"
 + },
 + {
 +  "dex": 544,
-+  "text": "Find it in dark grass in\nPinwheel Forest."
++  "place": "Pinwheel Forest",
++  "how": "Dark grass"
 + },
 + {
 +  "dex": 545,
@@ -8625,33 +8767,36 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 546,
-+  "text": "Find it in Pinwheel Forest."
++  "place": "Pinwheel Forest"
 + },
 + {
 +  "dex": 547,
-+  "text": "Look in rustling grass in\nPinwheel Forest.",
++  "place": "Pinwheel Forest",
++  "how": "Rustling grass",
 +  "note": "Black only"
 + },
 + {
 +  "dex": 548,
-+  "text": "Find it in Pinwheel Forest."
++  "place": "Pinwheel Forest"
 + },
 + {
 +  "dex": 549,
-+  "text": "Look in rustling grass in\nPinwheel Forest.",
++  "place": "Pinwheel Forest",
++  "how": "Rustling grass",
 +  "note": "White only"
 + },
 + {
 +  "dex": 550,
-+  "text": "Find it by surfing in\nLostlorn Forest."
++  "place": "Lostlorn Forest",
++  "how": "On the water (Surf)"
 + },
 + {
 +  "dex": 551,
-+  "text": "Find it on Route 4."
++  "place": "Route 4"
 + },
 + {
 +  "dex": 552,
-+  "text": "Find it in Relic Castle."
++  "place": "Relic Castle"
 + },
 + {
 +  "dex": 553,
@@ -8661,7 +8806,7 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 554,
-+  "text": "Find it on Route 4."
++  "place": "Route 4"
 + },
 + {
 +  "dex": 555,
@@ -8671,19 +8816,20 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 556,
-+  "text": "Find it in Desert Resort."
++  "place": "Desert Resort"
 + },
 + {
 +  "dex": 557,
-+  "text": "Find it in Desert Resort."
++  "place": "Desert Resort"
 + },
 + {
 +  "dex": 558,
-+  "text": "Find it in dark grass on\nRoute 18."
++  "place": "Route 18",
++  "how": "Dark grass"
 + },
 + {
 +  "dex": 559,
-+  "text": "Find it on Route 4."
++  "place": "Route 4"
 + },
 + {
 +  "dex": 560,
@@ -8693,15 +8839,15 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 561,
-+  "text": "Find it in Desert Resort."
++  "place": "Desert Resort"
 + },
 + {
 +  "dex": 562,
-+  "text": "Find it in Relic Castle."
++  "place": "Relic Castle"
 + },
 + {
 +  "dex": 563,
-+  "text": "Find it in Relic Castle."
++  "place": "Relic Castle"
 + },
 + {
 +  "dex": 564,
@@ -8725,11 +8871,11 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 568,
-+  "text": "Find it on Route 16."
++  "place": "Route 16"
 + },
 + {
 +  "dex": 569,
-+  "text": "Find it on Route 9."
++  "place": "Route 9"
 + },
 + {
 +  "dex": 570,
@@ -8743,57 +8889,63 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 572,
-+  "text": "Find it on Route 16."
++  "place": "Route 16"
 + },
 + {
 +  "dex": 573,
-+  "text": "Look in rustling grass on\nRoute 16."
++  "place": "Route 16",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 574,
-+  "text": "Find it on Route 16.",
++  "place": "Route 16",
 +  "note": "Black only"
 + },
 + {
 +  "dex": 575,
-+  "text": "Find it on Route 9.",
++  "place": "Route 9",
 +  "note": "Black only"
 + },
 + {
 +  "dex": 576,
-+  "text": "Look in rustling grass on\nRoute 9.",
++  "place": "Route 9",
++  "how": "Rustling grass",
 +  "note": "Black only"
 + },
 + {
 +  "dex": 577,
-+  "text": "Find it on Route 16.",
++  "place": "Route 16",
 +  "note": "White only"
 + },
 + {
 +  "dex": 578,
-+  "text": "Find it on Route 9.",
++  "place": "Route 9",
 +  "note": "White only"
 + },
 + {
 +  "dex": 579,
-+  "text": "Look in rustling grass on\nRoute 9.",
++  "place": "Route 9",
++  "how": "Rustling grass",
 +  "note": "White only"
 + },
 + {
 +  "dex": 580,
-+  "text": "Look in bird shadows on\nDriftveil Drawbridge."
++  "place": "Driftveil Drawbridge",
++  "how": "Bird shadows"
 + },
 + {
 +  "dex": 581,
-+  "text": "Look in bird shadows on\nMarvelous Bridge."
++  "place": "Marvelous Bridge",
++  "how": "Bird shadows"
 + },
 + {
 +  "dex": 582,
-+  "text": "Find it in Cold Storage."
++  "place": "Cold Storage"
 + },
 + {
 +  "dex": 583,
-+  "text": "Find it in dark grass in\nDragonspiral Tower."
++  "place": "Dragonspiral Tower",
++  "how": "Dark grass"
 + },
 + {
 +  "dex": 584,
@@ -8803,19 +8955,21 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 585,
-+  "text": "Find it on Route 6."
++  "place": "Route 6"
 + },
 + {
 +  "dex": 586,
-+  "text": "Find it in dark grass in\nDragonspiral Tower."
++  "place": "Dragonspiral Tower",
++  "how": "Dark grass"
 + },
 + {
 +  "dex": 587,
-+  "text": "Look in rustling grass in\nLostlorn Forest."
++  "place": "Lostlorn Forest",
++  "how": "Rustling grass"
 + },
 + {
 +  "dex": 588,
-+  "text": "Find it on Route 6."
++  "place": "Route 6"
 + },
 + {
 +  "dex": 589,
@@ -8823,27 +8977,30 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 590,
-+  "text": "Find it on Route 6."
++  "place": "Route 6"
 + },
 + {
 +  "dex": 591,
-+  "text": "Find it on Route 11."
++  "place": "Route 11"
 + },
 + {
 +  "dex": 592,
-+  "text": "Find it by surfing in\nP2 Laboratory."
++  "place": "P2 Laboratory",
++  "how": "On the water (Surf)"
 + },
 + {
 +  "dex": 593,
-+  "text": "Look in rippling water in\nP2 Laboratory."
++  "place": "P2 Laboratory",
++  "how": "Rippling water"
 + },
 + {
 +  "dex": 594,
-+  "text": "Look in rippling water in\nP2 Laboratory."
++  "place": "P2 Laboratory",
++  "how": "Rippling water"
 + },
 + {
 +  "dex": 595,
-+  "text": "Find it in Chargestone Cave."
++  "place": "Chargestone Cave"
 + },
 + {
 +  "dex": 596,
@@ -8853,7 +9010,7 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 597,
-+  "text": "Find it in Chargestone Cave."
++  "place": "Chargestone Cave"
 + },
 + {
 +  "dex": 598,
@@ -8863,7 +9020,7 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 599,
-+  "text": "Find it in Chargestone Cave."
++  "place": "Chargestone Cave"
 + },
 + {
 +  "dex": 600,
@@ -8879,7 +9036,7 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 602,
-+  "text": "Find it in Chargestone Cave."
++  "place": "Chargestone Cave"
 + },
 + {
 +  "dex": 603,
@@ -8895,15 +9052,15 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 605,
-+  "text": "Find it in Celestial Tower."
++  "place": "Celestial Tower"
 + },
 + {
 +  "dex": 606,
-+  "text": "Find it on Route 14."
++  "place": "Route 14"
 + },
 + {
 +  "dex": 607,
-+  "text": "Find it in Celestial Tower."
++  "place": "Celestial Tower"
 + },
 + {
 +  "dex": 608,
@@ -8919,11 +9076,11 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 610,
-+  "text": "Find it in Guidance Chamber."
++  "place": "Guidance Chamber"
 + },
 + {
 +  "dex": 611,
-+  "text": "Find it on Victory Road."
++  "place": "Victory Road"
 + },
 + {
 +  "dex": 612,
@@ -8933,19 +9090,20 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 613,
-+  "text": "Find it on Route 7."
++  "place": "Route 7"
 + },
 + {
 +  "dex": 614,
-+  "text": "Find it in dark grass in\nDragonspiral Tower."
++  "place": "Dragonspiral Tower",
++  "how": "Dark grass"
 + },
 + {
 +  "dex": 615,
-+  "text": "Find it in Twist Mountain."
++  "place": "Twist Mountain"
 + },
 + {
 +  "dex": 616,
-+  "text": "Find it in Icirrus City."
++  "place": "Icirrus City"
 + },
 + {
 +  "dex": 617,
@@ -8953,23 +9111,24 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 618,
-+  "text": "Find it in Icirrus City."
++  "place": "Icirrus City"
 + },
 + {
 +  "dex": 619,
-+  "text": "Find it in Dragonspiral Tower."
++  "place": "Dragonspiral Tower"
 + },
 + {
 +  "dex": 620,
-+  "text": "Find it in dark grass on\nRoute 14."
++  "place": "Route 14",
++  "how": "Dark grass"
 + },
 + {
 +  "dex": 621,
-+  "text": "Find it in Dragonspiral Tower."
++  "place": "Dragonspiral Tower"
 + },
 + {
 +  "dex": 622,
-+  "text": "Find it in Dragonspiral Tower."
++  "place": "Dragonspiral Tower"
 + },
 + {
 +  "dex": 623,
@@ -8979,47 +9138,50 @@ index 0000000..b21c730
 + },
 + {
 +  "dex": 624,
-+  "text": "Find it on Route 9."
++  "place": "Route 9"
 + },
 + {
 +  "dex": 625,
-+  "text": "Find it in dark grass on\nRoute 11."
++  "place": "Route 11",
++  "how": "Dark grass"
 + },
 + {
 +  "dex": 626,
-+  "text": "Find it on Route 10."
++  "place": "Route 10"
 + },
 + {
 +  "dex": 627,
-+  "text": "Find it on Route 10.",
++  "place": "Route 10",
 +  "note": "White only"
 + },
 + {
 +  "dex": 628,
-+  "text": "Find it in dark grass on\nRoute 11.",
++  "place": "Route 11",
++  "how": "Dark grass",
 +  "note": "White only"
 + },
 + {
 +  "dex": 629,
-+  "text": "Find it on Route 10.",
++  "place": "Route 10",
 +  "note": "Black only"
 + },
 + {
 +  "dex": 630,
-+  "text": "Find it in dark grass on\nRoute 11.",
++  "place": "Route 11",
++  "how": "Dark grass",
 +  "note": "Black only"
 + },
 + {
 +  "dex": 631,
-+  "text": "Find it on Victory Road."
++  "place": "Victory Road"
 + },
 + {
 +  "dex": 632,
-+  "text": "Find it on Victory Road."
++  "place": "Victory Road"
 + },
 + {
 +  "dex": 633,
-+  "text": "Find it on Victory Road."
++  "place": "Victory Road"
 + },
 + {
 +  "dex": 634,
@@ -9096,12 +9258,281 @@ index 0000000..b21c730
 +  "unknown": true
 + }
 +]
+diff --git a/Source/Android/app/src/main/python/ranchgen5/unova_map.py b/Source/Android/app/src/main/python/ranchgen5/unova_map.py
+new file mode 100644
+index 0000000..b2daf58
+--- /dev/null
++++ b/Source/Android/app/src/main/python/ranchgen5/unova_map.py
+@@ -0,0 +1,263 @@
++"""The Unova map for the Wanted Pokémon page: drawn here in the colours of the Sinnoh map it sits
++beside (map.tpl, 216x168, 8-bit colour indices into a 48-colour palette), with the spots where
++the page's marker goes for each Unova place.
++
++It is a simple drawing of the region's layout, not a copy of any game's map: land, sea, the routes
++as roads, cities and towns as squares, and caves, forests and other places as small marks.
++"""
++import struct
++
++import numpy as np
++
++W, H = 216, 168
++
++# Colour indices in map.tpl's palette, checked against the palette when the map is made.
++SEA, SEA_MID, SEA_NEAR, FOAM = 0, 1, 2, 11
++LAND, LAND_SHADE, LAND_EDGE, LAND_EDGE2 = 13, 8, 4, 7
++FOREST, HILL, SAND = 9, 19, 20
++ROAD, ROAD_EDGE = 40, 31
++BRIDGE = 21
++CITY, CITY_LIGHT, CITY_DARK = 24, 28, 17
++SPOT, SPOT_LIGHT, SPOT_DARK = 6, 12, 3
++COLOURS = {SEA: (24, 161, 189), SEA_MID: (49, 178, 205), SEA_NEAR: (65, 202, 222),
++           FOAM: (148, 234, 246), LAND: (164, 218, 98), LAND_SHADE: (139, 202, 74),
++           LAND_EDGE: (90, 145, 8), LAND_EDGE2: (115, 178, 49), FOREST: (148, 161, 32),
++           HILL: (213, 194, 74), SAND: (222, 214, 164), ROAD: (255, 198, 82),
++           ROAD_EDGE: (255, 174, 57), BRIDGE: (230, 226, 230), CITY: (246, 105, 106),
++           CITY_LIGHT: (255, 161, 164), CITY_DARK: (197, 56, 57), SPOT: (115, 137, 255),
++           SPOT_LIGHT: (164, 186, 246), SPOT_DARK: (74, 97, 213)}
++
++CITIES = {  # name: (x, y, size)
++    "Nuvema Town": (40, 148, 9), "Accumula Town": (40, 124, 9), "Striaton City": (30, 96, 12),
++    "Nacrene City": (70, 96, 12), "Castelia City": (124, 140, 12), "Nimbasa City": (124, 84, 12),
++    "Driftveil City": (70, 64, 12), "Mistralton City": (56, 30, 12), "Icirrus City": (112, 22, 12),
++    "Opelucid City": (160, 26, 12), "Lacunosa Town": (172, 78, 9), "Undella Town": (192, 110, 9),
++    "Black City": (164, 106, 9), "Pokémon League": (202, 10, 12),
++}
++ROADS = [  # polylines; a part with "bridge" is drawn over water
++    ("Route 1", [(40, 148), (40, 124)]),
++    ("Route 2", [(40, 124), (40, 106), (30, 106), (30, 96)]),
++    ("Route 3", [(30, 96), (70, 96)]),
++    ("Pinwheel Forest", [(70, 96), (92, 96), (92, 114)]),
++    ("Skyarrow Bridge", [(92, 114), (92, 140), (124, 140)], "bridge"),
++    ("Route 4", [(124, 140), (124, 84)]),
++    ("Route 5", [(124, 84), (98, 84)]),
++    ("Driftveil Drawbridge", [(98, 84), (84, 74), (70, 74), (70, 64)], "bridge"),
++    ("Route 6", [(70, 64), (70, 40), (56, 40), (56, 30)]),
++    ("Route 7", [(56, 30), (86, 30), (100, 30), (100, 22), (112, 22)]),
++    ("Route 8", [(112, 22), (126, 32), (134, 32)]),
++    ("Tubeline Bridge", [(134, 32), (142, 26)], "bridge"),
++    ("Route 9", [(142, 26), (160, 26)]),
++    ("Route 10", [(160, 26), (184, 26), (192, 18), (202, 10)]),
++    ("Route 11", [(160, 26), (160, 50)]),
++    ("Village Bridge", [(160, 50), (166, 62)], "bridge"),
++    ("Route 12", [(166, 62), (172, 70), (172, 78)]),
++    ("Route 13", [(172, 78), (188, 78), (192, 92), (192, 110)]),
++    ("Route 14", [(192, 110), (204, 100), (206, 92)]),
++    ("Route 15", [(192, 110), (178, 106), (164, 106)]),
++    ("Marvelous Bridge", [(164, 106), (150, 96)], "bridge"),
++    ("Route 16", [(150, 96), (136, 90), (124, 84)]),
++]
++SPOTS = {  # caves, forests and other places, with the ground drawn around them
++    "Dreamyard": (20, 84, None), "Wellspring Cave": (52, 108, HILL), "Pinwheel Forest": (92, 104, FOREST),
++    "Desert Resort": (110, 110, SAND), "Relic Castle": (104, 102, SAND), "Cold Storage": (60, 76, None),
++    "Chargestone Cave": (78, 46, HILL), "Mistralton Cave": (42, 42, HILL), "Guidance Chamber": (42, 42, HILL),
++    "Celestial Tower": (86, 16, None), "Twist Mountain": (98, 32, HILL), "Dragonspiral Tower": (118, 8, None),
++    "Moor of Icirrus": (128, 40, None), "Victory Road": (188, 22, HILL), "Giant Chasm": (202, 66, HILL),
++    "Abundant Shrine": (206, 90, None), "Lostlorn Forest": (140, 76, FOREST), "P2 Laboratory": (150, 154, None),
++    "Liberty Garden": (130, 158, None),
++}
++# Ground that isn't next to a road: the far west, the southern islands and the east coast.
++EXTRA_LAND = [((14, 70), (30, 60), 12), ((40, 14), (90, 10), 10), ((120, 14), (150, 14), 10),
++              ((170, 40), (196, 46), 12), ((176, 92), (204, 120), 8), ((40, 150), (60, 156), 8),
++              ((150, 154), (156, 156), 6), ((130, 158), (132, 158), 5), ((112, 120), (114, 104), 12),
++              ((84, 52), (140, 60), 18), ((146, 40), (148, 72), 12), ((174, 44), (182, 62), 12),
++              ((44, 70), (50, 82), 7), ((150, 154), (162, 150), 5)]
++# Water kept open: the bay under Skyarrow Bridge and the strait under Driftveil Drawbridge.
++SEA_CUTS = [((104, 128), 9), ((86, 132), 6), ((86, 80), 5), ((138, 29), 4), ((163, 56), 4),
++            ((157, 101), 4)]
++# Places on the water with no mark of their own
++WATER_SPOTS = {"Route 17": (196, 134), "Route 18": (162, 150)}
++
++
++def place_spots():
++    """Where the marker goes for each named place: a city's centre, a spot's mark, or the middle
++    of a route's road."""
++    spots = dict(WATER_SPOTS)
++    spots.update({name: (x, y) for name, (x, y, _) in CITIES.items()})
++    spots.update({name: (x, y) for name, (x, y, _) in SPOTS.items()})
++    for road in ROADS:
++        name, points = road[0], road[1]
++        a, b = points[(len(points) - 1) // 2], points[len(points) // 2]
++        spots.setdefault(name, ((a[0] + b[0]) // 2, (a[1] + b[1]) // 2))
++    return spots
++
++
++def _segment_distance(px, py, a, b):
++    ax, ay = a
++    bx, by = b
++    dx, dy = bx - ax, by - ay
++    t = np.clip(((px - ax) * dx + (py - ay) * dy) / max(dx * dx + dy * dy, 1e-9), 0, 1)
++    return np.hypot(px - (ax + t * dx), py - (ay + t * dy))
++
++
++def draw():
++    """The map as a HxW array of colour indices."""
++    py, px = np.mgrid[0:H, 0:W].astype(float)
++    land_d = np.full((H, W), 1e9)
++    for road in ROADS:
++        if len(road) == 2:
++            for a, b in zip(road[1], road[1][1:]):
++                land_d = np.minimum(land_d, _segment_distance(px, py, a, b) - 12)
++    for x, y, _ in CITIES.values():
++        land_d = np.minimum(land_d, np.hypot(px - x, py - y) - 12)
++    for x, y, _ in SPOTS.values():
++        land_d = np.minimum(land_d, np.hypot(px - x, py - y) - 9)
++    for a, b, r in EXTRA_LAND:
++        land_d = np.minimum(land_d, _segment_distance(px, py, a, b) - r)
++    for (x, y), r in SEA_CUTS:
++        land_d = np.maximum(land_d, r - np.hypot(px - x, py - y))
++    # a slightly uneven coast
++    land_d += 1.6 * np.sin(px * 0.45 + py * 0.2) * np.cos(py * 0.37 - px * 0.11)
++    land = land_d <= 0
++
++    img = np.full((H, W), SEA, np.uint8)
++    img[land_d < 16] = SEA_MID
++    img[land_d < 7] = SEA_NEAR
++    img[(land_d < 1.5) & ~land] = FOAM
++    img[land] = LAND
++    shade = land & (np.sin(px * 0.21) * np.cos(py * 0.17) + 0.4 * np.sin((px + py) * 0.33) > 0.55)
++    img[shade] = LAND_SHADE
++    img[land & (land_d > -2.2)] = LAND_EDGE2
++    img[land & (land_d > -1.1)] = LAND_EDGE
++
++    for x, y, ground in SPOTS.values():
++        if ground is not None:
++            blob = (np.hypot((px - x) / 1.3, py - y) < 7) & land
++            img[blob] = ground
++
++    def line(points, width, colour, edge=None):
++        d = np.full((H, W), 1e9)
++        for a, b in zip(points, points[1:]):
++            d = np.minimum(d, _segment_distance(px, py, a, b))
++        if edge is not None:
++            img[d <= width / 2 + 1] = edge
++        img[d <= width / 2] = colour
++
++    for road in ROADS:
++        bridge = len(road) == 3
++        line(road[1], 4, BRIDGE if bridge else ROAD, LAND_EDGE if bridge else ROAD_EDGE)
++
++    for x, y, size in CITIES.values():
++        h = size // 2
++        x0, y0 = x - h, y - h
++        img[y0:y0 + size, x0:x0 + size] = CITY_DARK
++        img[y0:y0 + size - 1, x0:x0 + size - 1] = CITY_LIGHT
++        img[y0 + 1:y0 + size - 1, x0 + 1:x0 + size - 1] = CITY
++    for name, (x, y, _) in SPOTS.items():
++        if name == "Guidance Chamber":
++            continue        # inside Mistralton Cave
++        img[y - 3:y + 3, x - 4:x + 4] = SPOT_DARK
++        img[y - 3:y + 2, x - 4:x + 3] = SPOT_LIGHT
++        img[y - 2:y + 2, x - 3:x + 3] = SPOT
++    return img
++
++
++def to_ci8(img):
++    """HxW indices -> the bytes of a CI8 texture (8x4 tiles)."""
++    out = bytearray()
++    for ty in range(0, H, 4):
++        for tx in range(0, W, 8):
++            out += img[ty:ty + 4, tx:tx + 8].astype(np.uint8).tobytes()
++    return bytes(out)
++
++
++# ----------------------------------------------------------------------------- game files
++TPL_IMAGE = 0xC0                    # map.tpl: header and palette, then the CI8 image here
++LAYOUT_PANE = "map_unova"           # the second map picture on the page (wanted_map.brlyt)
++TEXTURE = "map_unova.tpl"
++
++
++def make_tpl(map_tpl: bytes) -> bytes:
++    """map_unova.tpl: map.tpl with the Unova drawing in place of its picture, same palette."""
++    h, w, fmt, offset = struct.unpack_from(">HHII", map_tpl, struct.unpack_from(">I", map_tpl, 12)[0])
++    palette_offset = struct.unpack_from(">I", map_tpl, struct.unpack_from(">I", map_tpl, 16)[0] + 8)[0]
++    if (w, h, fmt, offset) != (W, H, 9, TPL_IMAGE):
++        raise RuntimeError("map.tpl isn't the 216x168 colour-index picture this was made for")
++    for index, rgb in COLOURS.items():
++        c = struct.unpack_from(">H", map_tpl, palette_offset + 2 * index)[0]
++        got = ((c >> 11) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31)
++        if got != rgb:
++            raise RuntimeError(f"map.tpl colour {index} is {got}, expected {rgb}")
++    image = to_ci8(draw())
++    return map_tpl[:TPL_IMAGE] + image + map_tpl[TPL_IMAGE + len(image):]
++
++
++def _sections(d):
++    count = struct.unpack_from(">H", d, 0xE)[0]
++    o = struct.unpack_from(">H", d, 0xC)[0]
++    out = []
++    for _ in range(count):
++        size = struct.unpack_from(">I", d, o + 4)[0]
++        out.append(bytearray(d[o:o + size]))
++        o += size
++    return d[:struct.unpack_from(">H", d, 0xC)[0]], out
++
++
++def _pad4(b):
++    return b + b"\0" * (-len(b) % 4)
++
++
++def add_to_layout(brlyt: bytes) -> bytes:
++    """wanted_map.brlyt with the Unova texture, a material for it and a hidden picture pane
++    "map_unova" just above "map", in the same place and size. The game shows one or the other."""
++    header, sections = _sections(brlyt)
++    names = [bytes(s[:4]) for s in sections]
++
++    txl = sections[names.index(b"txl1")]
++    count = struct.unpack_from(">H", txl, 8)[0]
++    base = 12
++    textures = []
++    for i in range(count):
++        at = base + struct.unpack_from(">I", txl, base + 8 * i)[0]
++        textures.append(bytes(txl[at:txl.index(b"\0", at)]))
++    if TEXTURE.encode() in textures:
++        raise RuntimeError("the layout already has the Unova map")
++    textures.append(TEXTURE.encode())
++    table, strings = b"", b""
++    for t in textures:
++        table += struct.pack(">II", 8 * len(textures) + len(strings), 0)
++        strings += t + b"\0"
++    body = _pad4(struct.pack(">HH", len(textures), 0) + table + strings)
++    sections[names.index(b"txl1")] = bytearray(b"txl1" + struct.pack(">I", 8 + len(body)) + body)
++    texture_index = len(textures) - 1
++
++    mat = sections[names.index(b"mat1")]
++    count = struct.unpack_from(">H", mat, 8)[0]
++    offsets = list(struct.unpack_from(">%dI" % count, mat, 12)) + [len(mat)]
++    materials = [bytes(mat[offsets[i]:offsets[i + 1]]) for i in range(count)]
++    map_material = next(i for i, m in enumerate(materials) if m[:20].rstrip(b"\0") == b"map")
++    new = bytearray(materials[map_material])
++    new[:20] = LAYOUT_PANE.encode().ljust(20, b"\0")
++    struct.pack_into(">H", new, 0x40, texture_index)
++    materials.append(bytes(new))
++    start = 12 + 4 * len(materials)
++    table, offset = b"", start
++    for m in materials:
++        table += struct.pack(">I", offset)
++        offset += len(m)
++    body = struct.pack(">HH", len(materials), 0) + table + b"".join(materials)
++    sections[names.index(b"mat1")] = bytearray(b"mat1" + struct.pack(">I", 8 + len(body)) + body)
++
++    pane_at = next(i for i, s in enumerate(sections)
++                   if s[:4] == b"pic1" and s[12:28].rstrip(b"\0") == b"map")
++    pane = bytearray(sections[pane_at])
++    pane[8] &= ~1                                   # hidden until the game shows it
++    pane[12:28] = LAYOUT_PANE.encode().ljust(16, b"\0")
++    struct.pack_into(">H", pane, 0x5C, len(materials) - 1)
++    sections.insert(pane_at + 1, pane)
++
++    out = bytearray(header) + b"".join(sections)
++    struct.pack_into(">I", out, 8, len(out))
++    struct.pack_into(">H", out, 0xE, len(sections))
++    return bytes(out)
 diff --git a/Source/Android/app/src/main/python/ranchgen5/code_patch.py b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
 new file mode 100644
-index 0000000..4919aac
+index 0000000..baf4df5
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
-@@ -0,0 +1,982 @@
+@@ -0,0 +1,1000 @@
 +"""The Gen 5 changes to the game's program (main.dol): new species data, and the code that reads it."""
 +import csv
 +import json
@@ -9109,7 +9540,7 @@ index 0000000..4919aac
 +import struct
 +import unicodedata
 +
-+from . import gen5_hints, gen5_text
++from . import gen5_hints, gen5_text, unova_map
 +
 +HERE = pathlib.Path(__file__).resolve().parent
 +
@@ -9977,6 +10408,12 @@ index 0000000..4919aac
 +        tail.append(0)
 +    hints_va = OLD_ARENA_LO + table_size + len(tail)
 +    tail += gen5_hints.build_table(dol.read(gen5_hints.HINTS_VA, gen5_hints.OLD_ROWS * gen5_hints.ROW))
++    pins_va = OLD_ARENA_LO + table_size + len(tail)
++    tail += gen5_hints.build_pins(dol.read(gen5_hints.PINS_VA, gen5_hints.OLD_PINS * gen5_hints.PIN))
++    unova_name_va = OLD_ARENA_LO + table_size + len(tail)
++    tail += unova_map.LAYOUT_PANE.encode("ascii") + b"\0"
++    while len(tail) % 4:
++        tail.append(0)
 +    bad_move = [(e.species, e.form, BODY_TYPES[struct.unpack(">I", e.raw[0xC:0x10])[0]], e.raw[0x13])
 +                for e in entries if struct.unpack(">I", e.raw[0xC:0x10])[0] < len(BODY_TYPES)
 +                and e.raw[0x13] not in MOVEMENT_ALLOWED.get(BODY_TYPES[struct.unpack(">I", e.raw[0xC:0x10])[0]], (0,))]
@@ -9996,6 +10433,8 @@ index 0000000..4919aac
 +    cave += waltz
 +    casts, cast_start, cast_fail = build_cast_cave(cave_va + len(cave))
 +    cave += casts
++    map_code, map_entries = gen5_hints.build_map_cave(cave_va + len(cave), unova_name_va)
++    cave += map_code
 +    if dol.u32(FORM_ZERO_VA) != 0x38600000 or dol.u32(FORM_ZERO_VA + 4) != 0x4E800020:
 +        raise RuntimeError("form getter does not match")
 +    if dol.u32(CRY_ADD_VA) != 0x38630033 or dol.u32(CRY_ADD_VA + 4) != 0x4E800020:
@@ -10029,6 +10468,16 @@ index 0000000..4919aac
 +
 +    for lis_va, addi_va in gen5_hints.REFS:
 +        patch_lis_addi(dol, lis_va, addi_va, hints_va, expect=gen5_hints.HINTS_VA)
++    for lis_va, addi_va in gen5_hints.PIN_REFS:
++        patch_lis_addi(dol, lis_va, addi_va, pins_va, expect=gen5_hints.PINS_VA)
++    for va, insn in gen5_hints.PIN_COUNTS.items():
++        if dol.u32(va) != insn:
++            raise RuntimeError(f"map spot count code mismatch at {va:#x}")
++        dol.w32(va, (insn & 0xFFFF0000) | gen5_hints.pin_count())
++    for va, entry in map_entries.items():
++        if dol.u32(va) != _branch(va, gen5_hints.FIND_PANE, 1):
++            raise RuntimeError(f"map pane lookup mismatch at {va:#x}")
++        dol.w32(va, _branch(va, entry, 1))
 +
 +    # personal data: new table, form indices shifted past the Gen 5 species
 +    for lis_va, addi_va in PERSONAL_REFS:
