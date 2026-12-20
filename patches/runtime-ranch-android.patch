@@ -837,10 +837,10 @@ index 0000000..59478f8
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/map.js b/Source/Android/app/src/main/assets/transfer/map.js
 new file mode 100644
-index 0000000..b0e8a8c
+index 0000000..85b448a
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/map.js
-@@ -0,0 +1,1137 @@
+@@ -0,0 +1,1224 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +"use strict";
 +
@@ -896,11 +896,13 @@ index 0000000..b0e8a8c
 +    shadow: "#4d75a36b", farShadow: "#4d75a347", roof: ["#b9d0ea", "#9dbadb"], roofLine: "#eef6ffd9", cone: "255,226,122"
 +  }
 +};
++THEMES.winter = THEMES.holiday;
 +const BULBS = ["#ff4b4b", "#ffd23f", "#3fb6ff", "#4fd06a"];
 +
 +let theme = THEMES.normal;
-+let isHoliday = false;
-+let season = "normal";        // normal, spring, summer, autumn or holiday
++let isSnowy = false;          // The holiday or winter
++let isFestive = false;        // The holiday's lights, wreaths, presents and star
++let season = "normal";        // normal, spring, summer, autumn, holiday or winter
 +const LEAVES = ["#e8602a", "#f6a028", "#ce3a22", "#fac43c"];
 +const PETALS = ["#ffb6ce", "#ffd6e4", "#f696ba", "#fff0f6"];
 +let layout = 0;
@@ -1026,9 +1028,9 @@ index 0000000..b0e8a8c
 +  c.save();
 +  c.translate(x, y);
 +  c.scale(size, size);
-+  c.fillStyle = isHoliday ? "#5f9c74" : season === "autumn" ? "#b8742e" : season === "spring" ? "#6cbf4a" : "#3f9a3c";
++  c.fillStyle = isSnowy ? "#5f9c74" : season === "autumn" ? "#b8742e" : season === "spring" ? "#6cbf4a" : "#3f9a3c";
 +  c.fill(new Path2D("M0 2C-4 -6 -12 -8 -14 -7C-10 -3 -7 2 0 3C7 2 10 -3 14 -7C12 -8 4 -6 0 2Z"));
-+  if (isHoliday) {
++  if (isSnowy) {
 +    c.fillStyle = "#f4f9ff";
 +    c.beginPath();
 +    c.ellipse(0, 3, 15, 5, 0, 0, 7);
@@ -1111,7 +1113,7 @@ index 0000000..b0e8a8c
 +      drawLeaf(c, x + (i * 11 - 8) * size, y + (i % 2) * 6 * size, size, pick * 40 + i, LEAVES[Math.floor(pick * 97 + i) % 4]);
 +    return;
 +  }
-+  if (isHoliday) {
++  if (isSnowy) {
 +    if (pick < 0.3) {
 +      c.fillStyle = "#c3d8ef80";
 +      c.beginPath();
@@ -1203,7 +1205,7 @@ index 0000000..b0e8a8c
 +  c.fillStyle = gradient(back, -62, theme.roof);
 +  c.fill(new Path2D(`M${-half - 14} -62Q0 -118 ${half + 14} -62V${back}H${-half - 14}Z`));
 +  c.strokeStyle = theme.roofLine;
-+  c.lineWidth = isHoliday ? 13 : 4;
++  c.lineWidth = isSnowy ? 13 : 4;
 +  for (let i = 1; i <= 9; i++)
 +    c.stroke(new Path2D(`M${-half - 14} ${-62 - i * 34}Q0 ${-118 - i * 34} ${half + 14} ${-62 - i * 34}`));
 +  c.fillStyle = "#a8402c";
@@ -1212,13 +1214,13 @@ index 0000000..b0e8a8c
 +  c.lineWidth = 3;
 +  for (let i = 1; i < 5; i++) c.stroke(new Path2D(`M${-half} ${-i * 16}H${half}`));
 +  c.strokeStyle = "#fff";
-+  c.lineWidth = isHoliday ? 17 : 10;
++  c.lineWidth = isSnowy ? 17 : 10;
 +  c.lineCap = "round";
 +  c.stroke(new Path2D(`M${-half - 14} -60Q0 -116 ${half + 14} -60`));
 +  for (const [door, width] of [[-128, 96], [0, 84], [128, 96]]) {
 +    const w = width / 2;
 +    const shape = new Path2D(`M${door - w} 0V-34Q${door} -62 ${door + w} -34V0Z`);
-+    c.fillStyle = door ? "#8c3322" : isHoliday ? "#ffcf6b" : "#3a1d14";
++    c.fillStyle = door ? "#8c3322" : isFestive ? "#ffcf6b" : "#3a1d14";
 +    c.fill(shape);
 +    c.lineWidth = 8;
 +    c.lineCap = "butt";
@@ -1226,16 +1228,18 @@ index 0000000..b0e8a8c
 +    c.lineWidth = 6;
 +    if (door) c.stroke(new Path2D(`M${door - w} 0L${door + w} -36M${door + w} 0L${door - w} -36`));
 +  }
-+  if (isHoliday) {
++  if (isSnowy) {
 +    for (let i = 0; i < 17; i++) {
 +      const t = (i + 0.5) / 17;
 +      const bx = (half + 14) * (2 * t - 1), by = -60 - 112 * t * (1 - t);
 +      c.fillStyle = "#eaf5ff";
 +      c.fill(new Path2D(`M${bx - 9} ${by + 5}h12l-6 ${10 + i * 7 % 13}z`));
-+      drawBulb(c, bx + 13, by + 14, i, 6);
++      if (isFestive) drawBulb(c, bx + 13, by + 14, i, 6);
 +    }
-+    drawWreath(c, -128, -22, 22);
-+    drawWreath(c, 128, -22, 22);
++    if (isFestive) {
++      drawWreath(c, -128, -22, 22);
++      drawWreath(c, 128, -22, 22);
++    }
 +  }
 +  const edge = (t, drop = 0) => [(half + 14) * (2 * t - 1), -60 - 112 * t * (1 - t) + drop];
 +  if (season === "spring") {
@@ -1450,6 +1454,88 @@ index 0000000..b0e8a8c
 +  c.restore();
 +}
 +
++/** Winter's snowman: soft and round, in a knitted hat and a checked scarf, with rosy cheeks. */
++function drawWinterSnowman(c, x, y, s) {
++  c.save();
++  c.translate(x, y);
++  c.scale(s, s);
++  c.fillStyle = theme.shadow;
++  c.beginPath();
++  c.ellipse(0, 3, 58, 15, 0, 0, 7);
++  c.fill();
++  for (const [by, radius] of [[-36, 40], [-92, 33]]) {
++    const snow = c.createRadialGradient(-radius * 0.3, by - radius * 0.4, 0, 0, by, radius);
++    snow.addColorStop(0.5, "#fff");
++    snow.addColorStop(1, "#c3d6ec");
++    c.fillStyle = snow;
++    c.strokeStyle = "#a9c2de";
++    c.lineWidth = 2;
++    c.beginPath();
++    c.arc(0, by, radius, 0, 7);
++    c.fill();
++    c.stroke();
++  }
++  // The face
++  c.fillStyle = "#f8a0a0";
++  for (const side of [-1, 1]) {
++    c.beginPath();
++    c.ellipse(side * 19, -84, 7, 5.5, 0, 0, 7);
++    c.fill();
++  }
++  for (const side of [-1, 1]) {
++    c.fillStyle = "#48607a";
++    c.beginPath();
++    c.arc(side * 11, -93, 4.6, 0, 7);
++    c.fill();
++    c.fillStyle = "#fff";
++    c.beginPath();
++    c.arc(side * 11 - 1.4, -94.6, 1.5, 0, 7);
++    c.fill();
++  }
++  c.strokeStyle = "#60505a";
++  c.lineWidth = 1.6;
++  c.lineCap = "round";
++  c.stroke(new Path2D("M-5 -84q2.5 3 5 0q2.5 3 5 0"));
++  // The scarf, checked, tied at the side
++  c.fillStyle = "#fae49e";
++  c.strokeStyle = "#e2c47a";
++  c.lineWidth = 1.5;
++  const scarf = new Path2D("M-30 -68Q0 -56 30 -68L30 -56Q0 -44 -30 -56Z");
++  c.fill(scarf);
++  c.stroke(scarf);
++  c.strokeStyle = "#96cee2";
++  c.lineWidth = 2;
++  for (let i = -24; i <= 24; i += 12) c.stroke(new Path2D(`M${i} ${-63 + Math.abs(i) * 0.25 - 6}v12`));
++  c.fillStyle = "#fae49e";
++  c.strokeStyle = "#e2c47a";
++  c.lineWidth = 1.5;
++  for (const shape of ["M30 -62l14 -9l3 13z", "M30 -62l14 9l-1 -14z", "M28 -60l10 26l-9 2l-6 -24z"]) {
++    const part = new Path2D(shape);
++    c.fill(part);
++    c.stroke(part);
++  }
++  // The hat: a knitted dome with a light zigzag and diamonds in it, a band and a pom-pom
++  c.fillStyle = "#96c6e8";
++  c.fill(new Path2D("M-29 -110Q-28 -146 0 -148Q28 -146 29 -110Z"));
++  c.strokeStyle = "#ecf6fc";
++  c.lineWidth = 2.6;
++  c.lineJoin = "round";
++  c.stroke(new Path2D("M-24 -132l6 -6l6 6l6 -6l6 6l6 -6l6 6l6 -6l6 6"));
++  c.fillStyle = "#ecf6fc";
++  for (const hx of [-18, -6, 6, 18]) c.fill(new Path2D(`M${hx} -125l4 5l-4 5l-4 -5z`));
++  c.fillStyle = "#b2e2de";
++  c.beginPath();
++  c.roundRect(-31, -114, 62, 10, 4);
++  c.fill();
++  c.fillStyle = "#fff";
++  c.strokeStyle = "#c3d6ec";
++  c.beginPath();
++  c.arc(0, -152, 9, 0, 7);
++  c.fill();
++  c.stroke();
++  c.restore();
++}
++
 +function drawSnowman(c, x, y, s) {
 +  c.save();
 +  c.translate(x, y);
@@ -1545,7 +1631,7 @@ index 0000000..b0e8a8c
 +  c.fillStyle = theme.band;
 +  for (let z = Math.floor(top / 4) * 4; z < bottom; z += 4)
 +    c.fillRect(-edge, pixelsY(z), width, 2 * scale * DEPTH);
-+  const spacing = isHoliday ? 4 : 2.4;
++  const spacing = isSnowy ? 4 : 2.4;
 +  for (let z = Math.floor(top / spacing) * spacing; z < bottom; z += spacing) {
 +    for (let x = Math.floor(left / spacing) * spacing; x < right; x += spacing) {
 +      if (z > -85 && random(x, z) < 0.62)
@@ -1557,12 +1643,12 @@ index 0000000..b0e8a8c
 +    .forEach(([x, z], i) => path[i ? "lineTo" : "moveTo"](pixelsX(x), pixelsY(z)));
 +  path.closePath();
 +  c.lineJoin = "round";
-+  c.lineWidth = (isHoliday ? 12 : 5) * s;
++  c.lineWidth = (isSnowy ? 12 : 5) * s;
 +  c.strokeStyle = theme.pathEdge;
 +  c.stroke(path);
 +  c.fillStyle = theme.path;
 +  c.fill(path);
-+  if (isHoliday) {
++  if (isFestive) {
 +    const glow = c.createRadialGradient(pixelsX(0), pixelsY(-86), 0, pixelsX(0), pixelsY(-86), 90 * s);
 +    glow.addColorStop(0, "#fff3b0d0");
 +    glow.addColorStop(1, "#fff3b000");
@@ -1571,7 +1657,7 @@ index 0000000..b0e8a8c
 +  }
 +  c.restore();
 +  drawBarn(c, pixelsX(0), pixelsY(BARN_Z), s);
-+  if (isHoliday) drawSnowman(c, pixelsX(-9.2), pixelsY(-80.6), s);
++  if (isSnowy) (isFestive ? drawSnowman : drawWinterSnowman)(c, pixelsX(-9.2), pixelsY(-80.6), s);
 +  drawYard(c, s);
 +}
 +
@@ -1585,7 +1671,7 @@ index 0000000..b0e8a8c
 +  c.roundRect(x - 7 * s, y - 40 * s, 14 * s, 44 * s, 2.5 * s);
 +  c.fill();
 +  c.stroke();
-+  if (isHoliday) {
++  if (isSnowy) {
 +    c.fillStyle = "#fff";
 +    c.beginPath();
 +    c.ellipse(x, y - 41 * s, 11 * s, 8 * s, 0, 0, 7);
@@ -1612,10 +1698,10 @@ index 0000000..b0e8a8c
 +    c.fillRect(x - 8 * s, y - length / 2, 18 * s, length);
 +    c.fillStyle = theme.railShade;
 +    c.fillRect(x - 5 * s, y - length / 2 - 28 * s, 10 * s, length);
-+    c.fillStyle = isHoliday ? "#fff" : theme.rail;
-+    c.fillRect(x - 4 * s, y - length / 2 - 28 * s, (isHoliday ? 5 : 8) * s, length);
++    c.fillStyle = isSnowy ? "#fff" : theme.rail;
++    c.fillRect(x - 4 * s, y - length / 2 - 28 * s, (isSnowy ? 5 : 8) * s, length);
 +    for (const at of [-0.5, 0, 0.5]) drawPost(c, x, y + at * length, s);
-+    if (isHoliday) drawWreath(c, x, y - 18 * s, 17 * s);
++    if (isFestive) drawWreath(c, x, y - 18 * s, 17 * s);
 +  } else {
 +    const left = x - length / 2;
 +    c.fillStyle = theme.farShadow;
@@ -1625,13 +1711,13 @@ index 0000000..b0e8a8c
 +      c.fillRect(left, y + rail * s, length, 9 * s);
 +      c.fillStyle = theme.railShade;
 +      c.fillRect(left, y + (rail + 6) * s, length, 4 * s);
-+      if (isHoliday) {
++      if (isSnowy) {
 +        c.fillStyle = "#fff";
 +        c.fillRect(left, y + (rail - 3) * s, length, 6 * s);
 +      }
 +    }
 +    for (const at of [-0.5, 0, 0.5]) drawPost(c, x + at * length, y, s);
-+    if (isHoliday) {
++    if (isFestive) {
 +      for (const start of [0, 0.5]) {
 +        const from = left + start * length, step = length / 2;
 +        c.strokeStyle = "#2b8049";
@@ -1656,7 +1742,7 @@ index 0000000..b0e8a8c
 +  const picture = makeCanvas(90 * s, 150 * s);
 +  const c = picture.getContext("2d");
 +  const x = 45 * s, y = 135 * s;
-+  if (isHoliday) {
++  if (isSnowy) {
 +    drawTree(c, x, y, s * 0.5, false);
 +  } else if (season === "spring") {
 +    drawRoundTree(c, x, y, s * 0.42, PETALS);
@@ -1848,7 +1934,7 @@ index 0000000..b0e8a8c
 +    ...stakes.map(([x, z, north]) => [z, () => [-1.5, 1.5].forEach(at => drawPiece("stake", north ? x : x + at, north ? z + at : z))]),
 +    ...map.pokemon.map(pokemon => [pokemon[5], () => drawPokemon(pokemon, now)])
 +  ];
-+  if (isHoliday) all.push([-81, () => drawTree(context, pixelsX(9.4), pixelsY(-81), scale / MOCKUP_SCALE, true)]);
++  if (isSnowy) all.push([-81, () => drawTree(context, pixelsX(9.4), pixelsY(-81), scale / MOCKUP_SCALE, isFestive)]);
 +  const s = scale / MOCKUP_SCALE;
 +  if (season === "spring") all.push([-81, () => drawRoundTree(context, pixelsX(9.4), pixelsY(-81), s, PETALS)]);
 +  if (season === "autumn") all.push([-81, () => drawRoundTree(context, pixelsX(9.4), pixelsY(-81), s, LEAVES)]);
@@ -1860,7 +1946,7 @@ index 0000000..b0e8a8c
 +  if (!isFocused || !name) $("tag").hidden = true;
 +  all.sort((a, b) => a[0] - b[0]).forEach(([, show]) => show());
 +  if (marker) marker();
-+  if (isHoliday) drawSnow(now);
++  if (isSnowy) drawSnow(now);
 +  if (season === "spring" || season === "autumn") drawFalling(now);
 +  if (season === "summer") drawButterflies(now);
 +
@@ -1939,7 +2025,7 @@ index 0000000..b0e8a8c
 +}
 +
 +let lastThemeCheck = 0;
-+const SEASONS = ["normal", "holiday", "spring", "summer", "autumn"];
++const SEASONS = ["normal", "holiday", "spring", "summer", "autumn", "winter"];
 +
 +/** Every frame of the screen it's on, so the map moves at that screen's refresh rate. */
 +function tick(now) {
@@ -1949,7 +2035,8 @@ index 0000000..b0e8a8c
 +    const was = season;
 +    season = SEASONS[RanchApp.getTheme()] || "normal";
 +    if (season !== was) {
-+      isHoliday = season === "holiday";
++      isSnowy = season === "holiday" || season === "winter";
++      isFestive = season === "holiday";
 +      theme = THEMES[season];
 +      ground = null;
 +      pieces = {};
@@ -2737,7 +2824,7 @@ index 0000000..de350de
 +</html>
 diff --git a/Source/Android/app/src/main/assets/transfer/settings.js b/Source/Android/app/src/main/assets/transfer/settings.js
 new file mode 100644
-index 0000000..bbd7482
+index 0000000..87f76ed
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/settings.js
 @@ -0,0 +1,169 @@
@@ -2761,8 +2848,8 @@ index 0000000..bbd7482
 +  { id: "gen5", name: "Gen 5", choices: ON_OFF, note: NEXT_PLAY,
 +    help: "Keep this on if any Gen 5 Pokémon live in your ranch. The original game doesn't know them." },
 +  { id: "holiday", name: "Ranch theme",
-+    choices: [[0, "Off"], [1, "Auto"], [2, "Holiday"], [3, "Spring"], [4, "Summer"], [5, "Fall"]], note: NEXT_PLAY,
-+    help: "Dresses the ranch for a season. Auto follows the date: spring from March, summer from June, fall from September, the holiday in December, and the plain ranch in January and February. Your save stays as it is." },
++    choices: [[0, "Off"], [1, "Auto"], [2, "Holiday"], [6, "Winter"], [3, "Spring"], [4, "Summer"], [5, "Fall"]], note: NEXT_PLAY,
++    help: "Dresses the ranch for a season. Holiday has lights, wreaths and a decorated tree; Winter is the same snow without them. Auto follows the date: spring from March, summer from June, fall from September, the holiday in December, and winter in January and February. Your save stays as it is." },
 +  { id: "skipHome", name: "Skip home", choices: ON_OFF,
 +    help: "Skips the home screen and goes straight to the game when you open the app. Leave the game to get back here." },
 +  { id: "dualCore", name: "Dual Core", choices: ON_OFF, note: NEXT_PLAY,
@@ -3748,7 +3835,7 @@ index 0000000..5d84b24
 +  }, READ_MS);
 +});
 diff --git a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
-index 2ead4b5..9a7c031 100644
+index 2ead4b5..cfa6f5b 100644
 --- a/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 +++ b/Source/Android/app/src/main/java/org/dolphinemu/dolphinemu/NativeLibrary.kt
 @@ -282,6 +282,87 @@ object NativeLibrary {
@@ -3817,7 +3904,7 @@ index 2ead4b5..9a7c031 100644
 +    @JvmStatic
 +    external fun IsRanchDecorated(): Boolean
 +
-+    /** The running game's ranch theme: 0 none, 1 holiday, 2 spring, 3 summer, 4 autumn. */
++    /** The running game's ranch theme: 0 none, 1 holiday, 2 spring, 3 summer, 4 autumn, 5 winter. */
 +    @JvmStatic
 +    external fun GetRanchTheme(): Int
 +
@@ -17595,10 +17682,10 @@ index 128301d..aa73aef 100644
    Gecko::Shutdown();
 diff --git a/Source/Core/Core/Cheats/RanchHoliday.cpp b/Source/Core/Core/Cheats/RanchHoliday.cpp
 new file mode 100644
-index 0000000..713a6a2
+index 0000000..7ae5ebb
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchHoliday.cpp
-@@ -0,0 +1,2365 @@
+@@ -0,0 +1,2502 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchHoliday.h"
@@ -17617,6 +17704,7 @@ index 0000000..713a6a2
 +#include <random>
 +#include <span>
 +#include <string>
++#include <tuple>
 +#include <utility>
 +
 +#include <fmt/format.h>
@@ -17986,7 +18074,8 @@ index 0000000..713a6a2
 +  std::vector<Triangle> m_triangles;
 +};
 +
-+void AddBarnDecorations(Shape* shape)
++// Without festive, only the snow and the icicles: no lights or wreaths.
++void AddBarnDecorations(Shape* shape, bool festive)
 +{
 +  // The front edge of the roof, and how far back and forward it goes.
 +  constexpr std::array<Vec, 5> ROOF{
@@ -18016,7 +18105,7 @@ index 0000000..713a6a2
 +      shape->AddCone({p.x, p.y + 0.02f, -86.78f}, p.y - icicle(random), 0.07f, 0, 4,
 +                     {206, 228, 250}, SNOW_EDGE);
 +    }
-+    const int bulbs = static_cast<int>(length / 0.6f);
++    const int bulbs = festive ? static_cast<int>(length / 0.6f) : 0;
 +    for (int k = 0; k < bulbs; ++k)
 +    {
 +      const Vec p = Mix(a, b, static_cast<float>(k) / bulbs);
@@ -18029,13 +18118,16 @@ index 0000000..713a6a2
 +                   SNOW_EDGE, {end.x, 0, 0});
 +  }
 +
++  if (!festive)
++    return;
 +  // One on each door, and one around the window
 +  shape->AddWreath({-3.65f, 0.62f, -86.7f}, 0.62f, 1, 12);
 +  shape->AddWreath({3.6f, 0.62f, -86.7f}, 0.62f, 1, 12);
 +  shape->AddWreath({0, 4.5f, -86.72f}, 0.95f, 1, 16);
 +}
 +
-+void AddTree(Shape* shape, const Vec& base)
++// Without festive, a plain snowy pine: no lights, star or presents.
++void AddTree(Shape* shape, const Vec& base, bool festive)
 +{
 +  constexpr Color LEAVES{30, 104, 60}, LEAVES_LIGHT{42, 128, 76};
 +  shape->AddCone(base - Vec{0, 0.4f, 0}, base.y + 1.1f, 0.32f, 0.28f, 7, BARK, {94, 62, 36});
@@ -18059,7 +18151,7 @@ index 0000000..713a6a2
 +    shape->AddDisc(bottom, layer.radius, SIDES, {22, 78, 46}, -1, layer.turn);
 +    shape->AddCone(base + Vec{0, layer.top - height * SNOWY + 0.03f, 0}, base.y + layer.top + 0.07f,
 +                   layer.radius * SNOWY + 0.05f, 0, SIDES, SNOW, {226, 238, 252}, layer.turn);
-+    const int bulbs = static_cast<int>(5 * layer.radius);
++    const int bulbs = festive ? static_cast<int>(5 * layer.radius) : 0;
 +    for (int i = 0; i < bulbs; ++i)
 +    {
 +      const float up = i % 2 ? 0.1f : 0.27f;
@@ -18068,6 +18160,8 @@ index 0000000..713a6a2
 +    }
 +  }
 +
++  if (!festive)
++    return;
 +  const Vec star = base + Vec{0, 7.1f, 0};
 +  const auto star_point = [&](int i) {
 +    const float reach = i % 2 ? 0.23f : 0.55f;
@@ -18492,6 +18586,123 @@ index 0000000..713a6a2
 +  AddLeafPile(shape, {-11.3f, -0.43f, -84.5f}, 1.1f, 2);
 +}
 +
++// Winter's snowman: soft and round, with a knitted hat, a checked scarf tied at the side and rosy
++// cheeks, and no carrot, coal or sticks.
++void AddWinterSnowman(Shape* shape, const Vec& base)
++{
++  constexpr Color HAT{150, 198, 232}, HAT_TOP{196, 226, 248}, BAND{178, 226, 222};
++  constexpr Color SCARF{250, 228, 158}, SCARF_TOP{255, 242, 196}, CHECK{150, 206, 226};
++  constexpr Color EYE{72, 96, 116}, CHEEK{248, 160, 160}, MOUTH{96, 78, 84};
++
++  shape->AddSnowball(base + Vec{0, 0.85f, 0}, 1.0f);
++  const Vec head = base + Vec{0, 2.45f, 0};
++  constexpr float HEAD = 0.8f;
++  shape->AddSnowball(head, HEAD);
++  const auto on_head = [&](float x, float y) {
++    return head + Normalize(Vec{x, y, std::sqrt(std::max(0.0f, 1 - x * x - y * y))}) * HEAD;
++  };
++
++  // The face
++  for (const float side : {-1.0f, 1.0f})
++  {
++    const Vec eye = on_head(side * 0.3f, 0.08f);
++    shape->AddBall(eye, 0.115f, EYE, Lighter(EYE, 0.3f), 5, 10);
++    shape->AddBall(eye + Vec{side * -0.03f, 0.04f, 0.1f}, 0.04f, {255, 255, 255}, {255, 255, 255}, 3, 6);
++    shape->AddBall(on_head(side * 0.6f, -0.2f) - Normalize(on_head(side * 0.6f, -0.2f) - head) * 0.06f,
++                   0.15f, CHEEK, Lighter(CHEEK, 0.25f), 4, 10);
++  }
++  std::vector<Vec> mouth;
++  for (int i = 0; i <= 6; ++i)
++  {
++    const float t = i / 6.0f, x = (t - 0.5f) * 0.2f;
++    const float y = -0.24f - 0.035f * std::abs(std::sin(2 * PI * t));
++    mouth.push_back(on_head(x, y) + Normalize(on_head(x, y) - head) * 0.012f);
++  }
++  shape->AddTube(mouth, 0.016f, 4, MOUTH, MOUTH);
++
++  // The hat: a knitted dome with a light zigzag and a row of diamonds knitted into it, a band and a
++  // pom-pom. The pattern is in the colours of the dome's corners. The band hides the dome's bottom.
++  {
++    constexpr int SIDES = 64, RINGS = 32;
++    constexpr float RADIUS = 0.62f, SQUASH = 0.82f, BOTTOM = 0.6f * PI;
++    const Vec center = head + Vec{0, 0.42f, 0};
++    const auto pattern = [](float v, float angle) {
++      const float zig = 2 * std::abs(std::fmod(angle * 8 / (2 * PI) + 8, 1.0f) - 0.5f) * 2 - 1;
++      if (std::abs(v - (0.27f + 0.06f * zig)) < 0.045f)
++        return true;
++      const float step = 2 * PI / 8;
++      const float off = std::remainder(angle - step / 2, step);
++      return std::abs(v - 0.53f) / 0.1f + std::abs(off) / 0.2f < 1;
++    };
++    const auto corner = [&](int side, int ring) {
++      const float down = BOTTOM * ring / RINGS;
++      const float angle = 2 * PI * side / SIDES;
++      const Vec unit{std::sin(down) * std::cos(angle), std::cos(down), std::sin(down) * std::sin(angle)};
++      const Color base = Mix(HAT_TOP, HAT, std::min(1.0f, (1 - unit.y) * 1.4f));
++      const Color color = pattern(static_cast<float>(ring) / RINGS, angle) ? Color{236, 246, 252} : base;
++      return std::tuple{center + Vec{unit.x * RADIUS, unit.y * RADIUS * SQUASH, unit.z * RADIUS},
++                        Vec{unit.x, unit.y / SQUASH, unit.z}, color};
++    };
++    for (int side = 0; side < SIDES; ++side)
++    {
++      for (int ring = 0; ring < RINGS; ++ring)
++      {
++        const auto [ap, an, ac] = corner(side, ring);
++        const auto [bp, bn, bc] = corner(side + 1, ring);
++        const auto [cp, cn, cc] = corner(side + 1, ring + 1);
++        const auto [dp, dn, dc] = corner(side, ring + 1);
++        shape->AddSmoothTriangle(ap, cp, bp, {ac, cc, bc}, {an, cn, bn});
++        shape->AddSmoothTriangle(ap, dp, cp, {ac, dc, cc}, {an, dn, cn});
++      }
++    }
++  }
++  shape->AddCone(head + Vec{0, 0.28f, 0}, head.y + 0.52f, 0.66f, 0.64f, 14, BAND, Lighter(BAND, 0.2f));
++  shape->AddSnowball(head + Vec{0, 1.03f, 0}, 0.21f);
++
++  // The scarf, checked with thin blue lines, and its knot and ends at the side.
++  constexpr float NECK = 1.74f, AROUND = 0.56f, THICK = 0.22f;
++  const Vec neck = base + Vec{0, NECK, 0};
++  std::vector<Vec> scarf;
++  for (int i = 0; i <= 16; ++i)
++    scarf.push_back(neck + Shape::OnCircle(i, 16, 0) * AROUND);
++  shape->AddTube(scarf, THICK, 8, SCARF, SCARF_TOP);
++  for (int i = 0; i < 10; ++i)
++  {
++    const Vec out = Shape::OnCircle(i, 10, 0.3f);
++    std::vector<Vec> line;
++    for (int k = 0; k <= 8; ++k)
++    {
++      const float a = 2 * PI * k / 8;
++      line.push_back(neck + out * AROUND + (out * std::cos(a) + Vec{0, std::sin(a), 0}) * (THICK + 0.012f));
++    }
++    shape->AddTube(line, 0.022f, 4, CHECK, CHECK);
++  }
++  const Vec knot = neck + Vec{AROUND + 0.16f, -0.02f, 0.22f};
++  shape->AddBall(knot, 0.17f, SCARF, SCARF_TOP, 5, 10);
++  for (const float side : {-1.0f, 1.0f})
++  {
++    shape->AddBall(knot + Vec{0.2f, side * 0.17f, 0.02f}, 0.16f, SCARF, SCARF_TOP, 5, 10, 0.7f);
++  }
++  shape->AddRod(knot, knot + Vec{0.22f, -0.55f, 0.12f}, 0.1f, 0.09f, 8, SCARF, SCARF_TOP);
++}
++
++// Winter is the holiday's snow without anything festive: snow and icicles on the barn, a plain
++// snowy pine and a soft snowman in a knitted hat and checked scarf, with a few drifts and spare
++// snowballs.
++void AddWinterDecorations(Shape* shape)
++{
++  AddBarnDecorations(shape, false);
++  AddTree(shape, {9.1f, -0.95f, -82.2f}, false);
++  AddWinterSnowman(shape, {-8.6f, -1.0f, -81.9f});
++  // Drifts against the barn, beside the doors.
++  for (const float x : {-5.6f, -1.9f, 1.9f, 5.6f})
++    shape->AddSnowball({x, -0.85f, BARN_FRONT + 0.4f}, 0.8f);
++  // Snowballs by the snowman, ready to throw.
++  shape->AddSnowball({-7.1f, -0.78f, -80.9f}, 0.26f);
++  shape->AddSnowball({-6.7f, -0.8f, -81.3f}, 0.24f);
++  shape->AddSnowball({-6.9f, -0.58f, -81.05f}, 0.22f);
++}
++
 +// Little extras on every piece of fence, so they stay small.
 +Shape MakeSeasonFence(Theme theme)
 +{
@@ -18573,7 +18784,8 @@ index 0000000..713a6a2
 +
 +// One piece of fence goes from -3 to 3, with a post at both ends and in the middle. The ends are
 +// shared with the next piece.
-+Shape MakeFenceDecorations()
++// Snow on the rails and posts. With festive, garlands with lights and a wreath as well.
++Shape MakeFenceDecorations(bool festive)
 +{
 +  Shape shape;
 +  for (const auto& [a, b] : {std::pair{-2.9f, -0.1f}, std::pair{0.1f, 2.9f}})
@@ -18587,6 +18799,8 @@ index 0000000..713a6a2
 +    shape.AddBox({x - w, 1.1f, -0.14f}, {x + w, 1.17f, 0.14f}, SNOW_EDGE, SNOW);
 +    shape.AddCone({x, 1.17f, 0}, 1.215f, x == 0 ? 0.16f : 0.08f, 0, 4, SNOW, SNOW, PI / 4);
 +  }
++  if (!festive)
++    return shape;
 +  for (const float side : {1.0f, -1.0f})
 +  {
 +    for (const float start : {-3.0f, 0.0f})
@@ -19555,28 +19769,36 @@ index 0000000..713a6a2
 +  case Theme::Autumn:
 +    AddAutumnDecorations(&shape);
 +    break;
++  case Theme::Winter:
++    AddWinterDecorations(&shape);
++    break;
 +  default:
-+    AddBarnDecorations(&shape);
-+    AddTree(&shape, {9.1f, -0.95f, -82.2f});
++    AddBarnDecorations(&shape, true);
++    AddTree(&shape, {9.1f, -0.95f, -82.2f}, true);
 +    AddSnowman(&shape, {-8.6f, -1.0f, -81.9f});
 +    break;
 +  }
 +  return AddToModel(file, MODEL, TRIM, shape, {.has_flakes = true, .theme = theme});
 +}
 +
++bool IsSnowy(Theme theme)
++{
++  return theme == Theme::Holiday || theme == Theme::Winter;
++}
++
 +bool DecorateFence(Scenery* file, std::string_view model, Theme theme)
 +{
-+  if (theme != Theme::Holiday)
++  if (!IsSnowy(theme))
 +    return AddToModel(file, model, 0, MakeSeasonFence(theme), {});
 +  // White in the original, and wood here, because white wouldn't stand out from the snow.
-+  return AddToModel(file, model, 0, MakeFenceDecorations(), {.recolor = [](const Color& color) {
++  return AddToModel(file, model, 0, MakeFenceDecorations(theme == Theme::Holiday), {.recolor = [](const Color& color) {
 +                      return GetBrightness(color) > 250 ? Color{168, 116, 66} : Color{112, 74, 42};
 +                    }});
 +}
 +
 +bool DecorateStakes(Scenery* file, Theme theme)
 +{
-+  const std::array<Color, 6> colors = theme == Theme::Holiday ? PINE_COLORS : GetStakeColors(theme);
++  const std::array<Color, 6> colors = IsSnowy(theme) ? PINE_COLORS : GetStakeColors(theme);
 +  constexpr u32 SIZE = 32;
 +  const auto palette = file->Find("Palettes", "fence_wood");
 +  const auto texture = file->Find("Textures", "fence_wood");
@@ -19600,7 +19822,7 @@ index 0000000..713a6a2
 +    }
 +  }
 +  return AddToModel(file, "stage_fence_kui", 0,
-+                    theme == Theme::Holiday ? MakePines() : MakeSeasonStakes(theme),
++                    IsSnowy(theme) ? MakePines() : MakeSeasonStakes(theme),
 +                    {.keeps_original = false});
 +}
 +
@@ -19697,6 +19919,8 @@ index 0000000..713a6a2
 +    return Theme::Summer;
 +  case Mode::Autumn:
 +    return Theme::Autumn;
++  case Mode::Winter:
++    return Theme::Winter;
 +  case Mode::Auto:
 +  {
 +    const std::time_t now = std::time(nullptr);
@@ -19712,7 +19936,7 @@ index 0000000..713a6a2
 +      return Theme::Summer;
 +    if (month >= 8 && month <= 10)
 +      return Theme::Autumn;
-+    return Theme::None;
++    return Theme::Winter;
 +  }
 +  default:
 +    return Theme::None;
@@ -19966,10 +20190,10 @@ index 0000000..713a6a2
 +}  // namespace RanchHoliday
 diff --git a/Source/Core/Core/Cheats/RanchHoliday.h b/Source/Core/Core/Cheats/RanchHoliday.h
 new file mode 100644
-index 0000000..03a76cb
+index 0000000..7cf1fec
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchHoliday.h
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,79 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -19988,7 +20212,8 @@ index 0000000..03a76cb
 +class CPUThreadGuard;
 +}
 +
-+// Themes for the ranch in My Pokemon Ranch: the snowy holiday one, spring, summer and autumn.
++// Themes for the ranch in My Pokemon Ranch: the snowy holiday one, winter, spring, summer and
++// autumn.
 +// Nothing of it is stored: when the game starts, the player's own copy of the scenery is recoloured
 +// and the decorations are added to it. The save and the installed game stay as they are.
 +namespace RanchHoliday
@@ -20002,6 +20227,7 @@ index 0000000..03a76cb
 +  Spring,
 +  Summer,
 +  Autumn,
++  Winter,   // Snow without the holiday's lights, wreaths, presents and star
 +};
 +
 +// What the ranch looks like. The map on the second screen gets these numbers.
@@ -20012,13 +20238,14 @@ index 0000000..03a76cb
 +  Spring,
 +  Summer,
 +  Autumn,
++  Winter,
 +};
 +
 +extern const Config::Info<int> MAIN_RANCH_HOLIDAY;
 +
 +// The theme the game would get if it started now. Auto gives spring from March to May, summer from
-+// June to August, autumn from September to November, the holiday in December and the plain ranch
-+// in January and February.
++// June to August, autumn from September to November, the holiday in December and winter in
++// January and February.
 +Theme GetTheme();
 +
 +// Whether the game should be decorated if it started now.
