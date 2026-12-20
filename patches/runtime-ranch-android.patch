@@ -9608,10 +9608,10 @@ index 0000000..bb3f92a
 +    return bytes(out)
 diff --git a/Source/Android/app/src/main/python/ranchgen5/code_patch.py b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
 new file mode 100644
-index 0000000..baf4df5
+index 0000000..a28c578
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
-@@ -0,0 +1,1000 @@
+@@ -0,0 +1,1006 @@
 +"""The Gen 5 changes to the game's program (main.dol): new species data, and the code that reads it."""
 +import csv
 +import json
@@ -9816,6 +9816,9 @@ index 0000000..baf4df5
 +
 +# Egg-number loads that are NOT the egg (a list length) - never patch these
 +EGG_LI_KEEP = {0x802E1CBC}
++# Hayley's two special trades have a fixed request, in the last field of their 20-byte rows at
++# 0x8052EEA0: a Leafeon for Phione and an Egg for Mew. Left at 494, Mew's would ask for Victini.
++MEW_WANTS_VA = 0x8052EEC4
 +# Decision trees "==494 -> egg, >=493 -> Arceus": the >=493 branch must become ==493
 +SWITCH_ARCEUS_FIX = [0x802FF78C, 0x802FFA9C, 0x80315278]
 +
@@ -10595,6 +10598,9 @@ index 0000000..baf4df5
 +        dol.w32(va, (dol.u32(va) & 0xFFFF0000) | 649)
 +    for va in egg_li + egg_cmp:
 +        dol.w32(va, (dol.u32(va) & 0xFFFF0000) | EGG_NEW)
++    if dol.u32(MEW_WANTS_VA) != EGG_OLD << 16:
++        raise RuntimeError(f"unexpected trade row at {MEW_WANTS_VA:#x}")
++    dol.w32(MEW_WANTS_VA, EGG_NEW << 16)
 +    for va in SWITCH_ARCEUS_FIX:
 +        cmp493, br = dol.u32(va + 12), dol.u32(va + 16)
 +        if cmp493 & 0xFFFF != 493 or cmp493 >> 26 != 11 or br >> 26 != 16 or (br >> 21) & 31 != 4 or (br >> 16) & 3 != 0:
