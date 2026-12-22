@@ -241,6 +241,18 @@ What was read earlier as "row 25, Phione" of the table above is the first row of
 - **Text:** farm_event.bmg 353 is already generic: "If you happen to catch %ls, will you trade it in return for my %ls?". 337, 342, 347, 349 and 355 cover the trade itself. Phione's and Mew's scenes also have their own description lines (191, 216, 444, 445).
 - **So 20 fixed-request trades need:** a 22-row table (the 2 originals first), the two table addresses moved to it, the link step calling 0x802e286c for modes 3–22, 20 Pokémon files added to exchange.arc, and a way to start each trade, since the level-up scenes only cover 15 and 25 and most ranches are already past the plan's levels.
 
+### Gen 5 trades: how they're built (2026-12-22)
+
+In the Gen 5 builder (`ranchgen5/gen5_trades.py`, Pokémon from `tools/make_gen5_trades.js`):
+
+- **Numbers:** a Wanted entry's byte 1 is its kind. 0 normal, 1 Phione, 2 Mew, and the game also uses 3 and 4 (0x802e1fcc, 0x80352780, 0x80352e28). A first try numbered from 3 lost its Wanted entry at the next save, so the 20 trades are **5–24**, and rows 3–4 of the new table stay empty. [V]
+- **Table:** 24 rows of 20 bytes in the builder's data section; 0x80287b14/1c and 0x802cbff4/0x802cc000 point at it. Mew's request (650, the Gen 5 egg) is written into the copy too.
+- **Link step:** 0x802e18dc calls a loop that tries modes 2 and 5–24 and stops at the first that starts a trade.
+- **Start:** 0x800ebc50 (the greeting's "levelled up?" branch) goes to a routine that runs the level-up scenes as before, then checks for a Gen 5 trade. If no Wanted entry numbered 5 or more is still open, it starts the first trade whose save flag (94 + number − 5) isn't set and whose level the ranch has reached, sets the flag, and runs a copy of Phione's scene (0x800ee888) without Phione's description and the toy-box news, with the trade number passed to 0x800edc94.
+- **Lines:** 0x800ee2c0 and 0x800ee650 inside 0x800edc94 now pick Mew's Egg lines only for number 2, so the new trades get Phione's lines (352–354), which name both Pokémon.
+- **Pokémon:** special5.dat–special24.dat in exchange.arc. The builder makes each from the player's own special1.dat (Phione's file: name and OT placeholders, PID 1, IVs 0, which the game fills in, as seen: "SNIVY, OT: Hayley"), changing species, level, held item, ability and moves (the last four Black/White level-up moves). `tools/make_gen5_trades.js` makes the list; no game bytes are kept in the repo.
+- **Unlock levels** (plan 4.1's groups, one trade at a time in this order): 5 Snivy, Tepig, Oshawott; 8 Munna, Audino, Cottonee, Minccino, Deerling, Joltik; 12 Emolga, Litwick, Cubchoo, Rufflet, Vullaby, Mienfoo, Tynamo; 18 Zorua, Axew; 22 Larvesta, Deino.
+
 ### How Hayley picks a trade (traced 2026-12-18)
 
 A trade takes two days and three pieces of code. [V] for the code, [G] where marked.

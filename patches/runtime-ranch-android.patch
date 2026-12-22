@@ -7904,10 +7904,10 @@ index 0000000..4f8ecaf
 +        return dict(off=o,name=s.strings[name] if name<len(s.strings) else name,foff=off,fsz=sz,woff=woff,wsz=wsz,items=items)
 diff --git a/Source/Android/app/src/main/python/ranchgen5/build.py b/Source/Android/app/src/main/python/ranchgen5/build.py
 new file mode 100644
-index 0000000..88fb022
+index 0000000..886d48c
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/build.py
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,84 @@
 +"""Builds the changed game contents from the player's own dumps.
 +
 +    python3 -m ranchgen5.build <folder with the original contents> <Rumble Blast> <Rumble World>
@@ -7918,7 +7918,7 @@ index 0000000..88fb022
 +import shutil
 +import sys
 +
-+from . import assets, code_patch, native, pokeapi, real_models
++from . import assets, code_patch, gen5_trades, native, pokeapi, real_models
 +from .dumps import Dump3DS, DumpError, DSDump
 +from .u8 import U8
 +from .validate_models import validate
@@ -7968,6 +7968,7 @@ index 0000000..88fb022
 +
 +    stage("finish")
 +    assets.add_unova_map(assets_archive)
++    gen5_trades.add_files(assets_archive)
 +    assets.add_text(text_archive, api)
 +    program = code_patch.patch_main_dol(native.lz11_decompress((contents / CODE).read_bytes()),
 +                                        real_models=species, with_cries=cries is not None, api=api,
@@ -9675,10 +9676,10 @@ index 0000000..bb3f92a
 +    return bytes(out)
 diff --git a/Source/Android/app/src/main/python/ranchgen5/code_patch.py b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
 new file mode 100644
-index 0000000..a28c578
+index 0000000..d6c21ac
 --- /dev/null
 +++ b/Source/Android/app/src/main/python/ranchgen5/code_patch.py
-@@ -0,0 +1,1006 @@
+@@ -0,0 +1,1016 @@
 +"""The Gen 5 changes to the game's program (main.dol): new species data, and the code that reads it."""
 +import csv
 +import json
@@ -9686,7 +9687,7 @@ index 0000000..a28c578
 +import struct
 +import unicodedata
 +
-+from . import gen5_hints, gen5_text, unova_map
++from . import gen5_hints, gen5_text, gen5_trades, unova_map
 +
 +HERE = pathlib.Path(__file__).resolve().parent
 +
@@ -10563,6 +10564,9 @@ index 0000000..a28c578
 +    tail += unova_map.LAYOUT_PANE.encode("ascii") + b"\0"
 +    while len(tail) % 4:
 +        tail.append(0)
++    # Hayley's Gen 5 trades: the longer special-trade table and its file names (see gen5_trades)
++    trades_blob, trades_data = gen5_trades.build_data(dol, OLD_ARENA_LO + table_size + len(tail))
++    tail += trades_blob
 +    bad_move = [(e.species, e.form, BODY_TYPES[struct.unpack(">I", e.raw[0xC:0x10])[0]], e.raw[0x13])
 +                for e in entries if struct.unpack(">I", e.raw[0xC:0x10])[0] < len(BODY_TYPES)
 +                and e.raw[0x13] not in MOVEMENT_ALLOWED.get(BODY_TYPES[struct.unpack(">I", e.raw[0xC:0x10])[0]], (0,))]
@@ -10584,6 +10588,10 @@ index 0000000..a28c578
 +    cave += casts
 +    map_code, map_entries = gen5_hints.build_map_cave(cave_va + len(cave), unova_name_va)
 +    cave += map_code
++    while len(cave) % 0x20:
++        cave += b"\0\0\0\0"
++    trades_code, trades_entries = gen5_trades.build_code(dol, cave_va + len(cave), trades_data)
++    cave += trades_code
 +    if dol.u32(FORM_ZERO_VA) != 0x38600000 or dol.u32(FORM_ZERO_VA + 4) != 0x4E800020:
 +        raise RuntimeError("form getter does not match")
 +    if dol.u32(CRY_ADD_VA) != 0x38630033 or dol.u32(CRY_ADD_VA + 4) != 0x4E800020:
@@ -10596,6 +10604,7 @@ index 0000000..a28c578
 +    dol.w32(FORM_ZERO_VA, 0x48000000 | ((cave_va - FORM_ZERO_VA) & 0x3FFFFFC))   # b cave
 +    dol.w32(CRY_ADD_VA, 0x48000000 | ((cry_va - CRY_ADD_VA) & 0x3FFFFFC))        # b cry cave
 +    patch_events(dol, waltz_start, waltz_fail, cast_start, cast_fail)
++    gen5_trades.patch(dol, trades_data, trades_entries)
 +    new_arena_lo = (cave_va + len(cave) + 0x1F) & ~0x1F
 +
 +    # 1. main table references inside the lookup functions
@@ -10668,6 +10677,8 @@ index 0000000..a28c578
 +    if dol.u32(MEW_WANTS_VA) != EGG_OLD << 16:
 +        raise RuntimeError(f"unexpected trade row at {MEW_WANTS_VA:#x}")
 +    dol.w32(MEW_WANTS_VA, EGG_NEW << 16)
++    # the special-trade table the game now reads is gen5_trades' copy, so Mew's row there too
++    dol.w32(trades_data["table"] + (MEW_WANTS_VA - gen5_trades.OLD_TABLE_VA), EGG_NEW << 16)
 +    for va in SWITCH_ARCEUS_FIX:
 +        cmp493, br = dol.u32(va + 12), dol.u32(va + 16)
 +        if cmp493 & 0xFFFF != 493 or cmp493 >> 26 != 11 or br >> 26 != 16 or (br >> 21) & 31 != 4 or (br >> 16) & 3 != 0:
@@ -25613,3 +25624,1040 @@ index 6a4e9ca..4a37939 100644
      /* The lockstep verifier dlsym's this to install the module's RAM write
         journal. Without it StaticRecompLockstepVerifier::Init() prints
         "module lacks ppc_set_mem_write_journal export" and silently disables
+diff --git a/Source/Android/app/src/main/python/ranchgen5/gen5_trades.py b/Source/Android/app/src/main/python/ranchgen5/gen5_trades.py
+new file mode 100644
+index 0000000..53ba060
+--- /dev/null
++++ b/Source/Android/app/src/main/python/ranchgen5/gen5_trades.py
+@@ -0,0 +1,366 @@
++"""Hayley's 20 Gen 5 trades (Gen 5 expansion plan, section 4.1), built like the game's own Phione and
++Mew trades: Hayley brings her Pokémon to the ranch and puts up a Wanted poster for the one she wants,
++and bringing that Pokémon by DS link (or by the app's transfer) starts the trade.
++
++How the game's special trades work (docs/TECHNICAL_NOTES.md, "How the special trades run"):
++- 0x802cbf70 makes Hayley's Pokémon from a row of the special table (0x8052EEA0, 20-byte rows) and
++  adds a Wanted entry for the row's +0x10 species, with the trade number in the entry's byte 1.
++- The link step calls 0x802e286c(mode) for modes 1 and 2; each looks for a brought Pokémon whose
++  Wanted entry carries that number, then offers the trade.
++- Phione's level-up scene (0x800ee888) is what calls 0x802cbf70, through 0x800edc94.
++
++What this adds:
++- A 24-row table (the 2 original rows, 2 empty ones, then these 20) and the file names, with the two places
++  that read the table pointed at it.
++- The link step tries modes 2 and 5-24 instead of just 2 (the trades are numbered from 5; see
++  FIRST_NUMBER).
++- A copy of Phione's scene without Phione's description and the toy-box news, which brings
++  whichever trade is next. Inside it, Hayley asks with Phione's lines, which name both Pokémon
++  ("If you happen to catch PETILIL, will you trade it in return for my SNIVY?"); only Mew's trade
++  keeps the Egg lines.
++- A check after Hayley's greeting (after the level-up scenes, 0x800ebc50) that starts the next
++  trade the ranch's level allows, one at a time: only when no earlier Gen 5 trade's Wanted entry is
++  still open. Save flags 94-113 (unused by the game) record which trades have started.
++- Files special5.dat to special24.dat, named by trade number.
++"""
++import json
++import pathlib
++import struct
++
++HERE = pathlib.Path(__file__).resolve().parent
++
++OLD_TABLE_VA = 0x8052EEA0
++ROW = 0x14
++OLD_ROWS = 2
++TABLE_REFS = [(0x80287B14, 0x80287B1C), (0x802CBFF4, 0x802CC000)]   # lis/addi pairs -> the table
++
++MODE_CALL_VA = 0x802E18DC          # bl 0x802e286c with r6 = 2
++MODE_FUNC_VA = 0x802E286C
++GREETING_LEVEL_BRANCH_VA = 0x800EBC50   # ble 0x800ebc74, skips the level-up scenes
++GREETING_RESUME_VA = 0x800EBC74
++LEVEL_SCENES_VA = 0x800EC198
++GET_SAVE_BLOCK_VA = 0x800E9708
++SAVE_BLOCK_PTR_VA = 0x805FDC2C
++FLAG_TEST_VA = 0x8015B34C          # (bit) -> set?
++FLAG_SET_VA = 0x8015B37C           # (bit, value)
++FIRST_FLAG = 94
++
++PHIONE_SCENE_VA = 0x800EE888
++PHIONE_SCENE_SIZE = 0x44C
++SCENE_SKIP_DESCRIPTION = (0x800EEB00, 0x800EEB4C)   # Phione's description line (farm_event 191)
++SCENE_SKIP_NEWS = (0x800EEBB0, 0x800EEC48)          # the toy-box news (194, 195)
++SCENE_BRING_CALL_VA = 0x800EEBA4                    # bl 0x800edc94 with r5 = 1
++BRING_VA = 0x800EDC94
++# Inside 0x800edc94, "if (number != 1) say the Egg lines (Mew)": made "if (number == 2)", so the new
++# trades get Phione's lines, which name the Pokémon (farm_event 352-354).
++EGG_LINE_CHECKS = [0x800EE2C0, 0x800EE650]
++
++WANTED_OFFSET = 0x540
++WANTED_ENTRIES = 15
++WANTED_SIZE = 0x20
++LOCATION = 3000                    # as in Phione's and Mew's rows
++
++TRADES = json.loads((HERE / "gen5_trades.json").read_text())
++# A Wanted entry's byte 1 says what kind it is: 0 a normal one, 1 and 2 Phione's and Mew's trades,
++# and the game also uses 3 and 4 (0x802e1fcc, 0x80352780, 0x80352e28; a desktop run showed a
++# trade numbered 3 disappear from the list). So the new trades are numbered from 5, and rows 3 and 4
++# of the table stay empty.
++FIRST_NUMBER = 5
++LAST_NUMBER = FIRST_NUMBER + len(TRADES) - 1
++SKIPPED_ROWS = FIRST_NUMBER - 1 - OLD_ROWS
++
++
++def _b(at, to, link=0):
++    return 0x48000000 | ((to - at) & 0x3FFFFFC) | link
++
++
++def _bc(at, to, bo, bi):
++    return (16 << 26) | (bo << 21) | (bi << 16) | ((to - at) & 0xFFFC)
++
++
++def _d(op, rd, ra, imm):
++    return (op << 26) | (rd << 21) | (ra << 16) | (imm & 0xFFFF)
++
++
++def _ha(v):
++    return ((v >> 16) + (1 if v & 0x8000 else 0)) & 0xFFFF
++
++
++lwz = lambda rd, d, ra: _d(32, rd, ra, d)
++stw = lambda rs, d, ra: _d(36, rs, ra, d)
++lbz = lambda rd, d, ra: _d(34, rd, ra, d)
++lhz = lambda rd, d, ra: _d(40, rd, ra, d)
++addi = lambda rd, ra, v: _d(14, rd, ra, v)
++li = lambda rd, v: _d(14, rd, 0, v)
++lis = lambda rd, v: _d(15, rd, 0, v)
++cmpwi = lambda ra, v: _d(11, 0, ra, v)
++stwu = lambda rs, d, ra: _d(37, rs, ra, d)
++mr = lambda ra, rs: (31 << 26) | (rs << 21) | (ra << 16) | (rs << 11) | (444 << 1)
++OR = lambda ra, rs, rb: (31 << 26) | (rs << 21) | (ra << 16) | (rb << 11) | (444 << 1)
++MFLR_R0 = 0x7C0802A6
++MTLR_R0 = 0x7C0803A6
++BLR = 0x4E800020
++NOP = 0x60000000
++
++
++class _Asm:
++    """Tiny assembler with labels for the branches inside one routine."""
++
++    def __init__(self, va):
++        self.va, self.words, self.labels, self.fixups = va, [], {}, []
++
++    @property
++    def here(self):
++        return self.va + 4 * len(self.words)
++
++    def __call__(self, *words):
++        self.words += words
++
++    def label(self, name):
++        self.labels[name] = self.here
++
++    def branch(self, kind, name, bo=0, bi=0):
++        self.fixups.append((len(self.words), kind, name, bo, bi))
++        self.words.append(0)
++
++    def call(self, to):
++        self.words.append(_b(self.here, to, 1))
++
++    def jump(self, to):
++        self.words.append(_b(self.here, to))
++
++    def done(self):
++        for i, kind, name, bo, bi in self.fixups:
++            at, to = self.va + 4 * i, self.labels[name]
++            self.words[i] = _b(at, to) if kind == "b" else _bc(at, to, bo, bi)
++        return b"".join(struct.pack(">I", w) for w in self.words)
++
++
++# bc fields for "cr0": blt = (12, 0), bge = (4, 0), bgt = (12, 1), ble = (4, 1), beq = (12, 2), bne = (4, 2)
++BLT, BGE, BGT, BLE, BEQ, BNE = (12, 0), (4, 0), (12, 1), (4, 1), (12, 2), (4, 2)
++
++
++def build_data(dol, va):
++    """The new table (22 rows), the file names, each trade's unlock level and the scene's trade
++    number. Returns (bytes, addresses)."""
++    names_va = va + ROW * (FIRST_NUMBER - 1 + len(TRADES))
++    names = bytearray()
++    rows = bytearray(dol.read(OLD_TABLE_VA, ROW * OLD_ROWS)) + bytes(ROW * SKIPPED_ROWS)
++    for t in TRADES:
++        name_va = names_va + len(names)
++        names += t["file"].encode("ascii") + b"\0"
++        row = bytearray(ROW)
++        struct.pack_into(">HxxIBxHHxBH", row, 0, t["give"], name_va, 1, LOCATION, 0, t["level"], t["want"])
++        rows += row
++    blob = rows + names
++    while len(blob) % 4:
++        blob.append(0)
++    unlock_va = va + len(blob)
++    blob += bytes(t["unlock"] for t in TRADES)
++    while len(blob) % 4:
++        blob.append(0)
++    number_va = va + len(blob)
++    blob += struct.pack(">I", FIRST_NUMBER)
++    assert len(rows) == ROW * (LAST_NUMBER)
++    return bytes(blob), {"table": va, "unlock": unlock_va, "number": number_va}
++
++
++def build_code(dol, va, data):
++    """Three routines: the link step's mode loop, the check after the greeting, and the scene.
++    Returns (bytes, entry addresses)."""
++    a = _Asm(va)
++    entries = {}
++
++    # ---- modes 2 and 5-24 for the link step: stops at the first that starts a trade
++    entries["modes"] = a.here
++    a(stwu(1, -0x20, 1), MFLR_R0, stw(0, 0x24, 1), stw(28, 0x10, 1), stw(29, 0x14, 1),
++      stw(30, 0x18, 1), stw(31, 0x1C, 1), mr(28, 3), mr(29, 4), mr(30, 5), mr(31, 6))
++    a.label("mode")
++    a(mr(3, 28), mr(4, 29), mr(5, 30), mr(6, 31))
++    a.call(MODE_FUNC_VA)
++    a(cmpwi(3, 0))
++    a.branch("bc", "mode_out", *BNE)
++    a(addi(31, 31, 1), cmpwi(31, OLD_ROWS + 1))
++    a.branch("bc", "mode_kept", *BNE)
++    a(li(31, FIRST_NUMBER))
++    a.label("mode_kept")
++    a(cmpwi(31, LAST_NUMBER + 1))
++    a.branch("bc", "mode", *BLT)
++    a.label("mode_out")
++    a(lwz(0, 0x24, 1), lwz(28, 0x10, 1), lwz(29, 0x14, 1), lwz(30, 0x18, 1), lwz(31, 0x1C, 1),
++      MTLR_R0, addi(1, 1, 0x20), BLR)
++
++    # ---- after the greeting: the original level-up scenes, then the next Gen 5 trade
++    # Entered by a branch from 0x800ebc50 with cr0 from "level > level at start"; r27 = 0x8060xxxx
++    # base, r30 = the scene.
++    entries["greeting"] = a.here
++    a.branch("bc", "no_levelup", *BLE)
++    a(addi(3, 27, -0x23D4), li(4, 0))
++    a.call(GET_SAVE_BLOCK_VA)
++    a(lbz(4, 0x12, 3), mr(3, 30), lwz(0, -0x2090, 13), (31 << 26) | (4 << 21) | (0 << 16) | (4 << 11) | (40 << 1))  # subf r4, r0, r4
++    a.call(LEVEL_SCENES_VA)
++    a.label("no_levelup")
++    a(mr(3, 30))
++    a.call(0)   # placeholder, set below to the check
++    check_call = len(a.words) - 1
++    a.jump(GREETING_RESUME_VA)
++
++    # ---- the check: r3 = the scene
++    entries["check"] = a.here
++    a.words[check_call] = _b(va + 4 * check_call, a.here, 1)
++    a(stwu(1, -0x20, 1), MFLR_R0, stw(0, 0x24, 1), stw(28, 0x10, 1), stw(29, 0x14, 1),
++      stw(30, 0x18, 1), stw(31, 0x1C, 1), mr(31, 3))
++    a(lis(3, _ha(SAVE_BLOCK_PTR_VA)), addi(3, 3, SAVE_BLOCK_PTR_VA & 0xFFFF), li(4, 0))
++    a.call(GET_SAVE_BLOCK_VA)
++    a(mr(30, 3))
++    # Is a Gen 5 trade's Wanted entry still open? (byte 0 = done, byte 1 = trade number)
++    a(addi(29, 30, WANTED_OFFSET), li(28, WANTED_ENTRIES))
++    a.label("wanted")
++    a(lhz(0, 2, 29), cmpwi(0, 0))
++    a.branch("bc", "wanted_next", *BEQ)
++    a(lbz(0, 1, 29), cmpwi(0, FIRST_NUMBER))
++    a.branch("bc", "wanted_next", *BLT)
++    a(lbz(0, 0, 29), cmpwi(0, 0))
++    a.branch("bc", "check_out", *BEQ)          # still open: wait for it
++    a.label("wanted_next")
++    a(addi(29, 29, WANTED_SIZE), addi(28, 28, -1), cmpwi(28, 0))
++    a.branch("bc", "wanted", *BNE)
++    # The first trade not started yet, if the level allows it.
++    a(li(29, FIRST_NUMBER))
++    a.label("trade")
++    a(addi(3, 29, FIRST_FLAG - FIRST_NUMBER))
++    a.call(FLAG_TEST_VA)
++    a(cmpwi(3, 0))
++    a.branch("bc", "trade_next", *BNE)
++    a(lbz(3, 0x12, 30), addi(3, 3, 1),                                   # level, counted from 1
++      lis(4, _ha(data["unlock"])), addi(4, 4, data["unlock"] & 0xFFFF),
++      (31 << 26) | (4 << 21) | (4 << 16) | (29 << 11) | (266 << 1),       # add r4, r4, r29
++      lbz(0, -FIRST_NUMBER, 4),
++      (31 << 26) | (0 << 23) | (3 << 16) | (0 << 11))                     # cmpw r3, r0
++    a.branch("bc", "check_out", *BLT)
++    a(addi(3, 29, FIRST_FLAG - FIRST_NUMBER), li(4, 1))
++    a.call(FLAG_SET_VA)
++    a(lis(4, _ha(data["number"])), addi(4, 4, data["number"] & 0xFFFF), stw(29, 0, 4), mr(3, 31))
++    a.call(0)   # placeholder, set below to the scene
++    scene_call = len(a.words) - 1
++    a.branch("b", "check_out")
++    a.label("trade_next")
++    a(addi(29, 29, 1), cmpwi(29, LAST_NUMBER + 1))
++    a.branch("bc", "trade", *BLT)
++    a.label("check_out")
++    a(lwz(0, 0x24, 1), lwz(28, 0x10, 1), lwz(29, 0x14, 1), lwz(30, 0x18, 1), lwz(31, 0x1C, 1),
++      MTLR_R0, addi(1, 1, 0x20), BLR)
++
++    # ---- the scene's call to 0x800edc94 with this trade's number
++    entries["bring"] = a.here
++    a(lis(5, _ha(data["number"])), addi(5, 5, data["number"] & 0xFFFF), lwz(5, 0, 5))
++    a.jump(BRING_VA)
++
++    # ---- the scene: Phione's, moved here, without the description and the news
++    while len(a.words) % 8:
++        a(NOP)
++    scene_va = a.here
++    entries["scene"] = scene_va
++    a.words[scene_call] = _b(va + 4 * scene_call, scene_va, 1)
++    original = dol.read(PHIONE_SCENE_VA, PHIONE_SCENE_SIZE)
++    if struct.unpack(">I", original[0:4])[0] != 0x9421FE40:
++        raise RuntimeError("Phione's scene doesn't match")
++    for i in range(0, PHIONE_SCENE_SIZE, 4):
++        old_va, new_va = PHIONE_SCENE_VA + i, scene_va + i
++        w = struct.unpack(">I", original[i:i + 4])[0]
++        if w >> 26 == 18 and not w & 2:                 # b/bl: keep its target
++            off = w & 0x3FFFFFC
++            target = old_va + (off - 0x4000000 if off & 0x2000000 else off)
++            if not PHIONE_SCENE_VA <= target < PHIONE_SCENE_VA + PHIONE_SCENE_SIZE:
++                w = _b(new_va, target, w & 1)
++        a(w)
++    words = a.words
++    rel = lambda old: (scene_va - va) // 4 + (old - PHIONE_SCENE_VA) // 4
++    for start, end in (SCENE_SKIP_DESCRIPTION, SCENE_SKIP_NEWS):
++        words[rel(start)] = _b(scene_va + start - PHIONE_SCENE_VA, scene_va + end - PHIONE_SCENE_VA)
++    i = rel(SCENE_BRING_CALL_VA)
++    if words[i] != _b(scene_va + SCENE_BRING_CALL_VA - PHIONE_SCENE_VA, BRING_VA, 1):
++        raise RuntimeError("Phione's scene call doesn't match")
++    words[i] = _b(scene_va + SCENE_BRING_CALL_VA - PHIONE_SCENE_VA, entries["bring"], 1)
++    return a.done(), entries
++
++
++def patch(dol, data, entries):
++    """Points the game at the new table and routines."""
++    from .code_patch import patch_lis_addi
++    for lis_va, addi_va in TABLE_REFS:
++        patch_lis_addi(dol, lis_va, addi_va, data["table"], expect=OLD_TABLE_VA)
++    if dol.u32(MODE_CALL_VA) != _b(MODE_CALL_VA, MODE_FUNC_VA, 1) or dol.u32(MODE_CALL_VA - 4) != li(6, 2):
++        raise RuntimeError("the link step's trade checks don't match")
++    dol.w32(MODE_CALL_VA, _b(MODE_CALL_VA, entries["modes"], 1))
++    if dol.u32(GREETING_LEVEL_BRANCH_VA) != _bc(GREETING_LEVEL_BRANCH_VA, GREETING_RESUME_VA, *BLE):
++        raise RuntimeError("the greeting's level-up check doesn't match")
++    dol.w32(GREETING_LEVEL_BRANCH_VA, _b(GREETING_LEVEL_BRANCH_VA, entries["greeting"]))
++    for va in EGG_LINE_CHECKS:
++        branch = dol.u32(va + 4)
++        if dol.u32(va) != cmpwi(31, 1) or branch >> 16 != 0x4082:
++            raise RuntimeError(f"the request lines' check doesn't match at {va:#x}")
++        dol.w32(va, cmpwi(31, 2))
++        dol.w32(va + 4, branch & ~(0x1F << 21) | (12 << 21))   # bne -> beq
++
++
++_ORDERS = ["ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC", "BCAD", "BCDA", "BDAC", "BDCA",
++           "CABD", "CADB", "CBAD", "CBDA", "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA"]
++
++
++def _crypt(data, seed):
++    out = bytearray()
++    for i in range(0, len(data), 2):
++        seed = (seed * 0x41C64E6D + 0x6073) & 0xFFFFFFFF
++        out += struct.pack("<H", struct.unpack_from("<H", data, i)[0] ^ (seed >> 16))
++    return out
++
++
++def _decrypt(pk):
++    """A Gen 4 box Pokémon (136 bytes) with its blocks in A, B, C, D order."""
++    pid, _, check = struct.unpack_from("<IHH", pk)
++    body = _crypt(pk[8:136], check)
++    order = _ORDERS[((pid >> 13) & 31) % 24]
++    blocks = {order[i]: body[32 * i:32 * i + 32] for i in range(4)}
++    return bytearray(pk[:8]) + b"".join(blocks[k] for k in "ABCD")
++
++
++def _encrypt(dec):
++    pid = struct.unpack_from("<I", dec)[0]
++    check = sum(struct.unpack_from("<64H", dec, 8)) & 0xFFFF
++    order = _ORDERS[((pid >> 13) & 31) % 24]
++    body = b"".join(dec[8 + 32 * "ABCD".index(k):8 + 32 * "ABCD".index(k) + 32] for k in order)
++    head = bytearray(dec[:8])
++    struct.pack_into("<H", head, 6, check)
++    return bytes(head) + bytes(_crypt(body, check))
++
++
++def files(template):
++    """{name: bytes} for exchange.arc. Each is the game's own special1.dat (Phione's), so names, OT
++    and the rest stay as the game expects, with the trade's species, level, item, ability and moves."""
++    base = _decrypt(template)
++    out = {}
++    for t in TRADES:
++        d = bytearray(base)
++        struct.pack_into("<HH", d, 0x08, t["give"], t["item"])
++        struct.pack_into("<I", d, 0x10, t["exp"])
++        d[0x14], d[0x15] = 70, t["ability"]                 # base friendship of all 20; first ability
++        moves = (t["moveIds"] + [0] * 4)[:4]
++        pp = (t["pp"] + [0] * 4)[:4]
++        struct.pack_into("<4H4B4B", d, 0x28, *moves, *pp, 0, 0, 0, 0)
++        # Gender and form byte: keep the fateful-encounter bit; genderless ones get that bit, the
++        # others get their gender from the PID the game makes.
++        d[0x40] = (base[0x40] & 0x01) | (0x04 if t["genderless"] else 0)
++        out[t["file"]] = _encrypt(d)
++    return out
++
++
++def add_files(assets_archive):
++    """Adds the 20 Pokémon files to exchange.arc.ash inside the assets archive (content 4, a U8)."""
++    from . import native
++    from .u8 import U8, _tree, add_file, serialize
++    exchange = U8(native.ash_decompress(assets_archive.get("exchange.arc.ash")))
++    root = _tree(exchange)
++    for name, data in files(exchange.get("special1.dat")).items():
++        add_file(root, name, data)
++    assets_archive.replace("exchange.arc.ash", native.ash_compress(serialize(root, align=exchange.align)))
+diff --git a/Source/Android/app/src/main/python/ranchgen5/gen5_trades.json b/Source/Android/app/src/main/python/ranchgen5/gen5_trades.json
+new file mode 100644
+index 0000000..f053533
+--- /dev/null
++++ b/Source/Android/app/src/main/python/ranchgen5/gen5_trades.json
+@@ -0,0 +1,659 @@
++[
++ {
++  "number": 5,
++  "give": 495,
++  "giveName": "Snivy",
++  "level": 10,
++  "item": 239,
++  "itemName": "Miracle Seed",
++  "want": 548,
++  "wantName": "Petilil",
++  "unlock": 5,
++  "moves": [
++   "Tackle",
++   "Leer",
++   "Vine Whip",
++   "Wrap"
++  ],
++  "file": "special5.dat",
++  "exp": 560,
++  "ability": 65,
++  "genderless": false,
++  "moveIds": [
++   33,
++   43,
++   22,
++   35
++  ],
++  "pp": [
++   35,
++   30,
++   15,
++   20
++  ]
++ },
++ {
++  "number": 6,
++  "give": 498,
++  "giveName": "Tepig",
++  "level": 10,
++  "item": 249,
++  "itemName": "Charcoal",
++  "want": 554,
++  "wantName": "Darumaka",
++  "unlock": 5,
++  "moves": [
++   "Tackle",
++   "Tail Whip",
++   "Ember",
++   "Odor Sleuth"
++  ],
++  "file": "special6.dat",
++  "exp": 560,
++  "ability": 66,
++  "genderless": false,
++  "moveIds": [
++   33,
++   39,
++   52,
++   316
++  ],
++  "pp": [
++   35,
++   30,
++   25,
++   40
++  ]
++ },
++ {
++  "number": 7,
++  "give": 501,
++  "giveName": "Oshawott",
++  "level": 10,
++  "item": 243,
++  "itemName": "Mystic Water",
++  "want": 535,
++  "wantName": "Tympole",
++  "unlock": 5,
++  "moves": [
++   "Tackle",
++   "Tail Whip",
++   "Water Gun"
++  ],
++  "file": "special7.dat",
++  "exp": 560,
++  "ability": 67,
++  "genderless": false,
++  "moveIds": [
++   33,
++   39,
++   55
++  ],
++  "pp": [
++   35,
++   30,
++   25
++  ]
++ },
++ {
++  "number": 8,
++  "give": 517,
++  "giveName": "Munna",
++  "level": 20,
++  "item": 81,
++  "itemName": "Moon Stone",
++  "want": 96,
++  "wantName": "Drowzee",
++  "unlock": 8,
++  "moves": [
++   "Psybeam",
++   "Imprison",
++   "Moonlight",
++   "Hypnosis"
++  ],
++  "file": "special8.dat",
++  "exp": 6400,
++  "ability": 108,
++  "genderless": false,
++  "moveIds": [
++   60,
++   286,
++   236,
++   95
++  ],
++  "pp": [
++   20,
++   10,
++   5,
++   20
++  ]
++ },
++ {
++  "number": 9,
++  "give": 531,
++  "giveName": "Audino",
++  "level": 30,
++  "item": 218,
++  "itemName": "Soothe Bell",
++  "want": 113,
++  "wantName": "Chansey",
++  "unlock": 8,
++  "moves": [
++   "Attract",
++   "Secret Power",
++   "Entrainment",
++   "Take Down"
++  ],
++  "file": "special9.dat",
++  "exp": 21600,
++  "ability": 131,
++  "genderless": false,
++  "moveIds": [
++   213,
++   290,
++   494,
++   36
++  ],
++  "pp": [
++   15,
++   20,
++   15,
++   20
++  ]
++ },
++ {
++  "number": 10,
++  "give": 546,
++  "giveName": "Cottonee",
++  "level": 25,
++  "item": 80,
++  "itemName": "Sun Stone",
++  "want": 187,
++  "wantName": "Hoppip",
++  "unlock": 8,
++  "moves": [
++   "Mega Drain",
++   "Cotton Spore",
++   "Razor Leaf",
++   "Poison Powder"
++  ],
++  "file": "special10.dat",
++  "exp": 15625,
++  "ability": 158,
++  "genderless": false,
++  "moveIds": [
++   72,
++   178,
++   75,
++   77
++  ],
++  "pp": [
++   15,
++   40,
++   25,
++   35
++  ]
++ },
++ {
++  "number": 11,
++  "give": 572,
++  "giveName": "Minccino",
++  "level": 25,
++  "item": 251,
++  "itemName": "Silk Scarf",
++  "want": 300,
++  "wantName": "Skitty",
++  "unlock": 8,
++  "moves": [
++   "Encore",
++   "Swift",
++   "Sing",
++   "Tail Slap"
++  ],
++  "file": "special11.dat",
++  "exp": 12500,
++  "ability": 56,
++  "genderless": false,
++  "moveIds": [
++   227,
++   129,
++   47,
++   541
++  ],
++  "pp": [
++   5,
++   20,
++   15,
++   10
++  ]
++ },
++ {
++  "number": 12,
++  "give": 585,
++  "giveName": "Deerling",
++  "level": 25,
++  "item": 239,
++  "itemName": "Miracle Seed",
++  "want": 234,
++  "wantName": "Stantler",
++  "unlock": 8,
++  "moves": [
++   "Leech Seed",
++   "Feint Attack",
++   "Take Down",
++   "Jump Kick"
++  ],
++  "file": "special12.dat",
++  "exp": 15625,
++  "ability": 34,
++  "genderless": false,
++  "moveIds": [
++   73,
++   185,
++   36,
++   26
++  ],
++  "pp": [
++   10,
++   20,
++   20,
++   10
++  ]
++ },
++ {
++  "number": 13,
++  "give": 595,
++  "giveName": "Joltik",
++  "level": 25,
++  "item": 242,
++  "itemName": "Magnet",
++  "want": 167,
++  "wantName": "Spinarak",
++  "unlock": 8,
++  "moves": [
++   "Fury Cutter",
++   "Electroweb",
++   "Bug Bite",
++   "Gastro Acid"
++  ],
++  "file": "special13.dat",
++  "exp": 15625,
++  "ability": 14,
++  "genderless": false,
++  "moveIds": [
++   210,
++   527,
++   450,
++   380
++  ],
++  "pp": [
++   20,
++   15,
++   20,
++   10
++  ]
++ },
++ {
++  "number": 14,
++  "give": 587,
++  "giveName": "Emolga",
++  "level": 30,
++  "item": 242,
++  "itemName": "Magnet",
++  "want": 417,
++  "wantName": "Pachirisu",
++  "unlock": 12,
++  "moves": [
++   "Double Team",
++   "Shock Wave",
++   "Electro Ball",
++   "Acrobatics"
++  ],
++  "file": "special14.dat",
++  "exp": 27000,
++  "ability": 9,
++  "genderless": false,
++  "moveIds": [
++   104,
++   351,
++   486,
++   512
++  ],
++  "pp": [
++   15,
++   20,
++   10,
++   15
++  ]
++ },
++ {
++  "number": 15,
++  "give": 607,
++  "giveName": "Litwick",
++  "level": 30,
++  "item": 108,
++  "itemName": "Dusk Stone",
++  "want": 353,
++  "wantName": "Shuppet",
++  "unlock": 12,
++  "moves": [
++   "Will-O-Wisp",
++   "Flame Burst",
++   "Imprison",
++   "Hex"
++  ],
++  "file": "special15.dat",
++  "exp": 21760,
++  "ability": 18,
++  "genderless": false,
++  "moveIds": [
++   261,
++   481,
++   286,
++   506
++  ],
++  "pp": [
++   15,
++   15,
++   10,
++   10
++  ]
++ },
++ {
++  "number": 16,
++  "give": 613,
++  "giveName": "Cubchoo",
++  "level": 30,
++  "item": 246,
++  "itemName": "Never-Melt Ice",
++  "want": 216,
++  "wantName": "Teddiursa",
++  "unlock": 12,
++  "moves": [
++   "Fury Swipes",
++   "Brine",
++   "Endure",
++   "Charm"
++  ],
++  "file": "special16.dat",
++  "exp": 27000,
++  "ability": 81,
++  "genderless": false,
++  "moveIds": [
++   154,
++   362,
++   203,
++   204
++  ],
++  "pp": [
++   15,
++   10,
++   10,
++   20
++  ]
++ },
++ {
++  "number": 17,
++  "give": 627,
++  "giveName": "Rufflet",
++  "level": 35,
++  "item": 244,
++  "itemName": "Sharp Beak",
++  "want": 276,
++  "wantName": "Taillow",
++  "unlock": 12,
++  "moves": [
++   "Scary Face",
++   "Aerial Ace",
++   "Slash",
++   "Defog"
++  ],
++  "file": "special17.dat",
++  "exp": 53593,
++  "ability": 51,
++  "genderless": false,
++  "moveIds": [
++   184,
++   332,
++   163,
++   432
++  ],
++  "pp": [
++   10,
++   20,
++   20,
++   15
++  ]
++ },
++ {
++  "number": 18,
++  "give": 629,
++  "giveName": "Vullaby",
++  "level": 35,
++  "item": 240,
++  "itemName": "Black Glasses",
++  "want": 198,
++  "wantName": "Murkrow",
++  "unlock": 12,
++  "moves": [
++   "Flatter",
++   "Feint Attack",
++   "Punishment",
++   "Defog"
++  ],
++  "file": "special18.dat",
++  "exp": 53593,
++  "ability": 145,
++  "genderless": false,
++  "moveIds": [
++   260,
++   185,
++   386,
++   432
++  ],
++  "pp": [
++   15,
++   20,
++   5,
++   15
++  ]
++ },
++ {
++  "number": 19,
++  "give": 619,
++  "giveName": "Mienfoo",
++  "level": 35,
++  "item": 241,
++  "itemName": "Black Belt",
++  "want": 307,
++  "wantName": "Meditite",
++  "unlock": 12,
++  "moves": [
++   "Swift",
++   "Calm Mind",
++   "Force Palm",
++   "Drain Punch"
++  ],
++  "file": "special19.dat",
++  "exp": 36435,
++  "ability": 39,
++  "genderless": false,
++  "moveIds": [
++   129,
++   347,
++   395,
++   409
++  ],
++  "pp": [
++   20,
++   20,
++   10,
++   10
++  ]
++ },
++ {
++  "number": 20,
++  "give": 602,
++  "giveName": "Tynamo",
++  "level": 30,
++  "item": 242,
++  "itemName": "Magnet",
++  "want": 170,
++  "wantName": "Chinchou",
++  "unlock": 12,
++  "moves": [
++   "Tackle",
++   "Thunder Wave",
++   "Spark",
++   "Charge Beam"
++  ],
++  "file": "special20.dat",
++  "exp": 33750,
++  "ability": 26,
++  "genderless": false,
++  "moveIds": [
++   33,
++   86,
++   209,
++   451
++  ],
++  "pp": [
++   35,
++   20,
++   20,
++   10
++  ]
++ },
++ {
++  "number": 21,
++  "give": 570,
++  "giveName": "Zorua",
++  "level": 20,
++  "item": 240,
++  "itemName": "Black Glasses",
++  "want": 261,
++  "wantName": "Poochyena",
++  "unlock": 18,
++  "moves": [
++   "Pursuit",
++   "Fake Tears",
++   "Fury Swipes",
++   "Feint Attack"
++  ],
++  "file": "special21.dat",
++  "exp": 5460,
++  "ability": 149,
++  "genderless": false,
++  "moveIds": [
++   228,
++   313,
++   154,
++   185
++  ],
++  "pp": [
++   20,
++   20,
++   15,
++   20
++  ]
++ },
++ {
++  "number": 22,
++  "give": 610,
++  "giveName": "Axew",
++  "level": 30,
++  "item": 250,
++  "itemName": "Dragon Fang",
++  "want": 371,
++  "wantName": "Bagon",
++  "unlock": 18,
++  "moves": [
++   "Scary Face",
++   "Slash",
++   "False Swipe",
++   "Dragon Claw"
++  ],
++  "file": "special22.dat",
++  "exp": 33750,
++  "ability": 79,
++  "genderless": false,
++  "moveIds": [
++   184,
++   163,
++   206,
++   337
++  ],
++  "pp": [
++   10,
++   20,
++   40,
++   15
++  ]
++ },
++ {
++  "number": 23,
++  "give": 636,
++  "giveName": "Larvesta",
++  "level": 40,
++  "item": 222,
++  "itemName": "Silver Powder",
++  "want": 218,
++  "wantName": "Slugma",
++  "unlock": 22,
++  "moves": [
++   "Leech Life",
++   "Take Down",
++   "Flame Charge",
++   "Bug Bite"
++  ],
++  "file": "special23.dat",
++  "exp": 80000,
++  "ability": 49,
++  "genderless": false,
++  "moveIds": [
++   141,
++   36,
++   488,
++   450
++  ],
++  "pp": [
++   15,
++   20,
++   20,
++   20
++  ]
++ },
++ {
++  "number": 24,
++  "give": 633,
++  "giveName": "Deino",
++  "level": 40,
++  "item": 250,
++  "itemName": "Dragon Fang",
++  "want": 443,
++  "wantName": "Gible",
++  "unlock": 22,
++  "moves": [
++   "Crunch",
++   "Slam",
++   "Dragon Pulse",
++   "Work Up"
++  ],
++  "file": "special24.dat",
++  "exp": 80000,
++  "ability": 55,
++  "genderless": false,
++  "moveIds": [
++   242,
++   21,
++   406,
++   526
++  ],
++  "pp": [
++   15,
++   20,
++   10,
++   30
++  ]
++ }
++]

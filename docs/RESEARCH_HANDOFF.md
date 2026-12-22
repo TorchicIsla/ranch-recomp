@@ -96,6 +96,15 @@ Repo rules the owner set: every commit and push uses the owner's identity (`Torc
 | Seasons and themes | Being done on the recomp side | The holiday theme is on `main`. Spring, summer, fall, winter, Valentine's Day and New Year's are on `seasonal-themes`. Seasons were left out of this research at the owner's request. |
 | Event log, unlock notices | Doable | Event log needs one "seen" flag per event. Notices can use the existing level-up scene byte (+0x13). |
 
+## 5b. Gen 5 trades (branch `wanted-from-transfer`, 2026-12-22)
+
+The owner chose fixed requests, plain trades first, Hayley bringing each one (no new scenes), one at a time. Built into the Gen 5 builder; details in TECHNICAL_NOTES, "Gen 5 trades: how they're built".
+
+- **Tested on desktop** (copies; the owner's v20 Gen 5 WAD with these changes added by a test script, level-25 ranch save): on the first visit Hayley said "I have wonderful news! I brought a special Pokémon!", Snivy arrived with its Pokédex card, "I'll add it to the Ranch", then "By the way, I am trying so hard to catch PETILIL, but with no luck..." and "If you happen to catch PETILIL, will you trade it in return for my SNIVY?", and the Wanted poster read "By Hayley, PETILIL, Trade with SNIVY!". The entry stayed after the game saved. [V]
+- Then a Petilil moved by the transfer code and the DS page: "CHRIS succeeded!", Petilil's arrival, "Ah...the PETILIL you just brought to the Ranch... I always wanted one, too! Will you trade it in return for my SNIVY?", Snivy's card (Lv. 10, OT Hayley) and "Trade Pokémon? Yes / No". [V] Answering Yes, and the second trade starting afterwards, weren't run yet.
+- **Not tested:** a full app build of the Gen 5 game (the builder change was run on the original program on desktop and gives the expected table and branches), and anything on the Thor.
+- **Later, per the plan:** special moves, shiny Snivy and hidden abilities (section 4.2), after checking each is legal.
+
 ## 6. Wanted list link test (branch `wanted-ds-link-test`)
 
 - **What it does now:** when `RanchDebug/ds_link.bin` is in the app's user folder, the test skips the DS link scene and hands the save's trainer and Pokédex records straight to the Wanted step (0x802e1254), as a real link would. It logs the Wanted list to `RanchDebug/ds_link_log.txt` for two minutes, then renames the file to `ds_link.bin.used` so it runs once. Steps are in the README on the branch.
