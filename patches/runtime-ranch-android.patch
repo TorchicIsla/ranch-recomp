@@ -1737,10 +1737,10 @@ index 0000000..bb90c69
 +});
 diff --git a/Source/Android/app/src/main/assets/transfer/ranch_core.js b/Source/Android/app/src/main/assets/transfer/ranch_core.js
 new file mode 100644
-index 0000000..f907068
+index 0000000..ba8e507
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/ranch_core.js
-@@ -0,0 +1,701 @@
+@@ -0,0 +1,719 @@
 +/* Gen 4 (Diamond/Pearl, Platinum, HeartGold/SoulSilver) and Gen 5 (Black/White, Black 2/White 2)
 + * <-> My Pokemon Ranch transfer logic.
 + *
@@ -2383,10 +2383,28 @@ index 0000000..f907068
 +  }
 +  /** Gets the Ranch ready for Hayley's Wanted step with `ds`'s trainer. Returns the records to
 +   *  hand to the game, or null if the Ranch doesn't know the trainer or the save has no Pokedex. */
-+  function prepareLink(ds, ranch) {
++  function prepareLink(ds, ranch, brought = []) {
 +    const link = wantedLink(ds);
 +    if (!link || !ranch.markLinked(ds.trainer)) return null;
-+    return link;
++    if (!brought.length) return link;
++    // The Pokemon this transfer put on the Ranch, so the game counts them as brought by the link:
++    // "BRGT", a u16 count, then each PID as stored (the first 4 bytes of its PK4).
++    const out = new Uint8Array(link.length + 6 + 4 * brought.length);
++    out.set(link, 0);
++    out.set([0x42, 0x52, 0x47, 0x54], link.length);
++    out[link.length + 4] = brought.length & 0xFF;
++    out[link.length + 5] = brought.length >> 8;
++    brought.forEach((pid, i) => out.set(pid, link.length + 6 + 4 * i));
++    return out;
++  }
++  /** Each Ranch Pokemon's PID as stored, keyed by its hex, for finding the ones a transfer added. */
++  function ranchPids(ranch) {
++    const pids = new Map();
++    for (const p of ranch.list()) {
++      const pid = p.dec.slice(0, 4);
++      pids.set(Array.from(pid, b => b.toString(16).padStart(2, "0")).join(""), pid);
++    }
++    return pids;
 +  }
 +
 +  // ------------------------------------------------------------------ operations
@@ -2440,7 +2458,7 @@ index 0000000..f907068
 +  }
 +
 +  return { init, decrypt, encrypt, checksum, info, crc16, BWSave, Gen4Save, HGSSSave, openDSSave, RanchSave, ranchExtra, pk5ToRanch, ranchToPk5,
-+    deposit, withdraw, wantedLink, prepareLink, unovaProgress, nameG4, nameG5, levelOf, isGen5Origin, _w16: w16, _u16: u16 };
++    deposit, withdraw, wantedLink, prepareLink, ranchPids, unovaProgress, nameG4, nameG5, levelOf, isGen5Origin, _w16: w16, _u16: u16 };
 +});
 diff --git a/Source/Android/app/src/main/assets/transfer/settings.css b/Source/Android/app/src/main/assets/transfer/settings.css
 new file mode 100644
@@ -2853,10 +2871,10 @@ index 0000000..32cf1fd
 +}
 diff --git a/Source/Android/app/src/main/assets/transfer/transfer.js b/Source/Android/app/src/main/assets/transfer/transfer.js
 new file mode 100644
-index 0000000..72ec3f9
+index 0000000..f94529d
 --- /dev/null
 +++ b/Source/Android/app/src/main/assets/transfer/transfer.js
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,449 @@
 +"use strict";
 +
 +BWRanch.init(G4TABLE, SPECIES);
@@ -2883,6 +2901,7 @@ index 0000000..72ec3f9
 +const hasGen5 = RanchApp.hasGen5();
 +const isFromGame = RanchApp.isFromGame();   // the game starts again when this closes
 +let ranch = null;
++let ranchPidsAtStart = new Map();  // the Ranch's Pokémon when last opened or saved
 +let game = null;
 +let box = 0;
 +let filter = 0;
@@ -3119,13 +3138,17 @@ index 0000000..72ec3f9
 +    [["Not yet"], ["Save", "save"]]);
 +  if (answer !== "save") return;
 +  // Hayley adds Wanted Pokémon from this game's Pokédex the next time the DS page opens.
-+  const link = BWRanch.prepareLink(game, ranch);
++  // The Pokémon added since the Ranch was opened (or last saved) count as brought by this link.
++  const now = BWRanch.ranchPids(ranch);
++  const brought = [...now].filter(([key]) => !ranchPidsAtStart.has(key)).map(([, pid]) => pid);
++  const link = BWRanch.prepareLink(game, ranch, brought);
 +  const error = RanchApp.save(toText(await ranch.bytes()), toText(game.bytes()));
 +  if (error) {
 +    await ask([error], [["OK"]]);
 +    return;
 +  }
 +  if (link) RanchApp.saveLink(toText(link));
++  ranchPidsAtStart = now;
 +  const count = movedCount;
 +  history = [];
 +  movedCount = 0;
@@ -3281,6 +3304,7 @@ index 0000000..72ec3f9
 +    const opened = new BWRanch.RanchSave(toBytes(text));
 +    if (!await opened.hashOk()) throw new Error("The ranch save is damaged, so nothing can be moved.");
 +    ranch = opened;
++    ranchPidsAtStart = BWRanch.ranchPids(ranch);
 +    forget();
 +  } catch (error) {
 +    $("ranchhint").textContent = error.message;
@@ -22466,10 +22490,10 @@ index 0000000..f357277
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchWantedLink.cpp b/Source/Core/Core/Cheats/RanchWantedLink.cpp
 new file mode 100644
-index 0000000..08c7c9d
+index 0000000..6ca5063
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchWantedLink.cpp
-@@ -0,0 +1,692 @@
+@@ -0,0 +1,804 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchWantedLink.h"
@@ -22537,6 +22561,22 @@ index 0000000..08c7c9d
 +// #0-649 in that game (0xFF: never), in place of her Sinnoh table's.
 +constexpr size_t PROGRESS_SIZE = 650;
 +constexpr size_t FILE_SIZE_WITH_PROGRESS = FILE_SIZE + PROGRESS_SIZE;
++// Any of the sizes above can be followed by the Pokémon the transfer just put on the ranch:
++// "BRGT", a little-endian u16 count, then each one's PID (the first 4 bytes of its PK4, as stored).
++// A real link only runs Hayley's checks after the scene (Wanted Pokémon done, trades) for the
++// Pokémon it brought (0x802e1888), and it finds them by a flag in each ranch Pokémon object. The
++// game clears that flag on every ranch Pokémon just before the DS scene (0x802d07c4-0x802d07ec,
++// through 0x802dd7d8), so the routine that stands in for the scene sets it again on these. The
++// transfer already put them on the ranch, so nothing is added twice.
++constexpr std::array<u8, 4> BROUGHT_MAGIC = {'B', 'R', 'G', 'T'};
++constexpr size_t BROUGHT_HEADER = 6;
++constexpr u32 POKEMON_LIST = 0x80616664;  // +0 count, +4 the list's own node, +8 its first node
++constexpr u32 POKEMON_FLAGS = 0x18;       // bit 0: brought by this link (read at 0x802e12a8)
++constexpr u32 POKEMON_PID = 0x1c;         // the stored PK4 starts here
++constexpr u32 FLAG_BROUGHT = 1;
++constexpr u32 MAX_POKEMON = 2000;
++constexpr size_t MAX_BROUGHT = 64;  // 5 routine words each; the scene function is 7540 bytes
++constexpr u32 NOP = 0x60000000;
 +// Room for both records, a byte the routine sets once it has run, the entry's address and the
 +// Gen 5 bits, in low memory that the game leaves empty. The first area that is all zeros is used.
 +constexpr u32 AREA_SIZE = 0x1A0;
@@ -22566,6 +22606,8 @@ index 0000000..08c7c9d
 +std::vector<u8> s_gen5_bits;
 +std::vector<u8> s_original;
 +std::vector<u8> s_progress;
++std::vector<std::array<u8, 4>> s_brought;
++std::vector<u32> s_brought_at;  // each one's object, or 0 if it isn't on the ranch
 +// Where the progress went in, and the bytes it replaced, to put back once the link is over.
 +u32 s_rows_at = 0;
 +std::vector<u8> s_rows_before;
@@ -22868,10 +22910,12 @@ index 0000000..08c7c9d
 +}
 +}  // namespace Gen5
 +
-+// The routine: r4 = entry slot, r5 = trainer slot, r6 = Pokédex slot, r7 = the area.
-+std::array<u32, 15> MakeRoutine(u32 area)
++// The routine: r4 = entry slot, r5 = trainer slot, r6 = Pokédex slot, r7 = the area. Before it
++// returns, it sets the "brought" flag on each object in `brought` (a 0 is skipped, as nops), so the
++// routine is always 15 + 5 * brought.size() words long.
++std::vector<u32> MakeRoutine(u32 area, const std::vector<u32>& brought)
 +{
-+  return {
++  std::vector<u32> words = {
 +      0x3CE00000 | (area >> 16),     // lis r7, area@h
 +      0x60E70000 | (area & 0xFFFF),  // ori r7, r7, area@l
 +      0x90E50000,                    // stw r7, 0(r5)
@@ -22885,9 +22929,31 @@ index 0000000..08c7c9d
 +      0x90040004,                    // stw r0, 4(r4)
 +      0x38000001,                    // li r0, 1
 +      0x98070000 | AREA_MARKER,      // stb r0, AREA_MARKER(r7)
-+      0x38600001,                    // li r3, 1
-+      0x4E800020,                    // blr
 +  };
++  for (u32 pokemon : brought)
++  {
++    if (pokemon == 0)
++    {
++      words.insert(words.end(), 5, NOP);
++      continue;
++    }
++    words.push_back(0x3D200000 | (pokemon >> 16));        // lis r9, pokemon@h
++    words.push_back(0x61290000 | (pokemon & 0xFFFF));     // ori r9, r9, pokemon@l
++    words.push_back(0x81490000 | POKEMON_FLAGS);          // lwz r10, POKEMON_FLAGS(r9)
++    words.push_back(0x614A0000 | FLAG_BROUGHT);           // ori r10, r10, FLAG_BROUGHT
++    words.push_back(0x91490000 | POKEMON_FLAGS);          // stw r10, POKEMON_FLAGS(r9)
++  }
++  words.push_back(0x38600001);  // li r3, 1
++  words.push_back(0x4E800020);  // blr
++  return words;
++}
++
++void WriteRoutine(Core::System& system, const Ram& ram)
++{
++  const std::vector<u32> routine = MakeRoutine(s_area, s_brought_at);
++  for (size_t i = 0; i < routine.size(); ++i)
++    ram.Write(DS_SCENE + static_cast<u32>(i * sizeof(u32)), routine[i]);
++  Invalidate(system, DS_SCENE, static_cast<u32>(routine.size() * sizeof(u32)));
 +}
 +
 +void Invalidate(Core::System& system, u32 address, u32 size)
@@ -23006,14 +23072,69 @@ index 0000000..08c7c9d
 +  s_rows_before.clear();
 +}
 +
++// Takes the brought Pokémon off the end of the file, if they're there, into s_brought. False if
++// what's left isn't one of the known sizes.
++bool SplitBrought(std::string& bytes)
++{
++  s_brought.clear();
++  const auto known = [](size_t size) {
++    return size == TRAINER_SIZE + POKEDEX_SIZE || size == FILE_SIZE ||
++           size == FILE_SIZE_WITH_PROGRESS;
++  };
++  if (known(bytes.size()))
++    return true;
++  for (size_t base : {TRAINER_SIZE + POKEDEX_SIZE, FILE_SIZE, FILE_SIZE_WITH_PROGRESS})
++  {
++    if (bytes.size() < base + BROUGHT_HEADER ||
++        std::memcmp(bytes.data() + base, BROUGHT_MAGIC.data(), BROUGHT_MAGIC.size()) != 0)
++      continue;
++    const u8* count_at = reinterpret_cast<const u8*>(bytes.data()) + base + BROUGHT_MAGIC.size();
++    const size_t count = count_at[0] | (count_at[1] << 8);
++    if (bytes.size() != base + BROUGHT_HEADER + 4 * count)
++      continue;
++    for (size_t i = 0; i < count; ++i)
++    {
++      std::array<u8, 4> pid;
++      std::memcpy(pid.data(), bytes.data() + base + BROUGHT_HEADER + 4 * i, 4);
++      s_brought.push_back(pid);
++    }
++    if (s_brought.size() > MAX_BROUGHT)
++      s_brought.resize(MAX_BROUGHT);
++    bytes.resize(base);
++    return true;
++  }
++  return false;
++}
++
++// Finds the object of each Pokémon in s_brought, or 0 for one that isn't on the ranch.
++std::vector<u32> FindBrought(const Ram& ram)
++{
++  std::vector<u32> found(s_brought.size(), 0);
++  const u32 end = POKEMON_LIST + NODE_NEXT;
++  u32 node = ram.Read(POKEMON_LIST + NODE_OBJECT);
++  for (u32 seen = 0; node != end && node != 0 && seen < MAX_POKEMON; ++seen)
++  {
++    const u32 pokemon = ram.Read(node + NODE_OBJECT);
++    if (const u8* pid = ram.Get(pokemon + POKEMON_PID, 4))
++    {
++      for (size_t i = 0; i < s_brought.size(); ++i)
++      {
++        if (found[i] == 0 && std::equal(s_brought[i].begin(), s_brought[i].end(), pid))
++          found[i] = pokemon;
++      }
++    }
++    node = ram.Read(node + NODE_NEXT);
++  }
++  return found;
++}
++
 +void Arm(Core::System& system, const Ram& ram)
 +{
 +  std::string bytes;
 +  if (!File::ReadFileToString(GetPath("ds_link.bin"), bytes))
 +    return;
 +  // Files from before the Gen 5 bits were added have only the two records.
-+  if (bytes.size() != TRAINER_SIZE + POKEDEX_SIZE && bytes.size() != FILE_SIZE &&
-+      bytes.size() != FILE_SIZE_WITH_PROGRESS)
++  if (!SplitBrought(bytes))
 +  {
 +    Finish(fmt::format("ds_link.bin is {} bytes, expected {}; removed", bytes.size(), FILE_SIZE));
 +    return;
@@ -23063,15 +23184,19 @@ index 0000000..08c7c9d
 +  ram.Write(s_area + AREA_ENTRY, entry);
 +  ram.WriteBytes(s_area + AREA_GEN5_CAUGHT, std::span(s_gen5_bits).first(GEN5_BITS_SIZE));
 +  ram.WriteBytes(s_area + AREA_GEN5_SEEN, std::span(s_gen5_bits).last(GEN5_BITS_SIZE));
-+  const std::array<u32, 15> routine = MakeRoutine(s_area);
-+  const u32 size = static_cast<u32>(routine.size() * sizeof(u32));
++  s_brought_at = FindBrought(ram);
++  const u32 size = static_cast<u32>(MakeRoutine(s_area, s_brought_at).size() * sizeof(u32));
 +  const u8* original = ram.Get(DS_SCENE, size);
 +  s_original.assign(original, original + size);
-+  for (size_t i = 0; i < routine.size(); ++i)
-+    ram.Write(DS_SCENE + static_cast<u32>(i * sizeof(u32)), routine[i]);
-+  Invalidate(system, DS_SCENE, size);
++  WriteRoutine(system, ram);
 +  if (!s_progress.empty())
 +    ApplyProgress(system, ram);
++  if (!s_brought.empty())
++  {
++    Log(fmt::format("{} of the {} Pokémon from this transfer found on the ranch; they count as brought",
++                    std::count_if(s_brought_at.begin(), s_brought_at.end(), [](u32 a) { return a != 0; }),
++                    s_brought.size()));
++  }
 +  s_step = Step::Armed;
 +  Log(fmt::format("ready: the next DS page visit goes to the Wanted step (trainer entry {:08x})",
 +                  entry));
@@ -23119,6 +23244,15 @@ index 0000000..08c7c9d
 +
 +  case Step::Armed:
 +    KeepRecords(ram);
++    // The ranch can rebuild its Pokémon (a new day, a level-up), so their objects are looked up again.
++    if (!s_brought.empty() && ++s_field % 60 == 0)
++    {
++      if (std::vector<u32> now = FindBrought(ram); now != s_brought_at)
++      {
++        s_brought_at = std::move(now);
++        WriteRoutine(system, ram);
++      }
++    }
 +    if (ram.Get(s_area + AREA_MARKER, 1) == nullptr || *ram.Get(s_area + AREA_MARKER, 1) == 0)
 +      return;
 +    ram.WriteBytes(DS_SCENE, s_original);
@@ -23157,6 +23291,8 @@ index 0000000..08c7c9d
 +  s_gen5_bits.clear();
 +  s_original.clear();
 +  s_progress.clear();
++  s_brought.clear();
++  s_brought_at.clear();
 +  s_rows_at = 0;
 +  s_rows_before.clear();
 +  Gen5::Reset();
