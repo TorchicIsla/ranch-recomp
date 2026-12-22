@@ -109,12 +109,15 @@ Repo rules the owner set: every commit and push uses the owner's identity (`Torc
   - Fix: unfindable species get 0x7F instead of -1 (her weighted pick still skips them), and when nothing at all can be found the link clears +312 so no Wanted entry is added. [V]
   - Same trainer after the fix: Hayley's scene plays through, no entry is added, and the game saves. She still says "How about this Pokémon?" before "Have a good time!" with no poster. [V]
   - Same save with a test link file marking 20 Gen 1–4 species findable: Hayley shows the Wanted poster and "Added to Wanted Pokémon! CHARMANDER" (one of the 20); the list in memory gains that entry. [V]
-  - Not tested: Hayley's trade offer. It needs one of her trade Pokémon on the ranch, which takes two in-game days (she's asked to bring "a Pokémon I'm interested in", brings it next day, then offers once per day). The test save has none.
+  - Trade test (2026-12-22, same setup): a save copy with +0x022 set to Buneary made Hayley bring Buneary on the next day's load (it's in the saved ranch with trainer ID 1000). The DS visit then added Gastly to the Wanted list but **made no trade offer**. [V]
+  - Why [V by code]: in the link step (0x802e1254) every check after the scene, including the trade offer (0x802e2f50) and the Wanted completion check (0x802e1f8c), sits behind `if (Pokémon brought this link != 0)` at 0x802e1888 (count at CMain +0x94). Each brought Pokémon is logged to the 24-byte history list at save +0x720 (added at 0x802e1790; entries hold species, date and trainer name). The offer walks that history (0x80352ad4), skips it when the history count equals save +0x01c (the count at the last offer), and asks for the first not-done, non-excluded species in it, not the +0x540 Wanted list as the notes said.
+  - So with transfers done while the game is closed, a link brings 0 Pokémon: Hayley never offers trades and never ticks off a Wanted Pokémon. Fixing that means the link must hand the transferred Pokémon in as "brought" (the owner decides how; see section 7).
 - **If it works:** the real feature is to have the transfer save the trainer and Pokédex records, set the trainer's Mii flag the way the game does after a Mii is chosen, and replay the link in game.
 
 ## 7. Open questions
 
 1. **Fixed requests or Wanted-style requests** for the Gen 5 trades. (The owner decides.)
+1b. **How transferred Pokémon reach the link** so trades and Wanted completions work: either the transfer keeps deposits out of the save and the link hands them to the game to add itself (the real way), or the transfer adds them as now and the link only reports them as brought (risk: counted twice). (The owner decides.)
 2. **The Wanted test result** (test 13 needs the owner to run it).
 3. **What two trainer flags mean** (+29 bits 0x20 and 0x40, probably National Pokédex and Elite Four). [G] (The +312 question is answered: non-zero allows Wanted entries.)
 4. **How species are picked for the Wanted list** (the weighting in 0x802e36f0). [G]

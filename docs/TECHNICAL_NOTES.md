@@ -242,7 +242,8 @@ A trade takes two days and three pieces of code. [V] for the code, [G] where mar
    - The species is saved at save +0x022.
 2. **She brings it.** Next day 0x802d87b8 passes +0x022 to 0x802d60dc, which puts that Pokémon on the ranch as hers (trainer ID 1000). Nothing arrives while the ranch holds 1000 or more Pokémon.
 3. **She offers the trade.** 0x802e2f50, called from CMain (0x802e1254), runs at most once per day (it compares against save +0x01c).
-   - **What she asks for:** the first entry in your Wanted Pokémon list (save +0x540) that isn't done yet and isn't on the exclusion list below.
+   - **When it runs:** only when the DS link brought at least one Pokémon (0x802e1888), and only when the brought-Pokémon history at save +0x720 has a different count from save +0x01c. [V, corrected 2026-12-22]
+   - **What she asks for:** the first entry in the brought-Pokémon history (save +0x720, 24-byte entries, read by 0x80352ad4) that isn't done yet and isn't on the exclusion list below. Earlier notes said the +0x540 Wanted list; the code reads +0x720. [V]
    - **What she gives:** one of her trade Pokémon on the ranch, picked at random. Candidates are ranch Pokémon whose species is an unfinished trade row (all rows, -1) and that pass two checks (0x802e2dd0 and 0x802e2ddc, [G] that they mean "Hayley's own").
    - It then starts scene 30, which shows line 337: "If you bring X, you can trade it for Y." Scene 27 does the trade when you bring X.
 4. **The exclusion list.** 0x802e3350 checks a species against a list of 38 at **0x8052EEC8** (count at r2−27808, 0x80770a20). The list holds the 21 species Hayley trades away, Mew, and 16 Pokémon that evolve by trading (Kadabra, Machoke, Haunter, Graveler, Poliwhirl, Slowpoke, Onix, Scyther, Seadra, Porygon, Porygon2, Clamperl, Rhydon, Electabuzz, Magmar, Dusclops). So she never asks for something she gives away, or for a Pokémon that's hard to get without trading. [V] list, [G] reason.
