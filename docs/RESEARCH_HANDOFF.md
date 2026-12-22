@@ -103,14 +103,20 @@ Repo rules the owner set: every commit and push uses the owner's identity (`Torc
 - **Found so far** (from the owner's earlier runs):
   - The game reads the HeartGold Pokédex, and Hayley says the seen and caught counts. [V on device]
   - The Wanted step needs the trainer's Mii flag set (trainer entry +8, bit 0x2). The app's transfer doesn't set it today. [V on device]
-  - The step still reads the Pokédex byte at +312 as "don't add Wanted Pokémon", even though the file holds 0 there, so the game seems to read another copy. Test 13 (24b4e09) logs right at that check. [T]
+  - The Pokédex byte at +312 must be non-zero for Wanted Pokémon to be added; 0 means "none" (0x802e1ad4). The earlier note had it backwards, which explains test 13's puzzle: a file holding 0 there is exactly what stops them. [V by code and desktop run]
+- **Desktop run of `wanted-from-transfer` (2026-12-21)**, on copies, with the owner's v20 WAD, a ranch save copy and a Black save copy (trainer withdrawn and deposited so the ranch knows it), driven by a test-only command hook that is not in the repo:
+  - Before the fix, Hayley froze the game on "How about this Pokémon?": with this early-game Black trainer, no species 1–493 could be found, every row was -1, and her last-resort pick loops forever. [V]
+  - Fix: unfindable species get 0x7F instead of -1 (her weighted pick still skips them), and when nothing at all can be found the link clears +312 so no Wanted entry is added. [V]
+  - Same trainer after the fix: Hayley's scene plays through, no entry is added, and the game saves. She still says "How about this Pokémon?" before "Have a good time!" with no poster. [V]
+  - Same save with a test link file marking 20 Gen 1–4 species findable: Hayley shows the Wanted poster and "Added to Wanted Pokémon! CHARMANDER" (one of the 20); the list in memory gains that entry. [V]
+  - Not tested: Hayley's trade offer. It needs one of her trade Pokémon on the ranch, which takes two in-game days (she's asked to bring "a Pokémon I'm interested in", brings it next day, then offers once per day). The test save has none.
 - **If it works:** the real feature is to have the transfer save the trainer and Pokédex records, set the trainer's Mii flag the way the game does after a Mii is chosen, and replay the link in game.
 
 ## 7. Open questions
 
 1. **Fixed requests or Wanted-style requests** for the Gen 5 trades. (The owner decides.)
 2. **The Wanted test result** (test 13 needs the owner to run it).
-3. **What two trainer flags mean** (+29 bits 0x20 and 0x40, probably National Pokédex and Elite Four), and which copy of the Pokédex byte at +312 the Wanted step reads (test 13). [G]
+3. **What two trainer flags mean** (+29 bits 0x20 and 0x40, probably National Pokédex and Elite Four). [G] (The +312 question is answered: non-zero allows Wanted entries.)
 4. **How species are picked for the Wanted list** (the weighting in 0x802e36f0). [G]
 5. **The exact rule for placing Pokémon** on the ranch. [G]
 6. **Most save fields** in the ranch block beyond those listed in TECHNICAL_NOTES. [G]

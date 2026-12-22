@@ -22466,10 +22466,10 @@ index 0000000..f357277
 +}  // namespace RanchPanel
 diff --git a/Source/Core/Core/Cheats/RanchWantedLink.cpp b/Source/Core/Core/Cheats/RanchWantedLink.cpp
 new file mode 100644
-index 0000000..0a17c51
+index 0000000..08c7c9d
 --- /dev/null
 +++ b/Source/Core/Core/Cheats/RanchWantedLink.cpp
-@@ -0,0 +1,677 @@
+@@ -0,0 +1,692 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#include "Core/Cheats/RanchWantedLink.h"
@@ -22527,6 +22527,8 @@ index 0000000..0a17c51
 +constexpr u32 FLAG_HAS_MII = 2;
 +constexpr size_t TRAINER_SIZE = 32;
 +constexpr size_t POKEDEX_SIZE = 316;
++constexpr size_t POKEDEX_HAS_DEX = 312;  // zero: the game adds no Wanted entries (0x802e1ad4)
++constexpr u8 NOT_FOUND = 0x7F;  // progress for a species the trainer can't find (see ApplyProgress)
 +// The file can also carry which Gen 5 Pokémon (#494-649) the trainer has caught and seen, one bit
 +// each, for the Gen 5 game (see the Gen 5 part below).
 +constexpr size_t GEN5_BITS_SIZE = 20;
@@ -22944,6 +22946,12 @@ index 0000000..0a17c51
 +// +4 cleared. +1 (picked less often) and +2 (kept out of the random fallback) stay as they were.
 +// The rows go in the Gen 5 game's longer table if it's in use, or else in the game's own table for
 +// #1-493, and are put back once the link is over.
++// A species the trainer can't find gets progress 0x7F rather than -1. Her weighted pick still skips
++// it (it needs more than the highest progress, 11), but her last-resort pick (0x802e39fc) only skips
++// -1 and keeps drawing at random until something passes, so with every row at -1 it never ends and
++// the game freezes. Species the game itself marks -1 (never asked for) keep it. If the trainer can't
++// find anything at all, the Pokédex record's +312 byte is cleared; the game then treats the trainer
++// as having no progress and skips adding Wanted entries for this link (0x802e1ad4-0x802e1b28).
 +void ApplyProgress(Core::System& system, const Ram& ram)
 +{
 +  u32 rows_at = Gen5::OLD_TABLE;
@@ -22964,7 +22972,8 @@ index 0000000..0a17c51
 +  for (u32 species = 1; species < count; ++species)
 +  {
 +    u8* row = now.data() + species * Gen5::ROW;
-+    row[0] = s_progress[species];
++    const bool never = static_cast<s8>(row[0]) < 0;
++    row[0] = s_progress[species] != 0xFF ? s_progress[species] : (never ? 0xFF : NOT_FOUND);
 +    row[3] = s_progress[species] == 0xFF ? 0 : 1;
 +    row[4] = 0;
 +  }
@@ -22976,6 +22985,12 @@ index 0000000..0a17c51
 +  for (u32 species = 1; species < count; ++species)
 +    can += s_progress[species] != 0xFF;
 +  Log(fmt::format("Hayley's picks follow the trainer's own game: {} species can be asked for", can));
++  if (can == 0)
++  {
++    s_records[TRAINER_SIZE + POKEDEX_HAS_DEX] = 0;
++    ram.WriteBytes(s_area, s_records);
++    Log("nothing this trainer can find yet, so no Wanted Pokémon are added this time");
++  }
 +}
 +
 +void RestoreProgress(Core::System& system, const Ram& ram)
