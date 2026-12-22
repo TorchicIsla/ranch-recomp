@@ -232,6 +232,15 @@ What was read earlier as "row 25, Phione" of the table above is the first row of
 - **Gen 5 game:** eggs are #650 there and #494 is Victini. The Gen 5 builder on `wanted-from-transfer` writes 650 into Mew's +0x10 (`MEW_WANTS_VA` in `code_patch.py`, from beb677f). Before that, Mew's trade would have asked for a Victini. [V] for the value in the built program, [T] for the trade in game.
 - **For the Gen 5 plan:** the game already has a fixed-request trade, so new fixed requests can follow this table's pattern instead of inventing one. More rows need the code that reads them by number changed too. [G]
 
+### How the special trades run, start to finish (traced 2026-12-22) [V]
+
+- **Start: a level-up scene.** A 6-row table at 0x80525cd0 pairs a level with a scene: 4, 8, 11, 15 (Phione, 0x800ee888), 20, 25 (Mew, 0x800ef3a0). 0x800ec198 runs every row whose level was just reached. Ranches already past a level never see its scene again.
+- **The scene sets the trade up.** Phione's and Mew's scenes call 0x800edc94 with the trade number (1 or 2), which reaches 0x802cbf5c → 0x802cbf70. That makes Hayley's Pokémon from the row's exchange.arc file (0x80288b2c), and adds a Wanted entry for the row's +0x10 species through 0x803523c0, with the **trade number in the Wanted entry's byte 1**. (The owner's save has a Wanted Egg with byte 1 = 2: Mew's request.)
+- **The trade.** When a brought Pokémon completes that Wanted entry, it's logged to save +0x720 with the same number in byte 1, and 0x802e286c(mode) looks for a logged entry whose number matches its mode. It then finds Hayley's Pokémon of the row's species on the ranch (object +0xa4: bit 0 clear, bit 2 set) and starts the trade scene (event 0x1e). The link step calls it only for modes 1 and 2 (0x802e18c4, 0x802e18dc).
+- **The table is read in two places:** 0x80287b10 (row = number − 1) and 0x802cbfe8–0x802cc010 (its +0x10). Both build 0x8052EEA0 with lis/addi, so a longer table elsewhere needs only those two pairs changed.
+- **Text:** farm_event.bmg 353 is already generic: "If you happen to catch %ls, will you trade it in return for my %ls?". 337, 342, 347, 349 and 355 cover the trade itself. Phione's and Mew's scenes also have their own description lines (191, 216, 444, 445).
+- **So 20 fixed-request trades need:** a 22-row table (the 2 originals first), the two table addresses moved to it, the link step calling 0x802e286c for modes 3–22, 20 Pokémon files added to exchange.arc, and a way to start each trade, since the level-up scenes only cover 15 and 25 and most ranches are already past the plan's levels.
+
 ### How Hayley picks a trade (traced 2026-12-18)
 
 A trade takes two days and three pieces of code. [V] for the code, [G] where marked.
